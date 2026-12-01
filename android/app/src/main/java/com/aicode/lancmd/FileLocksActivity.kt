@@ -9,7 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
 /** Passwords exist only in masked, unsaved state and are cleared before RPC. */
-class FileLocksActivity : MiuixActivity() {
+class FileLocksActivity : WorkspaceActivity() {
     private var path by mutableStateOf("")
     private var password by mutableStateOf("")
     private var repeatPassword by mutableStateOf("")

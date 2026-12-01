@@ -40,7 +40,7 @@ class KeyboardLayoutUiTest {
         val keyboard=VirtualKeyboard(context){sent.add(it)}
         val width=mutableIntStateOf(360)
         lateinit var scroll:androidx.compose.foundation.ScrollState
-        compose.setContent {LanCmdMiuixTheme {
+        compose.setContent {LanCmdTheme {
             scroll=rememberScrollState()
             Column(Modifier.width(width.intValue.dp).height(260.dp).verticalScroll(scroll)) {
                 HostedView(keyboard,Modifier.fillMaxWidth().testTag("keyboard"))

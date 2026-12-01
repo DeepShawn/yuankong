@@ -20,7 +20,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /** Browsing stays read-only; only the explicit connect action changes the target. */
-class ComputersActivity:MiuixActivity(),ConnectionManager.Listener {
+class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
     companion object { const val SWITCH_MODE="switch_computer" }
     internal var book by mutableStateOf(ComputerBook.Snapshot())
     internal var scanning by mutableStateOf(false)

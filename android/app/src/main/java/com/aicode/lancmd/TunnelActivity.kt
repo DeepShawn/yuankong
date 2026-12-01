@@ -15,7 +15,7 @@ import org.json.JSONObject
  * 电脑仍然只监听本机与局域网，由 frp 把远程端口映射到接收端端口；
  * 手机侧不需要改协议，用首页的「手动输入电脑地址」填外网地址即可。
  */
-class TunnelActivity : MiuixActivity() {
+class TunnelActivity : WorkspaceActivity() {
     internal var server by mutableStateOf("")
     internal var port by mutableStateOf("7000")
     internal var token by mutableStateOf("")

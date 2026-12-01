@@ -13,8 +13,8 @@ import com.aicode.lancmd.net.ConnectionManager
 import org.json.JSONObject
 import java.io.IOException
 
-/** U盘与移动设备：访问策略、安全弹出、强制断开与连接恢复。界面使用 miuix。 */
-class DevicesActivity : MiuixActivity() {
+/** U盘与移动设备：访问策略、安全弹出、强制断开与连接恢复。 */
+class DevicesActivity : WorkspaceActivity() {
     internal class Policy(
         val scope: String,
         val title: String,

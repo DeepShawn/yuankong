@@ -3,7 +3,7 @@
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
 电脑端由本机启动、停止接收服务；手机端开机即自动发现、**不用输连接码**、**掉线自动重连**。
 
-**3.20.2 | 安卓新增可预览的 miuix 和 Liquid Glass 外观，重排命令控制台，工具库支持全屏搜索。** [查看更新说明](docs/releases/v3.20.2.md)
+**4.0.0 | 安卓采用 TesseraUI 重排控制台、工具库和文件工作区，屏幕共享与摄像头画面等比显示，留边平滑过渡。** [查看更新说明](docs/releases/v4.0.0.md)
 
 **3.20.1：安卓首页增加“切换电脑”入口，多台接收端可明确选择目标，当前电脑有标记；切换先释放旧连接，离线重连保持选中的电脑，避免误连其他接收端。[说明](docs/releases/v3.20.1.md)。**
 
@@ -77,9 +77,9 @@
 
 1.9.0：触屏输入暂停、桌面程序管理、文件打开/解压/预览、顺序延迟命令列表，以及全屏等比显示和虚拟键盘更新。
 
-- [下载 Android 3.20.2 APK](https://github.com/DeepShawn/yuankong/releases/download/v3.20.2/LanCmd-3.20.2.apk)
-- [下载 Windows 3.20.2 接收端](https://github.com/DeepShawn/yuankong/releases/download/v3.20.2/LanCmd-Windows-3.20.2.zip)
-- [查看 3.20.2 更新说明](docs/releases/v3.20.2.md)
+- [下载 Android 4.0.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.0.0/LanCmd-4.0.0.apk)
+- [下载 Windows 4.0.0 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.0.0/LanCmd-Windows-4.0.0.zip)
+- [查看 4.0.0 更新说明](docs/releases/v4.0.0.md)
 - 首页「更多」进入录制与手势板，详见 [2.2.0 说明](docs/releases/v2.2.0.md)。录制遵循系统隐私权限和设备指示，不自动更改系统隐私设置。
 - 首页「U盘锁 / 设备」查看 USB 存储和 USB MTP/PTP 手机。可移动磁盘支持锁定、只读和恢复原策略；便携设备支持锁定和恢复。管理员接收端可修改策略或安全弹出设备，标准权限可查看。
 - 新增「远程桌面」卡片，点击画面控制电脑：单击、双击、长按右键、拖动、双指滚动。
@@ -438,7 +438,7 @@ export ANDROID_HOME=<你的 SDK>
 
 本地签名通过 `android/keystore.properties` 指向私有密钥库，口令与密钥都不入库。
 构建和单元测试使用 JDK 21（与 CI 一致）；应用字节码目标仍为 Java 17。Android SDK 需 platforms;android-36 + build-tools;35.0.0。
-安卓界面基于原生 Compose 自绘的 Liquid Glass 组件（`android/app/src/main/java/com/aicode/lancmd/glass/`），不依赖第三方 UI 组件库；页面骨架、顶栏、卡片与动效都从这里取。
+安卓界面使用 [TesseraUI Android 模块](android/tessera/README.md)。从首页右上角「外观主题」可预览拼贴、圆融或流韵，并选择浅色、深色、跟随系统和增强对比度。流韵在不满足要求的设备上使用圆融。
 
 配置仓库 Actions Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
 `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。维护此项目的发布应沿用 1.4.10 的密钥；独立分发可使用自己的密钥。
@@ -466,7 +466,7 @@ python3 -m unittest discover -s tools -p test_file_operations.py -v
 
 ```
 lan-cmd/
-├── android/                       安卓工程（Kotlin + View/Compose + Liquid Glass）
+├── android/                       安卓工程（Kotlin + Compose + TesseraUI）
 │   ├── app/src/main/java/com/aicode/lancmd/
 │   │   ├── LanCmdApp.kt           Application 级启动（Activity 重建不断连）
 │   │   ├── LanCmdService.kt       前台常驻服务，防后台冻结

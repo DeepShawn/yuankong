@@ -1,6 +1,12 @@
 package com.aicode.lancmd
 
 import android.os.Bundle
+import com.tesseraui.Tessera
+import com.tesseraui.TesseraRadius
+import com.tesseraui.TesseraRound
+import com.tesseraui.foundation.shapeOf
+import com.tesseraui.foundation.sunken
+import androidx.compose.ui.draw.clip
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
@@ -20,18 +26,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aicode.lancmd.glass.MiuixTheme
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import com.aicode.lancmd.glass.SuperSwitch
 import java.io.File
 import java.security.MessageDigest
 
-/** 读取并保存电脑上的文本文件，带手机草稿与版本冲突检查。界面使用 miuix。 */
-class TextEditorActivity : MiuixActivity() {
+/** 读取并保存电脑上的文本文件，带手机草稿与版本冲突检查。 */
+class TextEditorActivity : WorkspaceActivity() {
     companion object {
         val ENCODINGS = listOf("utf-8", "utf-8-bom", "gbk", "gb18030", "utf-16-le", "utf-16-be")
         val ENCODING_NAMES = listOf("UTF-8", "UTF-8 BOM", "GBK", "GB18030", "UTF-16 LE", "UTF-16 BE")
@@ -109,9 +113,9 @@ class TextEditorActivity : MiuixActivity() {
                 onValueChange = { edit(it) },
                 enabled=editable,
                 singleLine = false,
-                textStyle=TextStyle(color=MiuixTheme.colorScheme.onSurface,fontSize=16.sp,lineHeight=23.sp),
-                cursorBrush=SolidColor(MiuixTheme.colorScheme.primary),
-                modifier=Modifier.weight(1f).fillMaxWidth().background(MiuixTheme.colorScheme.surfaceVariant,RoundedCornerShape(16.dp))
+                textStyle=Tessera.type.body.copy(color = Tessera.colors.textPrimary),
+                cursorBrush=SolidColor(Tessera.colors.accentControl),
+                modifier=Modifier.weight(1f).fillMaxWidth().clip(shapeOf(TesseraRadius.md, TesseraRound.row)).background(Tessera.colors.fillDefault).sunken()
                     .padding(14.dp).semantics{contentDescription="电脑文件文本内容"}
             )
             if(settingsExpanded)SuperSwitch(

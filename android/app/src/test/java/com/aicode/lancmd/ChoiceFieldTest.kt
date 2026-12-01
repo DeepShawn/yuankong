@@ -27,7 +27,7 @@ class ChoiceFieldTest {
     @Test fun browserChoiceOpensAndChangesWithoutClosingTheScreen() {
         val selected=mutableIntStateOf(0)
         compose.setContent {
-            LanCmdMiuixTheme { ChoiceField(listOf("默认浏览器","Firefox"),"使用浏览器",selected.intValue) { selected.intValue=it } }
+            LanCmdTheme { ChoiceField(listOf("默认浏览器","Firefox"),"使用浏览器",selected.intValue) { selected.intValue=it } }
         }
         compose.onNodeWithText("使用浏览器").performClick()
         compose.onNodeWithText("Firefox").performClick()
@@ -40,7 +40,7 @@ class ChoiceFieldTest {
     @Test fun refreshedShorterListCannotCrashOnAStaleSelectedIndex() {
         val items=mutableStateOf(listOf("默认","A","B"))
         val selected=mutableIntStateOf(2)
-        compose.setContent { LanCmdMiuixTheme { ChoiceField(items.value,"浏览器",selected.intValue) { selected.intValue=it } } }
+        compose.setContent { LanCmdTheme { ChoiceField(items.value,"浏览器",selected.intValue) { selected.intValue=it } } }
         compose.runOnIdle { items.value=listOf("默认") }
         compose.onNodeWithText("浏览器").performClick()
         compose.onNode(hasText("默认") and hasAnyAncestor(isDialog())).performClick()

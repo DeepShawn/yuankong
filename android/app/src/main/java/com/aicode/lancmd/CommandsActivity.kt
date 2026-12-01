@@ -21,8 +21,8 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
 
-/** 本地命令列表与电脑端延迟执行计划。界面使用 miuix。 */
-class CommandsActivity : MiuixActivity() {
+/** 本地命令列表与电脑端延迟执行计划。 */
+class CommandsActivity : WorkspaceActivity() {
     private val stateNames = mapOf(
         "pending" to "待执行", "waiting" to "等待中", "running" to "执行中",
         "completed" to "已完成", "failed" to "失败", "cancelled" to "已取消"

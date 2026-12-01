@@ -4,29 +4,23 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.util.Base64
-import android.widget.ImageView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.aicode.lancmd.net.ConnectionManager
 import com.aicode.lancmd.net.RemoteLease
+import com.tesseraui.components.TesseraIconButton
+import com.tesseraui.icons.TesseraIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,12 +34,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.coroutines.coroutineContext
 
-/** 电脑屏幕与摄像头实时预览，支持全屏。界面使用 miuix。 */
-class MediaActivity : MiuixActivity() {
+/** 电脑屏幕与摄像头实时预览，支持全屏。 */
+class MediaActivity : WorkspaceActivity() {
     private companion object { const val STATE_FULLSCREEN = "fullscreen" }
 
-    /** 画面是 ImageView（位图输出），Compose 里用 AndroidView 承载。 */
-    private lateinit var image: ImageView
+    private lateinit var image: PreviewImageView
 
     internal var fullscreen by mutableStateOf(false)
     internal var previewing by mutableStateOf(false)
@@ -80,10 +73,7 @@ class MediaActivity : MiuixActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppVisibility.observe(this) { stream?.cancel() }
-        image = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundResource(R.drawable.status_bg)
-            clipToOutline = true
+        image = PreviewImageView(this).apply {
             contentDescription = if (camera) "摄像头实时画面" else "电脑屏幕实时画面"
         }
         status("应用内进入子页面保留共享，返回后继续预览")
@@ -96,41 +86,46 @@ class MediaActivity : MiuixActivity() {
 
     @Composable
     private fun Screen() {
-        // 全屏只保留等比画面和退出按钮；画面本身继续按 FIT_CENTER 显示，黑边不裁切。
-        if (fullscreen) Box(modifier = Modifier.fillMaxSize()) {
-            HostedView(image, Modifier.fillMaxSize())
-            Action("退出全屏", modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                showFullscreen(false)
-            }
-        } else FixedPage(if(camera)"摄像头" else "电脑屏幕") {
-            WorkingArea(image,Modifier.fillMaxWidth().weight(1f),controlFraction=.30f) {
-            if (camera) SectionCard {
-                ChoiceField(
-                    items = deviceNames, title = "摄像头设备",
-                    selectedIndex = deviceIndex.coerceIn(0, (deviceNames.size - 1).coerceAtLeast(0)),
-                    onSelectedIndexChange = { deviceIndex = it },
-                    enabled = devicesReady
-                )
-            }
-            SectionCard {
-                ActionRow {
-                    Action(
-                        "开始查看",
-                        enabled = !previewing,
-                        primary = true,
-                        modifier = Modifier.weight(1f)
-                    ) { begin() }
-                    Action("停止查看", enabled = previewing, modifier = Modifier.weight(1f)) {
-                        status("正在停止共享…")
-                        stream?.cancel()
-                    }
+        if (fullscreen) {
+            FullscreenPreview(image) { showFullscreen(false) }
+            return
+        }
+        FixedPage(if (camera) "摄像头" else "电脑屏幕", actions = {
+            Action(if (previewing) "停止查看" else "开始查看", primary = !previewing) {
+                if (previewing) {
+                    status("正在停止共享…")
+                    stream?.cancel()
+                } else {
+                    begin()
                 }
-                ActionRow {
-                    Action("保存当前帧", enabled = canSave, modifier = Modifier.weight(1f)) { save() }
-                    Action("全屏", modifier = Modifier.weight(1f)) { showFullscreen(true) }
-                    SelectionAction("更多",selected=detailsExpanded,modifier=Modifier.weight(1f)){detailsExpanded=!detailsExpanded}
+            }
+            TesseraIconButton(TesseraIcons.Expand, "全屏", { showFullscreen(true) })
+        }) {
+            WorkingArea(image, Modifier.fillMaxWidth().weight(1f), controlFraction = .30f) {
+                PreviewControls()
+            }
+        }
+    }
+
+    @Composable
+    private fun PreviewControls() {
+        if (camera) SectionCard {
+            ChoiceField(
+                items = deviceNames, title = "摄像头设备",
+                selectedIndex = deviceIndex.coerceIn(0, (deviceNames.size - 1).coerceAtLeast(0)),
+                onSelectedIndexChange = { deviceIndex = it },
+                enabled = devicesReady
+            )
+        }
+        SectionCard {
+            ActionRow {
+                Action("保存当前帧", enabled = canSave, modifier = Modifier.weight(1f)) { save() }
+                SelectionAction("更多", selected = detailsExpanded, modifier = Modifier.weight(1f)) {
+                    detailsExpanded = !detailsExpanded
                 }
-                if(detailsExpanded)ActionRow {
+            }
+            if (detailsExpanded) {
+                ActionRow {
                     Action(
                         if (camera) "录制摄像头视频" else "录制屏幕视频",
                         modifier = Modifier.weight(1f)
@@ -144,11 +139,10 @@ class MediaActivity : MiuixActivity() {
                         openChild(Intent(this@MediaActivity, PrivacyDevicesActivity::class.java))
                     }
                 }
-                if(detailsExpanded)Note(
+                Note(
                     "进入应用内子页面时暂停取帧，返回继续；退出本页、离开应用或切换电脑会结束共享。" +
                         "全屏时画面等比显示，点右上角或返回键退出。"
                 )
-            }
             }
         }
     }
@@ -225,7 +219,7 @@ class MediaActivity : MiuixActivity() {
                     } ?: error("无法解码画面")
                     coroutineContext.ensureActive()
                     frame = bytes
-                    image.setImageBitmap(bitmap)
+                    image.showFrame(bitmap)
                     canSave = true
                     status("正在预览 · ${bitmap.width} × ${bitmap.height} · ${System.currentTimeMillis() - started} ms")
                     delay(if (camera) 1200 else 800)
@@ -236,7 +230,7 @@ class MediaActivity : MiuixActivity() {
                 lease?.close()
                 frame = null
                 if (!isDestroyed) {
-                    image.setImageDrawable(null)
+                    image.clearFrame()
                     devicesReady = false
                     canSave = false
                     previewing = false

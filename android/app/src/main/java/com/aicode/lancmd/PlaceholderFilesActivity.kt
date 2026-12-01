@@ -22,8 +22,8 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.math.BigDecimal
 
-/** 创建隐藏＋系统属性的占位文件，实际占用磁盘空间。界面使用 miuix。 */
-class PlaceholderFilesActivity : MiuixActivity() {
+/** 创建隐藏＋系统属性的占位文件，实际占用磁盘空间。 */
+class PlaceholderFilesActivity : WorkspaceActivity() {
     private val modes = listOf("稳定（推荐，优先响应）", "快速（优先生成速度）")
 
     /** 一条占位任务在界面上的样子。 */

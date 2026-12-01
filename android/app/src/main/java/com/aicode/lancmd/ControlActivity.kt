@@ -24,8 +24,8 @@ import org.json.JSONObject
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
-/** 远程按键与桌面消息。界面使用 miuix。 */
-class ControlActivity : MiuixActivity() {
+/** 远程按键与桌面消息。 */
+class ControlActivity : WorkspaceActivity() {
     private val combinations = listOf("Ctrl+C", "Ctrl+V", "Ctrl+A", "Alt+Tab")
 
     private var lease: RemoteLease? = null

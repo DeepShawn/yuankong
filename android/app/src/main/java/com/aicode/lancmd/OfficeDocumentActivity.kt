@@ -16,8 +16,8 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-/** 手机上的 Office 编辑不会自动覆盖电脑原件，必须显式回传。界面使用 miuix。 */
-class OfficeDocumentActivity : MiuixActivity() {
+/** 手机上的 Office 编辑不会自动覆盖电脑原件，必须显式回传。 */
+class OfficeDocumentActivity : WorkspaceActivity() {
     companion object {
         val extensions = setOf(
             "doc", "docx", "docm", "dot", "dotx", "rtf", "ppt", "pptx", "pptm", "pps", "ppsx",

@@ -1,6 +1,7 @@
 # 构建产物
 android/build/
 android/app/build/
+android/tessera/build/
 android/.gradle/
 android/.kotlin/
 android/local.properties

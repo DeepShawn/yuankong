@@ -6,11 +6,9 @@ import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -32,6 +29,8 @@ import androidx.lifecycle.lifecycleScope
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
 import com.aicode.lancmd.net.RemoteLease
+import com.tesseraui.components.TesseraIconButton
+import com.tesseraui.icons.TesseraIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,11 +43,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import com.aicode.lancmd.glass.SuperSwitch
 import kotlin.coroutines.coroutineContext
 
-/** 画面、触控/键鼠与终端共用一个工作区。界面使用 miuix。 */
-class DesktopActivity : MiuixActivity(), ConnectionManager.Listener {
+/** 画面、触控/键鼠与终端共用一个工作区。 */
+class DesktopActivity : WorkspaceActivity(), ConnectionManager.Listener {
     private data class InputCommand(val command: String, val params: JSONObject)
 
     private val shells = listOf("CMD", "PowerShell")
@@ -117,39 +115,37 @@ class DesktopActivity : MiuixActivity(), ConnectionManager.Listener {
 
     @Composable
     private fun Screen() {
-        // 全屏只保留画面和退出按钮。
-        if (fullscreen) Box(modifier = Modifier.fillMaxSize()) {
-            HostedView(screen, Modifier.fillMaxSize())
-            Action("退出全屏", modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                showFullscreen(false)
+        if (fullscreen) {
+            FullscreenPreview(screen) { showFullscreen(false) }
+            return
+        }
+        FixedPage("远程桌面", actions = {
+            Action(if (sharing) "停止共享" else "开始共享", primary = !sharing) {
+                if (sharing) stopSession() else begin()
             }
-        } else FixedPage("远程桌面") {
-                ActionRow {
-                    Action(
-                        "开始共享",
-                        enabled = !sharing,
-                        primary = true,
-                        modifier = Modifier.weight(1f)
-                    ) { begin() }
-                    Action("停止共享", enabled = sharing, modifier = Modifier.weight(1f)) { stopSession() }
-                }
-            WorkingArea(screen,Modifier.fillMaxWidth().weight(1f),controlFraction=if(mode==1 && virtualKeyboardExpanded).72f else .52f,onResize={screen.cancelGesture()},horizontal=landscape) { Dock() }
-
+            TesseraIconButton(TesseraIcons.Expand, "全屏", { showFullscreen(true) })
+        }) {
+            WorkingArea(
+                screen,
+                Modifier.fillMaxWidth().weight(1f),
+                controlFraction = if (mode == 1 && virtualKeyboardExpanded) .72f else .49f,
+                onResize = { screen.cancelGesture() },
+                horizontal = landscape
+            ) { Dock() }
         }
     }
 
     @Composable
     private fun Dock() {
-        SectionCard {
-            ActionRow {
-                listOf("触控", "键盘", "终端").forEachIndexed { index, title ->
-                    SelectionAction(
-                        title,
-                        selected = index == mode,
-                        modifier = Modifier.weight(1f)
-                    ) { screen.cancelGesture();mode = index }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("触控", "键盘", "终端").forEachIndexed { index, title ->
+                SelectionAction(title, selected = index == mode, modifier = Modifier.weight(1f)) {
+                    screen.cancelGesture()
+                    mode = index
                 }
-                Action("全屏", modifier = Modifier.weight(1f)) { showFullscreen(true) }
             }
         }
         when (mode) {

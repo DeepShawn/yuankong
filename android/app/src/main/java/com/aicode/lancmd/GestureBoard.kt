@@ -31,6 +31,7 @@ class GestureBoard(context: Context) : View(context) {
     private var lastY = .5f
     private var lastMs = -20L
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val framePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val area = RectF()
     init { contentDescription = "空白手势记录板"; isClickable = true; setLayerType(LAYER_TYPE_SOFTWARE, null) }
     fun snapshot() = JSONArray(events.toString())
@@ -107,7 +108,7 @@ class GestureBoard(context: Context) : View(context) {
         val unit=resources.displayMetrics.density
         paint.style = Paint.Style.FILL; paint.color = Themes.color(context,R.color.surface_variant); canvas.drawRoundRect(rect, 24*unit, 24*unit, paint)
         paint.color = Themes.color(context,R.color.outline);paint.strokeWidth=unit
-        desktopFrame?.let { canvas.drawBitmap(it, null, rect, paint) }
+        desktopFrame?.let { canvas.drawBitmap(it, null, rect, framePaint) }
         val spacing=24*unit
         var gx=rect.left+spacing
         while(desktopFrame == null && gx<rect.right-spacing/2) {

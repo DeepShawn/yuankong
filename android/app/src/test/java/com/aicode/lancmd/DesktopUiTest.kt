@@ -155,11 +155,25 @@ class DesktopUiTest {
             val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(output))
             assertEquals(android.graphics.Color.GREEN, output.getPixel(width / 2, height / 2))
-            val letterbox = if (width == 400) output.getPixel(200, 40) else output.getPixel(40, 100)
-            assertEquals("Frame must be letterboxed instead of stretched", 0xff05080c.toInt(), letterbox)
+            val (outer, inner) = if (width == 400) {
+                output.getPixel(200, 1) to output.getPixel(200, 95)
+            } else {
+                output.getPixel(1, 100) to output.getPixel(95, 100)
+            }
+            assertTrue("Letterbox tint must taper toward the outer edge",
+                android.graphics.Color.green(outer) < android.graphics.Color.green(inner))
+            val side = if (width == 400) output.getPixel(1, 95) else output.getPixel(95, 1)
+            assertTrue("The other edges of the letterbox must also fade into the background",
+                android.graphics.Color.green(side) < android.graphics.Color.green(inner))
+            assertNotEquals("The backdrop must never stretch or duplicate the frame", android.graphics.Color.GREEN, inner)
             output.recycle()
         }
-        view.clearFrame(); source.recycle()
+        view.clearFrame()
+        val cleared = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(cleared))
+        assertEquals("Stop clears the frame and its tint", 0xff05080c.toInt(), cleared.getPixel(95, 100))
+        cleared.recycle()
+        source.recycle()
     }
 
     @Test fun remoteSurfaceSuppressesAndroidMouseAndStylusPointersInEveryInputState() {

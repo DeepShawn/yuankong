@@ -10,7 +10,7 @@ import org.json.JSONObject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
-class DelaysActivity:MiuixActivity() {
+class DelaysActivity:WorkspaceActivity() {
     private var commandSeconds by mutableStateOf("0")
     private var operationSeconds by mutableStateOf("0")
     internal var jobs by mutableStateOf<List<JSONObject>>(emptyList())

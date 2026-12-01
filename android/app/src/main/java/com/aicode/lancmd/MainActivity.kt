@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.layout.Column
@@ -14,20 +15,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
@@ -37,7 +43,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.aicode.lancmd.net.AgentClient
@@ -52,40 +57,40 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import com.aicode.lancmd.glass.Card
-import com.aicode.lancmd.glass.GlassMotion
-import com.aicode.lancmd.glass.Icon
-import com.aicode.lancmd.glass.LocalGlassPalette
-import com.aicode.lancmd.glass.LocalInterfaceStyle
-import com.aicode.lancmd.glass.MiuixTheme
-import com.aicode.lancmd.glass.Scaffold
-import com.aicode.lancmd.glass.Text
-import com.aicode.lancmd.glass.glassCircle
-import com.aicode.lancmd.glass.glassClickable
-import com.aicode.lancmd.glass.glassSurface
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import com.tesseraui.Tessera
+import com.tesseraui.TesseraRadius
+import com.tesseraui.TesseraRound
+import com.tesseraui.TesseraText
+import com.tesseraui.components.TesseraButton
+import com.tesseraui.components.TesseraButtonSize
+import com.tesseraui.components.TesseraButtonVariant
+import com.tesseraui.components.TesseraMenu
+import com.tesseraui.components.TesseraMenuItem
+import com.tesseraui.components.TesseraTextField
+import com.tesseraui.icons.TesseraIcon
+import com.tesseraui.components.TesseraIconButton
+import com.tesseraui.components.TesseraTag
+import com.tesseraui.components.TesseraTone
+import com.tesseraui.foundation.shapeOf
+import com.tesseraui.icons.TesseraIcons
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 首页：连接状态、工具入口与命令控制台。界面使用 miuix。 */
-class MainActivity : MiuixActivity(), ConnectionManager.Listener {
+/** 首页：连接状态、工具入口与命令控制台。 */
+class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     /** 首页的一个工具入口。 */
     internal class Tool(val label: String, val body: () -> Unit)
 
@@ -95,10 +100,25 @@ class MainActivity : MiuixActivity(), ConnectionManager.Listener {
         const val STATE_HISTORY = "command_history"
         const val STATE_SHELL = "command_shell"
         const val REQ_NOTIFICATIONS = 100
-        val CATEGORIES = listOf("命令控制台", "共享与控制", "文件与设备", "系统与应用", "录制与自动化")
+        const val CONSOLE = "命令控制台"
+        const val DEFAULT_TOOL_GROUP = "文件与设备"
     }
 
-    internal var homeCategory by mutableStateOf("命令控制台")
+    internal var homeCategory by mutableStateOf(CONSOLE)
+    private var lastToolGroup = DEFAULT_TOOL_GROUP
+    private var toolQuery by mutableStateOf("")
+    private val toolBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = openConsole()
+    }
+
+    private fun openConsole() {
+        if (homeCategory in toolGroups) lastToolGroup = homeCategory
+        homeCategory = CONSOLE
+    }
+
+    private fun openTools() {
+        if (homeCategory == CONSOLE) homeCategory = lastToolGroup
+    }
     internal var consoleText by mutableStateOf("")
     internal var commandLine by mutableStateOf("")
     private var delayProgress by mutableStateOf("")
@@ -133,6 +153,12 @@ class MainActivity : MiuixActivity(), ConnectionManager.Listener {
     private var awaitingInstallPermission = false
 
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+    private val appearancePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) recreate()
+    }
+
+    private fun showAppearance() = appearancePicker.launch(Intent(this, AppearanceActivity::class.java))
 
     private val pickFiles = registerForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -190,8 +216,12 @@ class MainActivity : MiuixActivity(), ConnectionManager.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        homeCategory = savedInstanceState?.getString("homeCategory")?.takeIf { it in CATEGORIES }
-            ?: "命令控制台"
+        homeCategory = savedInstanceState?.getString("homeCategory")
+            ?.takeIf { it == CONSOLE || it in toolGroups } ?: CONSOLE
+        lastToolGroup = savedInstanceState?.getString("lastToolGroup")
+            ?.takeIf { it in toolGroups } ?: DEFAULT_TOOL_GROUP
+        toolQuery = savedInstanceState?.getString("toolQuery").orEmpty()
+        onBackPressedDispatcher.addCallback(this, toolBack)
         // 切换外观主题会重建页面：保留控制台、历史命令与终端类型
         savedInstanceState?.let { state ->
             consoleText = state.getString(STATE_LOG).orEmpty()
@@ -227,152 +257,176 @@ class MainActivity : MiuixActivity(), ConnectionManager.Listener {
 
     @Composable
     private fun Screen() {
-        Scaffold(topBar = { WorkspaceHeader("LanCmd") }) {
-            Column(Modifier.widthIn(max = 1000.dp).fillMaxSize()) {
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    val console = homeCategory == CATEGORIES.first()
-                    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                    val pinComposer = console && maxHeight.value >= 500f * fontScale &&
-                        updateRelease == null && delayProgress.isBlank() &&
-                        (!overlayVisible || (overlayBusy && '\n' !in overlayMessage))
-                    key(homeCategory) {
-                        Column(
-                            Modifier.fillMaxSize().then(
-                                if (pinComposer) Modifier else Modifier.verticalScroll(rememberScrollState())
-                            )
-                        ) {
-                            Column(
-                                Modifier.fillMaxWidth().then(
-                                    if (pinComposer) Modifier.weight(1f) else Modifier
-                                )
-                            ) {
-                                StatusHero()
-                                if (updateRelease != null) UpdateCard()
-                                if (delayProgress.isNotBlank()) StatusNote(delayProgress, false)
-                                if (console) {
-                                    Console(fill = pinComposer, modifier = if (pinComposer) Modifier.weight(1f) else Modifier)
-                                } else Tools()
-                            }
-                            if (console) CommandCard()
-                            Spacer(Modifier.height(4.dp))
-                        }
+        val console = homeCategory == CONSOLE
+        SideEffect { toolBack.isEnabled = !console }
+        Scaffold(topBar = {}) {
+            BoxWithConstraints(
+                Modifier.widthIn(max = 1320.dp).fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+            ) {
+                if (maxWidth >= 720.dp) {
+                    Row(Modifier.fillMaxSize()) {
+                        HomeRail(console)
+                        WorkspaceBody(console, Modifier.weight(1f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        MobileNavigation(console)
+                        WorkspaceBody(console, Modifier.weight(1f))
                     }
                 }
-                HomeDock()
             }
         }
     }
 
     @Composable
-    private fun StatusHero() {
-        val palette = LocalGlassPalette.current
-        val hasDetails = overlayVisible && '\n' in overlayMessage
-        val detail = if (overlayVisible && overlayMessage.isNotBlank() && !hasDetails) overlayMessage else deviceSub
-        SectionCard {
+    private fun MobileNavigation(console: Boolean) {
+        val colors = Tessera.colors
+        Row(
+            Modifier.fillMaxWidth().background(colors.bgSurface).padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Row(
-                Modifier.fillMaxWidth().glassClickable(role = Role.Button) { pingOnce() }
-                    .padding(horizontal = 2.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically
+                Modifier.weight(1f).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(Modifier.size(38.dp).glassCircle(elevation = 0.dp, accent = true), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_desktop), null, Modifier.size(20.dp), tint = palette.accent)
-                }
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(
-                        deviceName.ifBlank { getString(R.string.status_idle) },
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (detail.isNotBlank()) Text(
-                        detail,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        color = palette.dim,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 3.dp)
-                    )
-                }
-                StatusChip()
+                WorkspaceTab("控制台", TesseraIcons.Terminal, console, Modifier.weight(1f), ::openConsole)
+                WorkspaceTab("工具库", TesseraIcons.Grid, !console, Modifier.weight(1f), ::openTools)
             }
-            Spacer(Modifier.height(6.dp))
-            ActionRow {
-                Action("切换电脑", primary = true, modifier = Modifier.weight(1f)) {
+            TesseraIconButton(TesseraIcons.Sun, "外观主题", ::showAppearance)
+            TesseraIconButton(TesseraIcons.More, "更多", ::showMenu)
+        }
+    }
+
+    @Composable
+    private fun HomeRail(console: Boolean) {
+        Column(
+            Modifier.width(152.dp).fillMaxHeight().background(Tessera.colors.bgSurface)
+                .verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TesseraText("LanCmd", Modifier.padding(start = 8.dp, top = 8.dp, bottom = 10.dp), style = Tessera.type.title2)
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                WorkspaceTab("控制台", TesseraIcons.Terminal, console, Modifier.fillMaxWidth(), ::openConsole)
+                WorkspaceTab("工具库", TesseraIcons.Grid, !console, Modifier.fillMaxWidth(), ::openTools)
+            }
+            Row {
+                TesseraIconButton(TesseraIcons.Sun, "外观主题", ::showAppearance)
+                TesseraIconButton(TesseraIcons.More, "更多", ::showMenu)
+            }
+        }
+    }
+
+    @Composable
+    private fun WorkspaceTab(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+        val colors = Tessera.colors
+        val tint = if (selected) colors.accentText else colors.textSecondary
+        Row(
+            modifier.heightIn(min = 48.dp).clip(shapeOf(TesseraRadius.md, TesseraRound.row))
+                .background(if (selected) colors.accentSubtle else colors.bgSurface)
+                .selectable(selected, role = Role.Tab, onClick = onClick)
+                .padding(horizontal = 7.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TesseraIcon(icon, null, tint = tint, size = 17.dp)
+            TesseraText(label, style = Tessera.type.bodySm, color = tint, maxLines = 2)
+        }
+    }
+
+    @Composable
+    private fun WorkspaceBody(console: Boolean, modifier: Modifier) {
+        Column(modifier.fillMaxSize()) {
+            DeviceStrip()
+            if (console) {
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    val hasExtra = updateRelease != null || delayProgress.isNotBlank() || (overlayVisible && (!overlayBusy || firewallHelpVisible))
+                    val compact = maxHeight.value < (if (hasExtra) 480f else 275f) * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    Column(
+                        Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    ) {
+                        WorkspaceFeedback()
+                        ConsoleOutput(if (compact) Modifier.height(160.dp) else Modifier.weight(1f))
+                        CommandComposer()
+                    }
+                }
+            } else {
+                WorkspaceFeedback()
+                ToolDirectory(
+                    groups = directoryGroups,
+                    selected = homeCategory,
+                    onSelect = { homeCategory = it },
+                    query = toolQuery,
+                    onQueryChange = { toolQuery = it },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun DeviceStrip() {
+        val colors = Tessera.colors
+        val message = if (connected) deviceSub else overlayMessage.lineSequence().firstOrNull().orEmpty().ifBlank { deviceSub }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                .clickable(role = Role.Button) {
                     startActivity(Intent(this@MainActivity, ComputersActivity::class.java)
                         .putExtra(ComputersActivity.SWITCH_MODE, true))
                 }
-                Action("工具库", modifier = Modifier.weight(1f)) { ToolNavigator.show(this@MainActivity) }
-                Action("外观主题", modifier = Modifier.weight(1f)) { ThemeDialog(this@MainActivity).show() }
-                Action("更多", modifier = Modifier.weight(1f)) { showMenu() }
+                .semantics { contentDescription = "切换电脑" }
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TesseraIcon(TesseraIcons.Sidebar, null, size = 19.dp, tint = colors.accentText)
+            Column(Modifier.weight(1f)) {
+                TesseraText(deviceName.ifBlank { getString(R.string.status_idle) }, style = Tessera.type.label, maxLines = 1)
+                if (message.isNotBlank()) {
+                    TesseraText(message, style = Tessera.type.caption, color = colors.textSecondary, maxLines = 1)
+                }
             }
-            if (overlayVisible && (!overlayBusy || firewallHelpVisible)) ActionRow {
-                if (!overlayBusy) Action("立即重连", modifier = Modifier.weight(1f)) {
+            StatusChip()
+            TesseraIcon(TesseraIcons.ChevronsUpDown, null, size = 16.dp, tint = colors.textSecondary)
+        }
+    }
+
+    @Composable
+    private fun WorkspaceFeedback() {
+        if (overlayVisible && '\n' in overlayMessage) StatusNote(overlayMessage, false)
+        if (overlayVisible && (!overlayBusy || firewallHelpVisible)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!overlayBusy) Action("立即重连") {
                     note("正在重连…")
                     ConnectionManager.retryNow()
                 }
-                if (firewallHelpVisible) Action("连不上？", modifier = Modifier.weight(1f)) { showFirewallHelp() }
+                if (firewallHelpVisible) Action("连不上？", onClick = ::showFirewallHelp)
             }
         }
-        if (hasDetails) StatusNote(overlayMessage, false)
+        if (updateRelease != null) UpdateCard()
+        if (delayProgress.isNotBlank()) StatusNote(delayProgress, false)
     }
 
-    /** 右上角状态胶囊：在线时显示延迟，重连/断开时显示状态。 */
     @Composable
     private fun StatusChip() {
-        val palette = LocalGlassPalette.current
-        val label: String
-        val tint: Color
-        when {
-            connected -> { label = latencyText.ifBlank { "在线" }; tint = palette.ok }
-            connection.state == State.CONNECTING -> { label = "连接中"; tint = palette.warn }
-            connection.state == State.WAITING -> { label = "重连中"; tint = palette.warn }
-            else -> { label = "已断开"; tint = palette.dim }
+        val (label, tone) = when {
+            connected -> latencyText.ifBlank { "在线" } to TesseraTone.Success
+            connection.state == State.CONNECTING -> "连接中" to TesseraTone.Warning
+            connection.state == State.WAITING -> "重连中" to TesseraTone.Warning
+            else -> "已断开" to TesseraTone.Neutral
         }
-        val shape = RoundedCornerShape(12.dp)
-        Row(
-            Modifier
-                .glassSurface(
-                    shape = shape,
-                    fillTop = tint.copy(alpha = .13f),
-                    fillBottom = tint.copy(alpha = .04f),
-                    elevation = 0.dp,
-                    stroke = false
-                )
-                .border(1.dp, tint.copy(alpha = .22f), shape)
-                .padding(horizontal = 9.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.size(5.dp).clip(CircleShape).background(tint))
-            Text(
-                label,
-                fontSize = 11.sp,
-                color = tint,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 5.dp)
-            )
-        }
+        TesseraTag(label, tone = tone)
     }
 
-    /** 发现新版本时的玻璃更新卡片：版本、大小、下载进度与安装入口。 */
+    /** Shows the version, download progress, and install action. */
     @Composable
     private fun UpdateCard() {
         val release = updateRelease ?: return
-        val palette = LocalGlassPalette.current
+        val colors = Tessera.colors
         SectionCard("应用更新") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(34.dp).glassCircle(elevation = 0.dp, accent = true),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_history),
-                        null,
-                        modifier = Modifier.size(18.dp),
-                        tint = palette.accent
-                    )
-                }
+                IconTile(TesseraIcons.Download, size = 34.dp)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(
                         "发现新版本 ${release.version}",
@@ -390,7 +444,7 @@ class MainActivity : MiuixActivity(), ConnectionManager.Listener {
                                 if (release.size > 0) " · ${UpdateChecker.formatSize(release.size)}" else ""
                         },
                         fontSize = 11.5.sp,
-                        color = palette.dim,
+                        color = colors.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 3.dp)
@@ -424,139 +478,139 @@ class MainActivity : MiuixActivity(), ConnectionManager.Listener {
     }
 
     @Composable
-    private fun Console(fill: Boolean, modifier: Modifier = Modifier) {
-        val palette = LocalGlassPalette.current
-        SectionCard(modifier = modifier) {
+    private fun ConsoleOutput(modifier: Modifier) {
+        val terminal = consoleColors()
+        val frame = shapeOf(TesseraRadius.lg, TesseraRound.card)
+        Column(
+            modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(frame).background(terminal.bgSurface)
+                .border(1.dp, terminal.borderSubtle, frame)
+                .semantics { contentDescription = "命令输出" }
+        ) {
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().background(terminal.bgElevated).padding(start = 12.dp, end = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionLabel("命令控制台", Modifier.weight(1f).padding(start = 2.dp))
-                Action("清空控制台", enabled = consoleText.isNotBlank()) { consoleText = "" }
-            }
-            val shape = RoundedCornerShape(13.dp)
-            val outputSize = if (fill) Modifier.weight(1f) else Modifier.height(172.dp)
-            Box(
-                Modifier.fillMaxWidth().then(outputSize).padding(top = 4.dp)
-                    .clip(shape).background(palette.console)
-                    .border(1.dp, palette.stroke, shape)
-            ) {
-                if (consoleText.isBlank()) {
-                    EmptyNote("连接后在下方输入命令，输出显示在这里。")
-                } else {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-                        SelectionContainer {
-                            Text(
-                                consoleText.takeLast(8000),
-                                fontSize = 13.sp,
-                                lineHeight = 19.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun CommandCard() {
-        SectionCard {
-            Field(
-                label = "输入命令",
-                value = commandLine,
-                onValueChange = { commandLine = it.take(8192) }
-            )
-            Spacer(Modifier.height(3.dp))
-            ActionRow {
-                SelectionAction("CMD", selected = shell == "cmd", modifier = Modifier.weight(1f)) { shell = "cmd" }
-                SelectionAction(
-                    "PowerShell",
-                    selected = shell == "powershell",
-                    modifier = Modifier.weight(1f)
-                ) { shell = "powershell" }
-                Action("发送", enabled = connected, primary = true, modifier = Modifier.weight(1f)) {
-                    sendTyped()
-                }
-            }
-            ActionRow {
-                Action("常用", modifier = Modifier.weight(1f)) {
-                    CommandHints.show(this@MainActivity, shell == "powershell") { line ->
-                        commandLine = line
-                    }
-                }
-                Action("历史", modifier = Modifier.weight(1f)) { showHistory() }
-                Action("传文件", modifier = Modifier.weight(1f)) { startPickFiles() }
-                Action("延迟", modifier = Modifier.weight(1f)) {
-                    startActivity(
-                        Intent(this@MainActivity, CommandsActivity::class.java)
-                            .putExtra("line", commandLine).putExtra("shell", shell)
+                TesseraIcon(TesseraIcons.Terminal, null, tint = terminal.accentText, size = 17.dp)
+                TesseraText("输出", Modifier.weight(1f), style = Tessera.type.label, color = terminal.textPrimary)
+                val clearEnabled = consoleText.isNotBlank()
+                Box(
+                    Modifier.heightIn(min = 44.dp)
+                        .clickable(enabled = clearEnabled, role = Role.Button) { consoleText = "" }
+                        .semantics { contentDescription = "清空控制台" }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TesseraIcon(
+                        TesseraIcons.Trash, null,
+                        tint = if (clearEnabled) terminal.textSecondary else terminal.textTertiary.copy(alpha = .55f),
+                        size = 17.dp
                     )
                 }
             }
-        }
-    }
-
-    @Composable
-    private fun Tools() {
-        val tools = toolGroups[homeCategory].orEmpty()
-        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        if (LocalInterfaceStyle.current != InterfaceStyle.GLASS) {
-            SectionCard(homeCategory) {
-                tools.forEachIndexed { index, tool ->
-                    if (index > 0) {
-                        Spacer(Modifier.fillMaxWidth().padding(horizontal = 10.dp)
-                            .height(1.dp).background(MiuixTheme.colorScheme.dividerLine))
-                    }
-                    RowItem(tool.label, toolDetail(tool.label), leadingIcon = toolIcon(tool.label)) { openTool(tool.label) }
-                }
-            }
-        } else {
-            SectionLabel(homeCategory, Modifier.padding(start = 22.dp, top = 10.dp, bottom = 3.dp))
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                val columns = (maxWidth.value / (152f * fontScale)).toInt().coerceIn(1, 3)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    tools.chunked(columns).forEach { group ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            group.forEach { tool -> ToolTile(tool, Modifier.weight(1f)) }
-                            repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun ToolTile(tool: Tool, modifier: Modifier) {
-        val palette = LocalGlassPalette.current
-        Card(
-            modifier = modifier.heightIn(min = 130.dp),
-            cornerRadius = 20.dp,
-            insideMargin = PaddingValues(14.dp),
-            onClick = { openTool(tool.label) }
-        ) {
-            Box(Modifier.size(36.dp).glassCircle(elevation = 0.dp, accent = true), contentAlignment = Alignment.Center) {
-                Icon(painterResource(toolIcon(tool.label)), null, Modifier.size(18.dp), tint = palette.accent)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(tool.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            toolDetail(tool.label)?.let {
-                Text(
-                    it,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    color = palette.dim,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp)
+            if (consoleText.isBlank()) {
+                TesseraText(
+                    if (connected) "运行命令后，输出会显示在这里。" else "连接电脑后即可输入命令。",
+                    Modifier.padding(14.dp),
+                    style = Tessera.type.bodySm,
+                    color = terminal.textSecondary
                 )
+            } else {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)) {
+                    SelectionContainer {
+                        Text(
+                            consoleText.takeLast(8000),
+                            color = terminal.textPrimary,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
             }
         }
     }
 
-    private fun toolDetail(label: String): String? = toolEntry(label)?.detail
+    @Composable
+    private fun CommandComposer() {
+        val colors = Tessera.colors
+        var shellMenu by remember { mutableStateOf(false) }
+        var commandMenu by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    TesseraButton(
+                        if (shell == "powershell") "PowerShell" else "CMD",
+                        onClick = { shellMenu = true },
+                        variant = TesseraButtonVariant.Text,
+                        icon = TesseraIcons.ChevronDown,
+                        size = TesseraButtonSize.Sm,
+                        modifier = Modifier.semantics { contentDescription = "选择命令环境" }
+                    )
+                    TesseraMenu(shellMenu, { shellMenu = false }) {
+                        TesseraMenuItem("CMD", { shell = "cmd"; shellMenu = false }, selected = shell == "cmd")
+                        TesseraMenuItem("PowerShell", { shell = "powershell"; shellMenu = false }, selected = shell == "powershell")
+                    }
+                }
+                Box {
+                    TesseraButton(
+                        "命令选项",
+                        onClick = { commandMenu = true },
+                        variant = TesseraButtonVariant.Text,
+                        icon = TesseraIcons.More,
+                        size = TesseraButtonSize.Sm
+                    )
+                    TesseraMenu(commandMenu, { commandMenu = false }) {
+                        TesseraMenuItem("常用命令", {
+                            commandMenu = false
+                            CommandHints.show(this@MainActivity, shell == "powershell") { commandLine = it }
+                        }, icon = TesseraIcons.Book)
+                        TesseraMenuItem("命令历史", { commandMenu = false; showHistory() }, icon = TesseraIcons.History)
+                        TesseraMenuItem("传文件", { commandMenu = false; startPickFiles() }, icon = TesseraIcons.Upload)
+                        TesseraMenuItem("延迟", {
+                            commandMenu = false
+                            startActivity(Intent(this@MainActivity, CommandsActivity::class.java)
+                                .putExtra("line", commandLine).putExtra("shell", shell))
+                        }, icon = TesseraIcons.Clock)
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().clip(shapeOf(TesseraRadius.lg, TesseraRound.row))
+                    .background(colors.bgSurface).padding(horizontal = 6.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TesseraTextField(
+                    value = commandLine,
+                    onValueChange = { commandLine = it.take(8192) },
+                    modifier = Modifier.weight(1f),
+                    placeholder = "输入命令",
+                    leadingIcon = TesseraIcons.Terminal
+                )
+                Action("发送", enabled = connected, primary = true, onClick = ::sendTyped)
+            }
+        }
+    }
+
+    private val directoryGroups by lazy {
+        toolGroups.mapValues { (group, tools) ->
+            val mainTools = tools.map { tool ->
+                ToolDirectoryItem(tool.label, toolEntry(tool.label)?.detail.orEmpty(), toolIcon(tool.label)) {
+                    openTool(tool.label)
+                }
+            }
+            val existing = tools.mapNotNull { toolEntry(it.label)?.title }.toSet()
+            mainTools + ToolNavigator.tools.filter { it.group == group && it.title !in existing }.map { tool ->
+                ToolDirectoryItem(tool.title, tool.detail, tool.icon) { openFeature(tool.target, tool.kind) }
+            }
+        }
+    }
 
     private fun toolEntry(label: String): ToolNavigator.Tool? {
         val title = when (label) {
@@ -572,10 +626,10 @@ class MainActivity : MiuixActivity(), ConnectionManager.Listener {
         return ToolNavigator.tools.firstOrNull { it.title == title }
     }
 
-    private fun toolIcon(label: String): Int = toolEntry(label)?.icon ?: when (label) {
-        "剪贴板" -> R.drawable.ic_clipboard
-        "电脑音量" -> R.drawable.ic_volume
-        else -> R.drawable.ic_process
+    private fun toolIcon(label: String): ImageVector = toolEntry(label)?.icon ?: when (label) {
+        "剪贴板" -> TesseraIcons.Paste
+        "电脑音量" -> TesseraIcons.Volume
+        else -> TesseraIcons.Layers
     }
 
     // ------------------------------------------------------------ 应用更新
@@ -697,71 +751,6 @@ class MainActivity : MiuixActivity(), ConnectionManager.Listener {
         startActivity(Intent(this, type).putExtra("kind", kind))
     }
 
-    @Composable
-    private fun HomeDock() {
-        val labels = listOf("控制台", "共享", "文件", "系统", "自动化")
-        val icons = listOf(R.drawable.ic_terminal, R.drawable.ic_desktop, R.drawable.ic_folder, R.drawable.ic_process, R.drawable.ic_history)
-        val palette = LocalGlassPalette.current
-        val solid = LocalInterfaceStyle.current == InterfaceStyle.MIUIX
-        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val dockHeight = 58.dp + ((fontScale - 1f) * 26f).dp
-        val modifier = if (solid) Modifier.background(MiuixTheme.colorScheme.surfaceContainer) else
-            Modifier.padding(horizontal = 12.dp, vertical = 6.dp).glassSurface(
-                shape = RoundedCornerShape(22.dp),
-                elevation = 8.dp,
-                fillTop = palette.dockFill,
-                fillBottom = palette.glassFillBottom,
-                glow = palette.accent.copy(alpha = .06f)
-            )
-        BoxWithConstraints(Modifier.fillMaxWidth().then(modifier).height(dockHeight)) {
-            val itemWidth = maxWidth / labels.size
-            val index = CATEGORIES.indexOf(homeCategory).coerceAtLeast(0)
-            val animate = remember { GlassMotion.animationsEnabled(this@MainActivity) }
-            val animatedX by animateDpAsState(
-                targetValue = itemWidth * index.toFloat(),
-                animationSpec = if (animate) GlassMotion.slideDp else androidx.compose.animation.core.snap(),
-                label = "dock-indicator"
-            )
-            val shape = RoundedCornerShape(if (solid) 14.dp else 17.dp)
-            Box(
-                Modifier.offset(x = animatedX).width(itemWidth).fillMaxHeight()
-                    .padding(horizontal = 4.dp, vertical = 5.dp)
-                    .glassSurface(
-                        shape = shape,
-                        fillTop = palette.accentGlass,
-                        fillBottom = palette.accentGlass.copy(alpha = .07f),
-                        elevation = 0.dp,
-                        stroke = false
-                    )
-            )
-            Row(Modifier.fillMaxSize().selectableGroup()) {
-                labels.forEachIndexed { i, label ->
-                    val selected = i == index
-                    val tint = if (selected) palette.accent else palette.dim
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight()
-                            .selectable(selected, role = Role.Tab, onClick = { homeCategory = CATEGORIES[i] })
-                            .padding(horizontal = 2.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(painterResource(icons[i]), null, Modifier.size(20.dp), tint = tint)
-                        Text(
-                            label,
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            maxLines = 2,
-                            textAlign = TextAlign.Center,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = tint,
-                            modifier = Modifier.padding(top = 3.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
@@ -783,6 +772,8 @@ class MainActivity : MiuixActivity(), ConnectionManager.Listener {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("homeCategory", homeCategory)
+        outState.putString("lastToolGroup", lastToolGroup)
+        outState.putString("toolQuery", toolQuery)
         outState.putString(STATE_LOG, consoleText.takeLast(60_000))
         outState.putString(STATE_DRAFT, commandLine.take(8192))
         outState.putStringArrayList(STATE_HISTORY, ArrayList(history))
@@ -1158,7 +1149,8 @@ class MainActivity : MiuixActivity(), ConnectionManager.Listener {
                 log("已清除配对记录，下次连接需在电脑端确认", LogKind.INFO)
             },
             "电脑信息" to { showInfo() },
-            "外观主题" to { ThemeDialog(this).show() },
+            "测试连接" to { pingOnce() },
+            "外观主题" to { showAppearance() },
             "检查更新" to { checkForUpdate(manual = true) },
             (if (LanCmdService.isRunning) "关闭后台常驻" else "开启后台常驻") to { toggleResident() },
             "查看崩溃日志" to { showCrashLog() },

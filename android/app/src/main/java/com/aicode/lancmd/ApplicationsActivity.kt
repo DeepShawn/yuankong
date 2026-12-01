@@ -15,7 +15,7 @@ import kotlinx.coroutines.delay
 import java.io.IOException
 
 /** Inventory reads and process operations have independent, visible progress. */
-class ApplicationsActivity:MiuixActivity() {
+class ApplicationsActivity:WorkspaceActivity() {
     private var apps by mutableStateOf<List<JSONObject>>(emptyList())
     private var runtimeApps by mutableStateOf<List<JSONObject>>(emptyList())
     private var category by mutableIntStateOf(0)

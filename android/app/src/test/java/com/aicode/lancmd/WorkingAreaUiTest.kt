@@ -27,7 +27,7 @@ class WorkingAreaUiTest {
     @get:Rule val compose=createComposeRule()
     private fun height(node:SemanticsNodeInteraction)=node.getUnclippedBoundsInRoot().let{it.bottom-it.top}
     @Test fun bothPanesRemainUsableAndDividerCanEnlargeEitherPane() {
-        compose.setContent {LanCmdMiuixTheme {
+        compose.setContent {LanCmdTheme {
             val context=LocalContext.current
             val view=androidx.compose.runtime.remember(context) { View(context) }
             WorkingArea(view,Modifier.size(360.dp,600.dp)) { Action("控制操作"){} }
@@ -45,7 +45,7 @@ class WorkingAreaUiTest {
         assertTrue(height(controls)>180.dp)
     }
     @Test fun landscapeDividerCanExpandTheControlSidebar() {
-        compose.setContent {LanCmdMiuixTheme {
+        compose.setContent {LanCmdTheme {
             val context=LocalContext.current;val view=androidx.compose.runtime.remember(context){View(context)}
             WorkingArea(view,Modifier.size(700.dp,300.dp),horizontal=true){Action("控制操作") {}}
         }}
@@ -58,14 +58,14 @@ class WorkingAreaUiTest {
         assertTrue(width()>before)
     }
     @Test fun visuallyCompactSelectionKeepsItsTouchTarget() {
-        compose.setContent {LanCmdMiuixTheme {SelectionAction("触控",selected=true){}}}
+        compose.setContent {LanCmdTheme {SelectionAction("触控",selected=true){}}}
         compose.onNodeWithText("触控").assertIsSelected().assertHeightIsAtLeast(48.dp)
     }
     @Test fun actionGroupsWrapAndKeepTouchTargetsOnNarrowLargeTextLayouts() {
         var clicked = ""
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1.5f)) {
-                LanCmdMiuixTheme {
+                LanCmdTheme {
                     Column(Modifier.width(300.dp)) {
                         ActionRow {
                             listOf("切换电脑", "工具库", "外观主题", "更多").forEach { label ->
@@ -84,7 +84,7 @@ class WorkingAreaUiTest {
     }
     @Test fun dividerStillDragsAfterKeyboardChangesTheDefaultPaneSize() {
         val fraction=androidx.compose.runtime.mutableFloatStateOf(.36f)
-        compose.setContent {LanCmdMiuixTheme {
+        compose.setContent {LanCmdTheme {
             val context=LocalContext.current;val view=androidx.compose.runtime.remember(context){View(context)}
             WorkingArea(view,Modifier.size(360.dp,600.dp),controlFraction=fraction.floatValue){Action("键盘操作") {}}
         }}

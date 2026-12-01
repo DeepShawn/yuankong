@@ -1,127 +1,130 @@
 package com.aicode.lancmd
 
+import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.os.Build
 import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
-import androidx.appcompat.app.AlertDialog
-import androidx.core.graphics.ColorUtils
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.core.graphics.ColorUtils
 import com.aicode.lancmd.net.ConnectionManager
+import com.tesseraui.TesseraDarkColors
+import com.tesseraui.TesseraLightColors
+import com.tesseraui.TesseraLightHighContrastColors
+import com.tesseraui.foundation.TesseraShape
 import org.junit.After
-import org.junit.Rule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [Build.VERSION_CODES.TIRAMISU])
+@Config(sdk = [33], application = Application::class, qualifiers = "w411dp-h891dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @ConscryptMode(ConscryptMode.Mode.OFF)
 class ThemeTest {
     @get:Rule val compose = createEmptyComposeRule()
+    private val app get() = RuntimeEnvironment.getApplication()
+
     @After fun tearDown() {
         ConnectionManager.stop()
-        Prefs.saveTheme(RuntimeEnvironment.getApplication(), "", "")
-        Prefs.saveUiStyle(RuntimeEnvironment.getApplication(),"kernel")
+        app.getSharedPreferences("lancmd", 0).edit().clear().apply()
     }
 
-    @Test fun everyPaletteResolvesOnHomeAndFeaturePages() {
-        val app = RuntimeEnvironment.getApplication()
-        val combos = Themes.accents.map { it to Themes.tones[0] } + Themes.tones.drop(1).map { Themes.accents[0] to it }
-        for ((accent, tone) in combos) {
-            Prefs.saveTheme(app, accent.key, tone.key)
-            val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    @Test fun oldShapeAndToneFollowTheClosestTesseraPreferences() {
+        val prefs = app.getSharedPreferences("lancmd", 0)
+        assertEquals(Appearance(), Prefs.appearance(app))
+        prefs.edit().putString("ui_style", "miuix").putString("theme_tone", "paper").apply()
+        assertEquals(Appearance(TesseraShape.Round, ColorMode.LIGHT), Prefs.appearance(app))
+        prefs.edit().putString("ui_style", "glass").putString("theme_tone", "black").apply()
+        assertEquals(Appearance(TesseraShape.Flow, ColorMode.DARK), Prefs.appearance(app))
+        Prefs.saveAppearance(app, Appearance(TesseraShape.Tile, ColorMode.SYSTEM, true))
+        assertEquals(Appearance(TesseraShape.Tile, ColorMode.SYSTEM, true), Prefs.appearance(app))
+    }
+
+    class PaletteActivity : WorkspaceActivity()
+
+    @Test fun nativePaletteAndSystemBarMatchTheChosenMode() {
+        val expected = listOf(
+            Appearance(TesseraShape.Tile, ColorMode.LIGHT) to TesseraLightColors,
+            Appearance(TesseraShape.Tile, ColorMode.DARK) to TesseraDarkColors,
+            Appearance(TesseraShape.Tile, ColorMode.LIGHT, true) to TesseraLightHighContrastColors
+        )
+        for ((appearance, colors) in expected) {
+            Prefs.saveAppearance(app, appearance)
+            val controller = Robolectric.buildActivity(PaletteActivity::class.java).setup()
             val activity = controller.get()
-            val expected=if(tone.light)accent.lightSwatch else accent.swatch
-            assertEquals(accent.label, expected, Themes.color(activity, R.color.accent))
-            assertEquals(tone.label, tone.swatch, Themes.color(activity, R.color.bg))
-            // 状态色固定，不随主题变化
-            if(!tone.light)assertEquals(app.getColor(R.color.danger), Themes.color(activity, R.color.danger))
-            else assertTrue(ColorUtils.calculateContrast(Themes.color(activity,R.color.danger),Themes.color(activity,R.color.surface))>=4.5)
-            render(activity.window.decorView, "theme-${accent.key}-${tone.key}")
-            controller.pause().stop().destroy()
-
-            val intent = android.content.Intent(app, MediaActivity::class.java).putExtra("kind", "screen")
-            val feature = Robolectric.buildActivity(MediaActivity::class.java, intent).setup()
-            assertEquals(expected, Themes.color(feature.get(), R.color.accent))
-            feature.pause().stop().destroy()
-        }
-    }
-
-    class PaletteActivity:MiuixActivity()
-    @Test fun everyLightAccentHasReadableNativeAndComposeColors() {
-        val app=RuntimeEnvironment.getApplication()
-        for(tone in Themes.tones.filter{it.light})for(accent in Themes.accents) {
-            Prefs.saveTheme(app,accent.key,tone.key)
-            val controller=Robolectric.buildActivity(PaletteActivity::class.java).setup();val page=controller.get()
             try {
-                val surface=Themes.color(page,R.color.surface)
-                for(id in listOf(R.color.text,R.color.dim,R.color.accent,R.color.danger,R.color.warn,R.color.ok)) {
-                    assertTrue("${tone.key}/${accent.key}/$id must contrast with the light surface",ColorUtils.calculateContrast(Themes.color(page,id),surface)>=4.5)
+                val surface = Themes.color(activity, R.color.surface)
+                assertEquals(colors.bgSurface.toArgb(), surface)
+                assertEquals(colors.accentSolid.toArgb(), Themes.actionColor(activity))
+                assertEquals(colors.bgCanvas.toArgb(), activity.getColor(com.tesseraui.R.color.tessera_bg_canvas))
+                for (id in listOf(R.color.text, R.color.dim, R.color.accent, R.color.danger, R.color.warn, R.color.ok)) {
+                    assertTrue("Text $id must contrast with ${appearance.colorMode}",
+                        ColorUtils.calculateContrast(Themes.color(activity, id), surface) >= 4.5)
                 }
-                assertTrue(ColorUtils.calculateContrast(Themes.color(page,R.color.on_accent),Themes.color(page,R.color.accent))>=4.5)
-                val colors=lanCmdColors(page)
-                assertEquals(surface,colors.surfaceContainer.toArgb())
-                assertEquals(Themes.color(page,R.color.text),colors.onSurface.toArgb())
-                assertTrue(page.window.decorView.systemUiVisibility and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR!=0)
-            }finally{controller.pause().stop().destroy()}
+                val lightFlag = activity.window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR != 0
+                assertEquals(appearance.colorMode == ColorMode.LIGHT, lightFlag)
+            } finally {
+                controller.pause().stop().destroy()
+            }
         }
     }
 
-    @Test fun pickerSavesChoiceAndHomeKeepsConsoleAcrossRecreate() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        val activity = controller.get()
-        activity.commandLine = "dir"
-        activity.onEvent("主题切换前的日志", ConnectionManager.LogKind.INFO)
-        shadowOf(Looper.getMainLooper()).idle()
-
-        ThemeDialog(activity).show()
-        shadowOf(Looper.getMainLooper()).idle()
-        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as AlertDialog
-        assertTrue(dialog.isShowing)
-        find(dialog.window!!.decorView) { it.contentDescription == "界面风格 miuix 经典风格" }!!.performClick()
-        find(dialog.window!!.decorView) { it.contentDescription == "主题色 紫罗兰" }!!.performClick()
-        find(dialog.window!!.decorView) { it.contentDescription == "背景色调 纯黑" }!!.performClick()
-        render(dialog.window!!.decorView, "theme-picker")
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("violet", Prefs.accent(activity))
-        assertEquals("black", Prefs.tone(activity))
-        assertEquals("miuix",Prefs.uiStyle(activity))
-
-        controller.recreate()
-        shadowOf(Looper.getMainLooper()).idle()
-        val recreated = controller.get()
-        assertEquals(0xFFA98BFF.toInt(), Themes.color(recreated, R.color.accent))
-        assertTrue(recreated.consoleText.contains("主题切换前的日志"))
-        assertEquals("dir", recreated.commandLine)
-        controller.pause().stop().destroy()
+    @Test fun pickerOpensFromHomeAndAppliesThePreviewedAppearance() {
+        val home = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val main = home.get()
+        try {
+            main.commandLine = "dir"
+            main.consoleText = "主题切换前的日志"
+            compose.onNodeWithContentDescription("外观主题").performClick()
+            val launched = shadowOf(main).nextStartedActivityForResult
+            assertEquals(AppearanceActivity::class.java.name, launched.intent.component!!.className)
+            val picker = Robolectric.buildActivity(AppearanceActivity::class.java, launched.intent).setup()
+            try {
+                compose.onNodeWithText("圆融").performClick().assertIsSelected()
+                compose.onNodeWithText("深色").performClick().assertIsSelected()
+                compose.onNodeWithText("增强对比度").performClick()
+                render(picker.get().window.decorView, "tessera-appearance")
+                compose.onNodeWithText("应用").performClick()
+                assertEquals(Appearance(TesseraShape.Round, ColorMode.DARK, true), Prefs.appearance(app))
+            } finally {
+                picker.pause().stop().destroy()
+            }
+            home.recreate()
+            assertTrue(home.get().consoleText.contains("主题切换前的日志"))
+            assertEquals("dir", home.get().commandLine)
+        } finally {
+            home.pause().stop().destroy()
+        }
     }
 
-    @Test fun bothStylesRenderTheSameWorkspaceInLightAndDark() {
-        val app = RuntimeEnvironment.getApplication()
-        for (style in listOf("glass", "miuix")) for (tone in listOf("deep", "porcelain")) {
-            Prefs.saveUiStyle(app, style)
-            Prefs.saveTheme(app, "mint", tone)
+    @Test fun tesseraRendersHomeAndToolsInLightAndDark() {
+        val themes = listOf(
+            Appearance(TesseraShape.Tile, ColorMode.LIGHT),
+            Appearance(TesseraShape.Round, ColorMode.DARK)
+        )
+        for (appearance in themes) {
+            Prefs.saveAppearance(app, appearance)
             val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
             val page = controller.get()
             try {
-                assertEquals(style, Prefs.uiStyle(page))
                 page.connected = true
                 page.overlayVisible = false
                 page.deviceName = "工作室电脑"
@@ -129,28 +132,47 @@ class ThemeTest {
                 page.latencyText = "8 ms"
                 page.consoleText = "09:41:02 已连接工作室电脑\n09:41:18 连接测试成功"
                 compose.onNodeWithText("工作室电脑").assertIsDisplayed()
-                render(page.window.decorView, "workspace-$style-$tone")
+                compose.onNodeWithText("发送").assertIsDisplayed()
+                val suffix = "${appearance.shape.name.lowercase()}-${appearance.colorMode.name.lowercase()}"
+                render(page.window.decorView, "tessera-home-$suffix")
                 page.homeCategory = "文件与设备"
                 compose.onNodeWithText("文件管理").assertIsDisplayed()
-                render(page.window.decorView, "workspace-tools-$style-$tone")
+                render(page.window.decorView, "tessera-tools-$suffix")
             } finally {
                 controller.pause().stop().destroy()
             }
         }
     }
 
-    private fun find(view: View, match: (View) -> Boolean): View? {
-        if (match(view)) return view
-        if (view is ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i), match)?.let { return it }
-        return null
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-mdpi")
+    fun aWideConsolePlacesNavigationBesideTheOutputAndKeepsSendingVisible() {
+        Prefs.saveAppearance(app, Appearance(TesseraShape.Tile, ColorMode.LIGHT))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val page = controller.get()
+        try {
+            page.connected = true
+            page.overlayVisible = false
+            page.deviceName = "工作室电脑"
+            page.deviceSub = "192.168.1.24:47823"
+            page.latencyText = "8 ms"
+            page.consoleText = "09:41:02 已连接工作室电脑"
+            compose.onNodeWithText("发送").assertIsDisplayed()
+            val navigation = compose.onNodeWithText("控制台").getUnclippedBoundsInRoot()
+            val output = compose.onNodeWithContentDescription("命令输出").getUnclippedBoundsInRoot()
+            assertTrue("navigation rail must sit beside the terminal", navigation.right < output.left)
+            render(page.window.decorView, "tessera-console-landscape", width = 891, height = 411)
+        } finally {
+            controller.pause().stop().destroy()
+        }
     }
 
     private fun render(view: View, name: String, width: Int = 411, height: Int = 891) {
-        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST))
-        view.layout(0, 0, width, view.measuredHeight)
-        val bitmap = Bitmap.createBitmap(width, view.measuredHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, width, height)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bitmap))
         File("build/ui-previews/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)

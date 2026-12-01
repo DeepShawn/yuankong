@@ -18,18 +18,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
-import com.aicode.lancmd.glass.Card
-import com.aicode.lancmd.glass.Icon
-import com.aicode.lancmd.glass.IconButton
-import com.aicode.lancmd.glass.Scaffold
-import com.aicode.lancmd.glass.SmallTitle
-import com.aicode.lancmd.glass.Text
-import com.aicode.lancmd.glass.TextButton
-import com.aicode.lancmd.glass.TextField
-import com.aicode.lancmd.glass.MiuixTheme
 
-/** 向电脑发送网址，并保存常用网址。界面使用 miuix。 */
-class BrowserActivity : MiuixActivity() {
+/** 向电脑发送网址，并保存常用网址。 */
+class BrowserActivity : WorkspaceActivity() {
     private val prefs by lazy { getSharedPreferences("browser_links", MODE_PRIVATE) }
 
     private var address by mutableStateOf("")

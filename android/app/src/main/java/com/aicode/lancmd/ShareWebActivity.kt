@@ -22,7 +22,7 @@ internal object SharedWebLink {
 }
 
 /** The exported share receiver only stages a URL; it never executes an incoming intent. */
-class ShareWebActivity : MiuixActivity() {
+class ShareWebActivity : WorkspaceActivity() {
     private var url by mutableStateOf("")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

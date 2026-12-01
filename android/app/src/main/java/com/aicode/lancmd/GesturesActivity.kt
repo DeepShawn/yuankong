@@ -22,13 +22,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.json.JSONArray
 import org.json.JSONObject
-import com.aicode.lancmd.glass.SuperSwitch
 import java.text.DateFormat
 import java.util.Date
 import kotlin.coroutines.coroutineContext
 
-/** 在手机上记录手势，再让电脑按原时间间隔回放。界面使用 miuix。 */
-class GesturesActivity : MiuixActivity() {
+/** 在手机上记录手势，再让电脑按原时间间隔回放。 */
+class GesturesActivity : WorkspaceActivity() {
     private val library by lazy { GestureLibrary(this) }
     private var loaded by mutableStateOf(false)
     private var frameLoading by mutableStateOf(false)
