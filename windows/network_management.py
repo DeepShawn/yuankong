@@ -13,6 +13,7 @@ from pathlib import Path
 import queue
 import re
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -21,6 +22,7 @@ from native_wifi import NativeWifi, profile_xml
 from privacy_devices import PrivacyHardware
 from device_property_change import change_state
 from hotspot_access import HotspotAccess,address as client_address
+from local_upgrade import ordinary
 
 NETWORK_CLASSES=frozenset({'4d36e972-e325-11ce-bfc1-08002be10318','e0cbf06c-cd8b-4647-bb8a-263b43f0f974'})
 
@@ -30,7 +32,7 @@ class NetworkHardware(PrivacyHardware):
 NETWORK_CHANGE_LOCK=threading.RLock()
 AREAS=('hotspot','wifi','bluetooth','adapters')
 OPERATIONS={
-    'hotspot':{'start','stop','restart','configure','device','client_access','hotspot_interface','device_batch','client_access_batch','restart_after','cancel_restart'},
+    'hotspot':{'start','stop','restart','configure','device','client_access','hotspot_interface','device_batch','client_access_batch','restart_after','cancel_restart','set_keepalive'},
     'wifi':{'connect','disconnect','forget','radio','device','device_batch'},
     'bluetooth':{'pair','unpair','radio','device','device_batch'},
     'adapters':{'enable','disable','dns','renew','device','device_batch','adapter_batch'},
@@ -70,6 +72,10 @@ def validate(area,operation,params):
         ident=params.get('timer_id')
         if not isinstance(ident,str) or not re.fullmatch('[0-9a-f]{32}',ident):raise ValueError('定时任务编号无效，请刷新')
         p=dict(timer_id=ident)
+    elif operation=='set_keepalive':
+        enabled=params.get('enabled')
+        if type(enabled) is not bool:raise ValueError('请明确选择开启或关闭热点保活')
+        p=dict(enabled=enabled)
     elif operation in ('device_batch','adapter_batch','client_access_batch'):
         field='addresses' if operation=='client_access_batch' else 'adapters' if operation=='adapter_batch' else 'instances'
         values=params.get(field)
@@ -199,6 +205,9 @@ class WindowsNetwork:
         try:result['hardware']=[d for d in self.hardware() if d['kind']==('bluetooth' if area=='bluetooth' else 'net')]
         except (OSError,RuntimeError) as exc:result['hardware_error']=str(exc)
         return result
+
+    def recover_hotspot_if_off(self):
+        return self.run(dict(area='hotspot',operation='recover_if_off'))
 
     def perform(self,area,operation,params,challenge):
         if operation in ('device_batch','adapter_batch'):
@@ -406,14 +415,143 @@ class HotspotTimer:
             event.wait(max(.05,min(remaining,1.)))
 
 
+class HotspotKeepAlive:
+    """Monitor the configured Windows hotspot while the receiver runs."""
+
+    INTERVAL = 600
+
+    def __init__(self, path, backend, admin, network_busy, clock=time.monotonic):
+        self.path = Path(path)
+        self.backend = backend
+        self.admin = admin
+        self.network_busy = network_busy
+        self.clock = clock
+        self.condition = threading.Condition()
+        self.closed = False
+        self.checking = False
+        self.deadline = None
+        self.message = ''
+        try:
+            ordinary(self.path.parent, directory=True)
+            if ordinary(self.path).st_size > 256:
+                raise ValueError('热点保活设置过大')
+            with self.path.open('rb') as stream:
+                settings = json.loads(stream.read(257))
+            if not isinstance(settings,dict) or type(settings.get('enabled')) is not bool:
+                raise ValueError('热点保活设置无效')
+            if settings['enabled']:
+                self.deadline = self.clock() + self.INTERVAL
+        except FileNotFoundError:
+            pass
+        except (ValueError,OSError):
+            self.message = '无法读取保存的热点保活设置，请重新设置'
+
+    def status(self):
+        with self.condition:
+            remaining = 0 if self.deadline is None else max(0, math.ceil(self.deadline - self.clock()))
+            return dict(enabled=self.deadline is not None, remaining_seconds=remaining,
+                        checking=self.checking, message=self.message)
+
+    def set_enabled(self, enabled):
+        # Called under network_change(), so no recovery can start after a successful disable.
+        with self.condition:
+            if self.closed:
+                raise ValueError('接收端正在退出，请稍后重试')
+            temp = None
+            try:
+                ordinary(self.path.parent, directory=True)
+                with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=self.path.parent,
+                        prefix='.hotspot-keepalive-', suffix='.tmp', delete=False) as stream:
+                    temp = Path(stream.name)
+                    json.dump(dict(enabled=enabled), stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temp, self.path)
+                temp = None
+            finally:
+                if temp is not None:
+                    temp.unlink(missing_ok=True)
+            if enabled:
+                if self.deadline is None:
+                    self.deadline = self.clock() + self.INTERVAL
+            else:
+                self.deadline = None
+            self.message = ''
+            self.condition.notify_all()
+        return dict(confirmed=True,message='已开启热点保活' if enabled else '已关闭热点保活')
+
+    def run_due(self):
+        locked = NETWORK_CHANGE_LOCK.acquire(blocking=False)
+        try:
+            with self.condition:
+                now = self.clock()
+                if self.closed or self.deadline is None or now < self.deadline:
+                    return
+                self.deadline = now + self.INTERVAL
+                if not locked:
+                    self.message = '网络操作进行中，已跳过本次检查'
+                    return
+            if self.network_busy():
+                with self.condition:
+                    self.message = '网络或热点定时任务进行中，已跳过本次检查'
+                return
+            with self.condition:
+                if self.closed:
+                    return
+                self.checking = True
+            try:
+                if not self.admin():
+                    raise ValueError('接收端未以管理员身份运行')
+                result = self.backend.recover_hotspot_if_off()
+                if result.get('state') == 'On':
+                    message = '已自动开启热点' if result.get('restarted') else '上次检查时热点已开启'
+                elif result.get('state') == 'InTransition':
+                    message = 'Windows 正在切换热点状态，等待下次检查'
+                else:
+                    message = 'Windows 未确认热点已开启，等待下次检查'
+            except Exception as exc:
+                message = f'热点检查失败：{str(exc)[:500]}'
+            with self.condition:
+                self.checking = False
+                self.message = message
+        finally:
+            if locked:
+                NETWORK_CHANGE_LOCK.release()
+
+    def watch(self):
+        while True:
+            with self.condition:
+                if self.closed:
+                    return
+                remaining = None if self.deadline is None else self.deadline - self.clock()
+                if remaining is None or remaining > 0:
+                    self.condition.wait(remaining)
+                    continue
+            self.run_due()
+
+    def close(self):
+        with self.condition:
+            self.closed = True
+            self.condition.notify_all()
+
+
 class NetworkManagement:
-    def __init__(self,backend=None,grace=.6,authorization=None,timer=None):
+    def __init__(self,backend=None,grace=.6,authorization=None,timer=None,keepalive_path=None):
         self.backend=backend or WindowsNetwork();self.grace=grace;self.authorization=authorization or NetworkAuthorization()
         self.lock=threading.RLock();self.jobs={};self.reading={};self.snapshots={};self.mutation=None
         self.timer=timer or HotspotTimer(self.backend,self.authorization.admin)
+        self.keepalive=HotspotKeepAlive(keepalive_path,self.backend,self.authorization.admin,self._manual_change_pending) if keepalive_path else None
+
+    def _manual_change_pending(self):
+        with self.lock:return self.mutation is not None or self.timer.active()
 
     def busy(self):
-        with self.lock:return self.mutation is not None or self.timer.active()
+        return self._manual_change_pending() or (self.keepalive is not None and self.keepalive.status()['checking'])
+
+    def _hotspot_schedules(self):
+        result=dict(timer=self.timer.status())
+        if self.keepalive is not None:result['keepalive']=self.keepalive.status()
+        return result
 
     def _question(self,job,event):
         challenge=dict(id=event.get('id'),kind=event.get('kind'),display_code=event.get('display_code',''))
@@ -441,10 +579,11 @@ class NetworkManagement:
                     operation=data['operation']
                     if operation=='restart_after':result=self.timer.schedule(params['seconds'])
                     elif operation=='cancel_restart':result=self.timer.cancel(params['timer_id'])
+                    elif operation=='set_keepalive':result=self.keepalive.set_enabled(params['enabled'])
                     else:
                         if area=='hotspot' and operation in ('start','stop','restart','configure'):self.timer.cancel()
                         result=self.backend.perform(area,operation,params,lambda event:self._question(job,event))
-            if not refresh:
+            if not refresh and data['operation']!='set_keepalive':
                 try:
                     snapshot=self.backend.read(area)
                     with self.lock:self.snapshots[area]=dict(clean(snapshot,secrets),updated=time.time())
@@ -478,7 +617,7 @@ class NetworkManagement:
                 self.authorization.revoke(owner,q.get('network_token'));return dict(locked=True)
             self.authorization.require(owner,q.get('network_token'))
             if area not in AREAS:raise ValueError('网络分类无效')
-            if action=='timer_status':return dict(timer=self.timer.status(),busy=self.timer.changing())
+            if action=='timer_status':return dict(self._hotspot_schedules(),busy=self.timer.changing())
             with self.lock:
                 if action in ('refresh','scan','submit'):
                     refresh=action!='submit'
@@ -486,6 +625,7 @@ class NetworkManagement:
                     if not refresh and q.get('confirm') is not True:raise ValueError('请先在手机确认网络更改')
                     operation=q.get('operation','refresh') if not refresh else 'refresh'
                     params=validate(area,operation,q.get('params',{})) if not refresh else {}
+                    if operation=='set_keepalive' and self.keepalive is None:raise ValueError('此接收端不支持热点保活')
                     if action=='scan' and q.get('params',{}).get('interface'):
                         params['interface']=str(uuid.UUID(text(q['params']['interface'],'Wi-Fi 网卡')))
                     request_id=q.get('request_id')
@@ -532,5 +672,5 @@ class NetworkManagement:
                     if job and job['owner']!=owner:raise ValueError('网络任务不属于此手机')
                 else:raise ValueError('无效的网络管理请求')
                 return dict(area=area,snapshot=copy.deepcopy(self.snapshots.get(area,{})),
-                    job=copy.deepcopy(job['public']) if job else None,busy=self.mutation is not None or self.timer.changing(),timer=self.timer.status())
+                    job=copy.deepcopy(job['public']) if job else None,busy=self.mutation is not None or self.timer.changing(),**self._hotspot_schedules())
         except (ValueError,OSError,TypeError,KeyError) as exc:raise error(str(exc))

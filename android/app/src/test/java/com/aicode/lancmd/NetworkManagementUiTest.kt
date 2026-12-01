@@ -421,7 +421,35 @@ class NetworkManagementUiTest {
         }
     }
 
-    private class Stub(val supported:Boolean=true,val fail:Boolean=false,val pair:Boolean=false,val dropReply:Boolean=false,val discovery:Boolean=false,val admin:Boolean=true,val multiple:Boolean=false,val timer:Boolean=false):Closeable {
+    @Test fun hotspotKeepAliveCanBeSwitchedAfterPhoneConfirmation() {
+        Stub(timer=true,keepAlive=true).use {stub ->
+            stub.install();val c=Robolectric.buildActivity(NetworkManagementActivity::class.java).setup();val page=c.get()
+            try {
+                enter(page)
+                awaitTimer{page.hotspotKeepAlive!=null && !page.busy}
+                val toggle=compose.onNodeWithText("保持热点开启")
+                toggle.assertIsOff().assertIsEnabled()
+                toggle.performSemanticsAction(SemanticsActions.OnClick){it()}
+                assertFalse(stub.requests.any{it.optString("operation")=="set_keepalive"})
+                compose.onNodeWithText("执行").performSemanticsAction(SemanticsActions.OnClick){it()}
+                awaitTimer{!page.busy && page.hotspotKeepAlive?.optBoolean("enabled")==true}
+                val started=stub.requests.single{it.optString("operation")=="set_keepalive"}
+                assertTrue(started.optBoolean("confirm"))
+                assertEquals("hotspot",started.getString("area"))
+                assertTrue(started.getString("network_token").isNotBlank())
+                assertTrue(started.getJSONObject("params").getBoolean("enabled"))
+                toggle.assertIsOn().performSemanticsAction(SemanticsActions.OnClick){it()}
+                compose.onNodeWithText("执行").performSemanticsAction(SemanticsActions.OnClick){it()}
+                awaitTimer{!page.busy && page.hotspotKeepAlive?.optBoolean("enabled")==false}
+                val changes=stub.requests.filter{it.optString("operation")=="set_keepalive"}
+                assertEquals(2,changes.size)
+                assertFalse(changes.last().getJSONObject("params").getBoolean("enabled"))
+                toggle.assertIsOff()
+            } finally{c.pause().stop().destroy()}
+        }
+    }
+
+    private class Stub(val supported:Boolean=true,val fail:Boolean=false,val pair:Boolean=false,val dropReply:Boolean=false,val discovery:Boolean=false,val admin:Boolean=true,val multiple:Boolean=false,val timer:Boolean=false,val keepAlive:Boolean=false):Closeable {
         val requests=CopyOnWriteArrayList<JSONObject>()
         private val server=ServerSocket(0)
         private val clients=CopyOnWriteArrayList<AgentClient>()
@@ -430,6 +458,7 @@ class NetworkManagementUiTest {
         @Volatile private var answered=false
         @Volatile var expired=false
         @Volatile var timerState:JSONObject?=null
+        @Volatile private var keepAliveEnabled=false
         private val sessions=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         private val thread=Thread {
             try {while(!server.isClosed){val socket=server.accept();Thread {
@@ -438,7 +467,7 @@ class NetworkManagementUiTest {
                     while(true) {
                         val q=JSONObject(input.readLine()?:break);requests.add(q)
                         val r=JSONObject().put("id",q.getInt("id")).put("ok",true)
-                        if(q.optString("cmd")=="capabilities")r.put("features",JSONArray().apply{if(supported){put("network_management");put("network_device_state");put("hotspot_client_access");put("network_password");put("network_batch");if(timer)put("hotspot_timer");if(discovery)put("hotspot_adapter_selection")}})
+                        if(q.optString("cmd")=="capabilities")r.put("features",JSONArray().apply{if(supported){put("network_management");put("network_device_state");put("hotspot_client_access");put("network_password");put("network_batch");if(timer)put("hotspot_timer");if(keepAlive)put("hotspot_keepalive");if(discovery)put("hotspot_adapter_selection")}})
                         else if(q.optString("action")=="auth_status")r.put("admin",admin).put("requires_password",true)
                         else if(q.optString("action")=="unlock") {
                             if(admin && q.optString("password")=="test-only-password") {
@@ -455,6 +484,7 @@ class NetworkManagementUiTest {
                                 if(q.optString("operation")=="restart_after")timerState=JSONObject().put("id","d".repeat(32)).put("status","waiting")
                                     .put("remaining_seconds",q.getJSONObject("params").getInt("seconds")).put("message","Windows 正在计时")
                                 if(q.optString("operation")=="cancel_restart")timerState=JSONObject().put("id","d".repeat(32)).put("status","cancelled").put("message","已取消定时开启")
+                                if(q.optString("operation")=="set_keepalive")keepAliveEnabled=q.getJSONObject("params").getBoolean("enabled")
                                 if(dropReply)break
                             }
                             if(q.optString("action")=="answer")answered=true
@@ -491,6 +521,8 @@ class NetworkManagementUiTest {
                                 r.put("job",job)
                             }
                         }
+                        if(keepAlive && r.optBoolean("ok") && q.optString("action") in setOf("timer_status","refresh","status","submit"))
+                            r.put("keepalive",JSONObject().put("enabled",keepAliveEnabled).put("remaining_seconds",if(keepAliveEnabled)600 else 0))
                         out.write(r.toString()+"\n");out.flush()
                     }
                 }}catch(_:Exception){}

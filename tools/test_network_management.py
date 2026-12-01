@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -16,7 +17,7 @@ import xml.etree.ElementTree as E
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'windows'))
 from native_wifi import NativeWifi, Guid, Interface, Available, Profile, ConnectionParameters, profile_xml
-from network_management import HotspotTimer, NETWORK_CHANGE_LOCK, NetworkAuthorization, NetworkManagement, WindowsNetwork, NetworkHardware, NETWORK_CLASSES, validate
+from network_management import HotspotKeepAlive, HotspotTimer, NETWORK_CHANGE_LOCK, NetworkAuthorization, NetworkManagement, WindowsNetwork, NetworkHardware, NETWORK_CLASSES, validate
 
 class Error(Exception):pass
 TEST_PASSWORD='test-only-network-password'
@@ -194,6 +195,12 @@ class TimerBackend:
             if not self.unconfirmed:self.state='On'
         return dict(state=self.state)
 
+    def recover_hotspot_if_off(self):
+        self.calls.append('check')
+        restarted=self.state=='Off'
+        if restarted:self.perform('hotspot','start',{},None)
+        return dict(state=self.state,restarted=restarted)
+
 class HotspotTimerTest(unittest.TestCase):
     def setUp(self):
         self.now=100.;self.admin=True;self.backend=TimerBackend()
@@ -263,7 +270,9 @@ class NetworkTimerJobsTest(unittest.TestCase):
     def setUp(self):
         self.now=100.;self.backend=TimerBackend();auth=authorization()
         timer=HotspotTimer(self.backend,auth.admin,clock=lambda:self.now,autostart=False)
-        self.manager=NetworkManagement(self.backend,grace=0,authorization=auth,timer=timer)
+        root=tempfile.TemporaryDirectory();self.addCleanup(root.cleanup)
+        self.manager=NetworkManagement(self.backend,grace=0,authorization=auth,timer=timer,
+            keepalive_path=Path(root.name)/'hotspot-keepalive.json')
         self.tokens={'phone':self.manager.request(dict(action='unlock',password=TEST_PASSWORD),'phone',Error)['network_token']}
     def schedule(self):return self.call(action='submit',area='hotspot',operation='restart_after',confirm=True,params=dict(seconds=10),request_id='d'*32)
     def test_reconnect_duplicate_and_expired_login_do_not_repeat_or_cancel_a_confirmed_timer(self):
@@ -280,7 +289,102 @@ class NetworkTimerJobsTest(unittest.TestCase):
         self.wait(next_job['job']['id']);self.now+=30;self.manager.timer.run_due()
         self.assertNotIn('start',self.backend.calls);self.assertEqual('cancelled',self.call(action='timer_status')['timer']['status'])
 
+    def test_keepalive_preference_is_an_authenticated_confirmed_operation(self):
+        request=dict(action='submit',area='hotspot',operation='set_keepalive',params=dict(enabled=True))
+        with self.assertRaisesRegex(Error,'NETWORK_AUTH_REQUIRED'):
+            self.call(owner='other',confirm=True,**request)
+        with self.assertRaisesRegex(Error,'请先在手机确认'):
+            self.call(**request)
+        self.assertFalse(self.call(action='timer_status')['keepalive']['enabled'])
+        ident=self.call(confirm=True,**request)['job']['id']
+        self.assertTrue(self.wait(ident)['keepalive']['enabled'])
+        self.assertFalse(self.backend.calls)
+        first=self.schedule();self.wait(first['job']['id'])
+        keepalive=self.manager.keepalive
+        deadline=keepalive.deadline
+        keepalive.clock=lambda:deadline
+        keepalive.run_due()
+        self.assertEqual(['stop'],self.backend.calls)
+        self.assertIn('定时任务',self.call(action='timer_status')['keepalive']['message'])
+        self.now+=10;self.manager.timer.run_due()
+        self.assertEqual(['stop','start'],self.backend.calls)
+
+
+class HotspotKeepAliveTest(unittest.TestCase):
+    def setUp(self):
+        root=tempfile.TemporaryDirectory();self.addCleanup(root.cleanup)
+        self.path=Path(root.name)/'hotspot-keepalive.json'
+        self.backend=TimerBackend()
+        self.admin=True
+        self.now=0
+        self.keepalive=self.new_keepalive()
+
+    def new_keepalive(self):
+        return HotspotKeepAlive(self.path,self.backend,lambda:self.admin,lambda:False,clock=lambda:self.now)
+
+    def test_checks_on_interval_and_only_recovers_off_hotspot(self):
+        self.keepalive.run_due()
+        self.assertFalse(self.backend.calls)
+        self.keepalive.set_enabled(True)
+        self.now=599;self.keepalive.run_due()
+        self.assertEqual(1,self.keepalive.status()['remaining_seconds'])
+        self.assertFalse(self.backend.calls)
+        self.now=600;self.keepalive.run_due()
+        self.backend.state='InTransition'
+        self.now=1200;self.keepalive.run_due()
+        self.backend.state='Off'
+        self.now=1800;self.keepalive.run_due();self.keepalive.run_due()
+        self.assertEqual(['check','check','check','start'],self.backend.calls)
+        self.assertEqual('On',self.backend.state)
+        self.assertEqual(600,self.keepalive.status()['remaining_seconds'])
+
+    def test_saved_preference_reloads_and_disable_stops_future_checks(self):
+        self.keepalive.set_enabled(True)
+        restarted=self.new_keepalive()
+        self.assertTrue(restarted.status()['enabled'])
+        restarted.set_enabled(False)
+        self.now=1200;restarted.run_due()
+        self.assertFalse(self.backend.calls)
+        self.assertFalse(self.new_keepalive().status()['enabled'])
+
+    def test_failed_start_retries_at_the_next_interval_and_requires_admin(self):
+        self.keepalive.set_enabled(True)
+        self.admin=False;self.backend.state='Off'
+        self.now=600;self.keepalive.run_due()
+        self.assertFalse(self.backend.calls)
+        self.assertIn('管理员',self.keepalive.status()['message'])
+        self.admin=True;self.backend.start_error='设备暂不可用'
+        self.now=1200;self.keepalive.run_due();self.keepalive.run_due()
+        self.assertEqual(['check','start'],self.backend.calls)
+        self.assertIn('设备暂不可用',self.keepalive.status()['message'])
+        self.backend.start_error=None
+        self.now=1800;self.keepalive.run_due()
+        self.assertEqual('On',self.backend.state)
+
+    def test_worker_starts_without_an_android_connection_or_poll(self):
+        worker=HotspotKeepAlive(self.path,self.backend,lambda:True,lambda:False)
+        self.backend.state='Off'
+        with mock.patch.object(worker,'INTERVAL',.03):
+            thread=threading.Thread(target=worker.watch,daemon=True)
+            thread.start()
+            try:
+                worker.set_enabled(True)
+                self.assertTrue(self.backend.started.wait(2))
+            finally:
+                worker.close()
+                thread.join(2)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual('On',self.backend.state)
+
+
 class NetworkValidationTest(unittest.TestCase):
+    def test_keepalive_accepts_only_explicit_booleans_and_recovery_is_internal(self):
+        for value in (0,1,'true',None):
+            with self.subTest(value=value),self.assertRaises(ValueError):
+                validate('hotspot','set_keepalive',dict(enabled=value))
+        with self.assertRaises(ValueError):validate('hotspot','recover_if_off',{})
+        self.assertEqual(dict(enabled=False),validate('hotspot','set_keepalive',dict(enabled=False)))
+
     def test_device_changes_require_exact_instance_boolean_and_current_area(self):
         with self.assertRaises(ValueError):validate('bluetooth','device',dict(instance='device',enabled=1))
         backend=WindowsNetwork();backend.hw=mock.Mock()
@@ -377,6 +481,28 @@ class NetworkTransportTest(unittest.TestCase):
 
 @unittest.skipUnless(os.name=='nt','Requires real Windows WLAN and WinRT metadata')
 class NativeNetworkTest(unittest.TestCase):
+    def test_hotspot_helper_recovers_only_an_off_hotspot(self):
+        script_path=Path(__file__).resolve().parents[1]/'windows/network_winrt.ps1'
+        script=script_path.read_text(encoding='utf-8')
+        entry="\ntry {\n    if($request.area -eq 'hotspot_inventory') {"
+        self.assertEqual(1,script.count(entry))
+        stand_ins="""
+function Load-Runtime {}
+function Hotspot-Manager {
+    return [pscustomobject]@{TetheringOperationalState=$request.test_state}
+}
+function Set-Hotspot($manager,[bool]$on) {
+    if(!$on -or $manager.TetheringOperationalState -ne 'Off'){throw 'Unexpected hotspot change'}
+    $manager.TetheringOperationalState='On'
+}
+"""
+        script=script.replace(entry,stand_ins+entry,1)
+        with mock.patch.object(Path,'read_text',return_value=script):
+            for state in ('Off','On','InTransition','Unknown'):
+                with self.subTest(state=state):
+                    result=WindowsNetwork().run(dict(area='hotspot',operation='recover_if_off',test_state=state))
+                    self.assertEqual(dict(state='On' if state=='Off' else state,restarted=state=='Off'),result)
+
     def test_native_network_and_bluetooth_inventory_is_read_only_and_has_real_problem_codes(self):
         items=WindowsNetwork().hardware()
         self.assertIsInstance(items,list)
