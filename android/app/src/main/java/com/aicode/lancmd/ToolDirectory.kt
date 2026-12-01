@@ -1,6 +1,8 @@
 package com.aicode.lancmd
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -8,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -34,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -102,6 +107,12 @@ internal fun ToolDirectory(
 ) {
     val search = query.trim()
     val page = DirectoryPage(if (search.isEmpty()) category else null, search.isNotEmpty())
+    val overview = !page.searching && page.category == null
+    val reduceMotion = Tessera.reduceMotion
+    val arrival = remember(overview, reduceMotion) { Animatable(if (overview && !reduceMotion) 0f else 1f) }
+    LaunchedEffect(arrival) {
+        if (arrival.value < 1f) arrival.animateTo(1f, tween(330, easing = LinearEasing))
+    }
     val focus = LocalFocusManager.current
     val resultGroups = remember(groups, page, search) {
         if (page.searching) searchTools(groups, search) else groups.filterKeys { it == page.category }
@@ -129,7 +140,6 @@ internal fun ToolDirectory(
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val wide = maxWidth >= 620.dp && LocalDensity.current.fontScale <= 1.35f
-                val overview = !page.searching && page.category == null
                 val columns = when {
                     maxWidth < 326.dp || LocalDensity.current.fontScale > 1.35f -> 1
                     maxWidth >= 750.dp -> 4
@@ -151,18 +161,21 @@ internal fun ToolDirectory(
                     ) {
                         if (overview) {
                             if (shortcuts.isNotEmpty()) item(key = "shortcuts") {
-                                ToolShortcuts(shortcuts) { tool ->
-                                    focus.clearFocus()
-                                    onOpen(tool)
+                                Box(Modifier.toolArrival(reduceMotion, 0) { arrival.value }) {
+                                    ToolShortcuts(shortcuts) { tool ->
+                                        focus.clearFocus()
+                                        onOpen(tool)
+                                    }
                                 }
                             }
                             item(key = "categories") {
                                 SectionLabel("按用途浏览", Modifier.padding(start = 8.dp, top = 2.dp).semantics { heading() })
                             }
-                            groups.keys.chunked(columns).forEach { row ->
-                                item(key = row.first().name) {
+                            groups.keys.chunked(columns).forEachIndexed { index, row ->
+                                item(key = "categories:${row.first().name}") {
                                     Row(
-                                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                        Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                                            .toolArrival(reduceMotion, index + 1) { arrival.value },
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         row.forEach { group ->
@@ -180,17 +193,22 @@ internal fun ToolDirectory(
                                 item(key = "empty") { EmptyNote("没有匹配的工具，请换个关键词。") }
                             }
                             resultGroups.forEach { (group, tools) ->
-                                item(key = group.name) {
-                                    if (page.searching || wide) {
-                                        SectionLabel(group.title, Modifier.padding(start = 8.dp, top = 6.dp, bottom = 7.dp)
-                                            .semantics { heading() })
-                                    }
-                                    TesseraList(Modifier.fillMaxWidth()) {
-                                        tools.forEachIndexed { index, tool ->
-                                            RowItem(tool.title, tool.detail, leadingIcon = tool.icon,
-                                                position = tilePosition(index, tools.size)) {
-                                                focus.clearFocus()
-                                                onOpen(tool)
+                                item(key = "results:${group.name}") {
+                                    val movement = if (page.searching && !reduceMotion) Modifier.animateItem(
+                                        fadeInSpec = tween(160), placementSpec = TesseraMotion.snappy(), fadeOutSpec = null
+                                    ) else Modifier
+                                    Column(movement.fillMaxWidth()) {
+                                        if (page.searching || wide) {
+                                            SectionLabel(group.title, Modifier.padding(start = 8.dp, top = 6.dp, bottom = 7.dp)
+                                                .semantics { heading() })
+                                        }
+                                        TesseraList(Modifier.fillMaxWidth()) {
+                                            tools.forEachIndexed { index, tool ->
+                                                RowItem(tool.title, tool.detail, leadingIcon = tool.icon,
+                                                    position = tilePosition(index, tools.size)) {
+                                                    focus.clearFocus()
+                                                    onOpen(tool)
+                                                }
                                             }
                                         }
                                     }
@@ -201,6 +219,21 @@ internal fun ToolDirectory(
                 }
             }
         }
+    }
+}
+
+private fun Modifier.toolArrival(reduceMotion: Boolean, index: Int, progress: () -> Float): Modifier {
+    if (reduceMotion) return this
+    return graphicsLayer {
+        val delayed = ((progress() * 330f - index.coerceAtMost(4) * 22f) / 242f).coerceIn(0f, 1f)
+        val remaining = 1f - TesseraMotion.EaseStandard.transform(delayed)
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+        val shrink = .05f * remaining
+        // Keep every frame within the lazy item's bounds, including the rounded corners.
+        scaleX = 1f - shrink
+        scaleY = 1f - shrink
+        translationY = size.height * shrink * .4f
+        alpha = 1f - .22f * remaining
     }
 }
 

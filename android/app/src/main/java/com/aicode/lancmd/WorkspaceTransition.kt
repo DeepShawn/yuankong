@@ -1,5 +1,6 @@
 package com.aicode.lancmd
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -11,8 +12,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.tesseraui.Tessera
@@ -34,15 +37,24 @@ internal fun <T> WorkspaceTransition(
     SideEffect { previous = destination }
     LaunchedEffect(progress) {
         if (progress.value < 1f) {
-            progress.animateTo(1f, tween(280, easing = TesseraMotion.EaseStandard))
+            progress.animateTo(1f, tween(260, easing = TesseraMotion.EaseStandard))
         }
     }
     // Draw only the current pane, so an outgoing tool or command button cannot receive taps.
+    val enter = if (reduceMotion) Modifier else Modifier.graphicsLayer {
+        val remaining = 1f - progress.value
+        val travel = (size.width * .065f).coerceIn(16.dp.toPx(), 36.dp.toPx())
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+        alpha = 1f - .25f * remaining * remaining
+        translationX = offset * travel * remaining
+    }
     Box(modifier.clipToBounds()) {
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            val remaining = 1f - progress.value
-            alpha = 1f - .42f * remaining
-            translationX = offset * 24.dp.toPx() * remaining
-        }) { content() }
+        Box(Modifier.fillMaxSize().then(enter)) { content() }
     }
 }
+
+@Composable
+internal fun Modifier.animateWorkspaceSize(): Modifier = if (Tessera.reduceMotion) this else animateContentSize(
+    animationSpec = tween(245, easing = TesseraMotion.EaseStandard),
+    alignment = Alignment.TopStart
+)
