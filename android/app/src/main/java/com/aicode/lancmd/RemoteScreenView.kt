@@ -10,12 +10,11 @@ import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.PointerIcon
-import androidx.appcompat.widget.AppCompatImageView
 import org.json.JSONObject
 import org.json.JSONArray
 
 /** Forwards native touch lifetimes; mouse gestures remain an explicit compatibility path. */
-class RemoteScreenView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : AppCompatImageView(context, attrs) {
+class RemoteScreenView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : PreviewImageView(context, attrs) {
     // Android's mouse/stylus pointer is independent of the Windows cursor and
     // our painted touch circle. Resolve it here, including after Compose moves
     // this View between the normal workspace and fullscreen.
@@ -31,8 +30,6 @@ class RemoteScreenView @JvmOverloads constructor(context: Context, attrs: Attrib
         set(value) { if (!value) cancelGesture(); field = value }
     private var imageWidth = 0
     private var imageHeight = 0
-    private var frameBitmap: Bitmap? = null
-    private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var accepted = false
     private var dragging = false
     private var multiple = false
@@ -71,28 +68,23 @@ class RemoteScreenView @JvmOverloads constructor(context: Context, attrs: Attrib
 
     init {
         pointerIcon = hiddenPointer
-        scaleType = ScaleType.FIT_CENTER
-        setBackgroundColor(0xff05080c.toInt())
         contentDescription = "电脑屏幕；轻点单击、双击、长按右键、单指拖动、双指滚动"
         isClickable = true
     }
 
     override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon = hiddenPointer
 
-    fun showFrame(bitmap: Bitmap) {
+    override fun showFrame(bitmap: Bitmap) {
         if (imageWidth != bitmap.width || imageHeight != bitmap.height) cancelGesture()
         imageWidth = bitmap.width
         imageHeight = bitmap.height
-        bitmap.density = Bitmap.DENSITY_NONE
-        frameBitmap = bitmap
-        setImageBitmap(bitmap)
+        super.showFrame(bitmap)
     }
 
-    fun clearFrame() {
+    override fun clearFrame() {
         cancelGesture()
         imageWidth = 0; imageHeight = 0; cursor = null
-        frameBitmap = null
-        setImageDrawable(null)
+        super.clearFrame()
     }
 
     private fun point(x: Float, y: Float, clamp: Boolean = false) = RemoteTouch.point(
@@ -222,17 +214,10 @@ class RemoteScreenView @JvmOverloads constructor(context: Context, attrs: Attrib
 
     override fun performClick(): Boolean { super.performClick(); return true }
 
-    override fun onDraw(canvas: Canvas) {
-        val bitmap = frameBitmap ?: return
-        val w = width - paddingLeft - paddingRight
-        val h = height - paddingTop - paddingBottom
-        val frame = RemoteTouch.frame(w, h, imageWidth, imageHeight) ?: return
-        val rect = RectF(paddingLeft + frame.left, paddingTop + frame.top,
-            paddingLeft + frame.left + frame.width, paddingTop + frame.top + frame.height)
-        canvas.drawBitmap(bitmap, null, rect, framePaint)
+    override fun drawFrameOverlay(canvas: Canvas, bounds: RectF) {
         val point = cursor ?: return
-        val x = rect.left + point.x * rect.width()
-        val y = rect.top + point.y * rect.height()
+        val x = bounds.left + point.x * bounds.width()
+        val y = bounds.top + point.y * bounds.height()
         canvas.drawCircle(x, y, 9 * resources.displayMetrics.density, cursorPaint)
     }
 }

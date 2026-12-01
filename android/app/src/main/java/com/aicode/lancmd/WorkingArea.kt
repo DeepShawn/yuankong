@@ -19,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -28,6 +30,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.tesseraui.LocalTesseraHighContrast
+import com.tesseraui.TesseraTheme
+import com.tesseraui.components.TesseraIconButton
+import com.tesseraui.icons.TesseraIcons
 
 /** The picture and controls share all remaining space; neither is below a page scroll. */
 @Composable
@@ -73,7 +79,34 @@ fun WorkingArea(view:View,modifier:Modifier=Modifier,controlFraction:Float=.50f,
 
 @Composable
 private fun PicturePane(view: View, modifier: Modifier) {
+    if (view is PreviewImageView) {
+        StreamPreview(view, modifier.padding(horizontal = 6.dp), Tessera.colors.bgCanvas)
+        return
+    }
     Box(modifier.clip(shapeOf(TesseraRadius.md, TesseraRound.row)).background(Tessera.colors.fillDefault).sunken().padding(3.dp)) {
         HostedView(view, Modifier.fillMaxSize().testTag("working-picture"))
+    }
+}
+
+@Composable
+private fun StreamPreview(view: PreviewImageView, modifier: Modifier, backdrop: Color) {
+    SideEffect { view.surroundColor = backdrop.toArgb() }
+    HostedView(view, modifier.testTag("working-picture"))
+}
+
+@Composable
+internal fun FullscreenPreview(view: PreviewImageView, onExit: () -> Unit) {
+    val backdrop = consoleColors().bgCanvas
+    Box(Modifier.fillMaxSize().background(backdrop)) {
+        StreamPreview(view, Modifier.fillMaxSize(), backdrop)
+        TesseraTheme(darkTheme = true, highContrast = LocalTesseraHighContrast.current, shape = Tessera.shape) {
+            TesseraIconButton(
+                TesseraIcons.Collapse, "退出全屏", onExit,
+                Modifier.align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(10.dp)
+                    .background(Tessera.colors.bgElevated.copy(alpha = .92f), shapeOf(TesseraRadius.md, TesseraRound.row))
+            )
+        }
     }
 }

@@ -6,11 +6,9 @@ import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -118,13 +115,11 @@ class DesktopActivity : WorkspaceActivity(), ConnectionManager.Listener {
 
     @Composable
     private fun Screen() {
-        // 全屏只保留画面和退出按钮。
-        if (fullscreen) Box(modifier = Modifier.fillMaxSize()) {
-            HostedView(screen, Modifier.fillMaxSize())
-            Action("退出全屏", modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                showFullscreen(false)
-            }
-        } else FixedPage("远程桌面", actions = {
+        if (fullscreen) {
+            FullscreenPreview(screen) { showFullscreen(false) }
+            return
+        }
+        FixedPage("远程桌面", actions = {
             Action(if (sharing) "停止共享" else "开始共享", primary = !sharing) {
                 if (sharing) stopSession() else begin()
             }

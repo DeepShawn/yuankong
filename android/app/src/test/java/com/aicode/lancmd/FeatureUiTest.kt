@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.os.Looper
 import android.view.View
 import com.aicode.lancmd.net.AgentClient
@@ -61,12 +63,12 @@ class FeatureUiTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun render(activity: android.app.Activity, name: String) {
+    private fun render(activity: android.app.Activity, name: String, width: Int = 411, height: Int = 891) {
         shadowOf(Looper.getMainLooper()).idle()
         val view = activity.findViewById<View>(android.R.id.content)
-        view.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(891, View.MeasureSpec.EXACTLY))
-        view.layout(0, 0, 411, 891)
-        val bitmap = Bitmap.createBitmap(411, 891, Bitmap.Config.ARGB_8888)
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, width, height)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bitmap))
         val destination = File("build/ui-previews/$name.png")
         destination.parentFile!!.mkdirs()
@@ -75,6 +77,17 @@ class FeatureUiTest {
         bitmap.recycle()
     }
 
+    private fun assertFrameCorners(view: PreviewImageView, source: Bitmap) {
+        val rendered = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(rendered))
+        val area = requireNotNull(RemoteTouch.frame(view.width, view.height, source.width, source.height))
+        for (x in listOf(.04f, .96f)) for (y in listOf(.04f, .96f)) {
+            val expected = source.getPixel((x * source.width).toInt(), (y * source.height).toInt())
+            val actual = rendered.getPixel((area.left + x * area.width).toInt(), (area.top + y * area.height).toInt())
+            assertEquals("Every corner of the source frame must stay visible", expected, actual)
+        }
+        rendered.recycle()
+    }
 
     /** 该视图及其所有父级是否都可见：隐藏整行时按钮自身的 visibility 不变。 */
     private fun onScreen(view: View): Boolean {
@@ -99,10 +112,24 @@ class FeatureUiTest {
                     view is android.view.ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { find(view.getChildAt(it)) }
                     else -> null
                 }
-                find(content)!!
+                find(content) as PreviewImageView
             }
-            // 预览页已迁移到 Compose（miuix）：全屏是页面状态，全屏时只剩画面和退出按钮。
             assertFalse(activity.fullscreen)
+            val source = Bitmap.createBitmap(320, if (kind == "camera") 240 else 180, Bitmap.Config.ARGB_8888)
+            Canvas(source).apply {
+                val halfWidth = source.width / 2f
+                val halfHeight = source.height / 2f
+                val paint = Paint()
+                for (index in 0 until 4) {
+                    paint.color = Color.rgb(36 + 28 * index, 73 + 12 * index, 95 - 12 * index)
+                    val left = (index % 2) * halfWidth
+                    val top = (index / 2) * halfHeight
+                    drawRect(left, top, left + halfWidth, top + halfHeight, paint)
+                }
+            }
+            image.showFrame(source)
+            render(activity, "$kind-preview-portrait")
+            assertFrameCorners(image, source)
 
             activity.showFullscreen(true)
             shadowOf(Looper.getMainLooper()).idle()
@@ -111,6 +138,9 @@ class FeatureUiTest {
             root.layout(0, 0, 411, 891)
             assertTrue("Fullscreen preview must use the full height, was ${image.height}", image.height > 800)
             render(activity, preview)
+            assertFrameCorners(image, source)
+            render(activity, "$preview-landscape", width = 891, height = 411)
+            assertFrameCorners(image, source)
 
             activity.showFullscreen(false)
             shadowOf(Looper.getMainLooper()).idle()
@@ -123,6 +153,8 @@ class FeatureUiTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse("Back must leave fullscreen before closing the page", activity.fullscreen)
             assertFalse(activity.isFinishing)
+            image.clearFrame()
+            source.recycle()
             controller.pause().stop().destroy()
         }
     }
