@@ -1,15 +1,24 @@
 package com.aicode.lancmd
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
+import com.tesseraui.components.TesseraIconButton
+import com.tesseraui.components.TesseraSegmentedControl
+import com.tesseraui.icons.TesseraIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,15 +77,21 @@ class NetworkManagementActivity : WorkspaceActivity() {
     private val pendingPrefs by lazy {getSharedPreferences("network-pending",MODE_PRIVATE)}
     private val adguardPrefs by lazy {getSharedPreferences("adguard-admin",MODE_PRIVATE)}
     internal var adguardAddress by mutableStateOf("")
-    private var adguardExpanded by mutableStateOf(false)
 
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
         owner=origin
-        peerId=state?.getString("peer") ?: Prefs.target(this)?.agentId.orEmpty()
-        peerHost=state?.getString("host") ?: origin?.host.orEmpty()
-        peerPort=state?.getInt("port") ?: origin?.port ?: 0
+        val target = Prefs.target(this)
+        val website = intent.getStringExtra("kind") == WEBSITE_KIND
+        val computer = state ?: if (website) intent.getBundleExtra("website_peer") else null
+        peerId=computer?.getString("peer") ?: target?.agentId.orEmpty()
+        peerHost=computer?.getString("host") ?: origin?.host ?: target?.host.orEmpty()
+        peerPort=computer?.getInt("port") ?: origin?.port ?: target?.port ?: 0
         adguardAddress=adguardPrefs.getString(adguardKey(),"").orEmpty()
+        if (website) {
+            content { WebsitePage() }
+            return
+        }
         area=state?.getString("area")?.takeIf {it in areas} ?: "hotspot"
         val stored=runCatching{JSONObject(pendingPrefs.getString("pending","{}")!!)}.getOrDefault(JSONObject())
         val same=if(peerId.isNotBlank())stored.optString("peer")==peerId
@@ -99,36 +114,25 @@ class NetworkManagementActivity : WorkspaceActivity() {
                 }
             }
             LaunchedEffect(area,wifiSelection,adapterSelection){listState.scrollToItem(0)}
-            FixedPage("网络与蓝牙") {
-                if(!authorized) {
-                    SectionCard("管理员验证") {
-                        Note("使用网络管控前请输入管理密码。Windows 接收端须已以管理员身份运行；密码验证不会自动提升电脑权限。")
-                        SecretField("网络管理密码",managementPassword,{managementPassword=it.take(256)})
-                        Action("验证并进入",enabled=supported && administrator && !busy && managementPassword.isNotBlank(),primary=true){unlock()}
-                        Action("检查管理员状态",enabled=supported && !busy){checkAuthorization()}
-                        if(supported && !administrator)Note("当前接收端没有管理员权限，请在电脑以管理员身份重新启动接收端，再检查状态。")
-                    }
-                } else {
-                ActionRow {areas.forEachIndexed {index,key ->
-                    SelectionAction(labels[index],selected=area==key,modifier=Modifier.weight(1f)) {selectArea(key)}
-                }}
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=listState) {
-                    item {SectionCard {
-                        Action(if(busy)"正在处理，可等待或返回" else "刷新设备与连接",enabled=supported && !busy,primary=true){refresh()}
-                        Action("锁定网络管理",enabled=!busy){lockManagement()}
-                        Action("AdGuard Home 网站守护"){adguardExpanded=!adguardExpanded}
-                        job?.optJSONObject("result")?.rows("items")?.forEach {result ->
-                            InfoItem((if(result.optBoolean("confirmed"))"✓ " else "! ")+result.optString("name",result.optString("id")),result.optString("message"))
+            FixedPage("网络管理", actions = { NetworkActions() }) {
+                NetworkAreaSelector()
+                if (!authorized) {
+                    AuthorizationPane(Modifier.weight(1f))
+                } else WorkspaceTransition(
+                    area,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    direction = { from, to -> if (areas.indexOf(to) > areas.indexOf(from)) 1 else -1 }
+                ) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 8.dp)) {
+                    val results = job?.takeIf { it.optString("area", area) == area }?.optJSONObject("result")?.rows("items").orEmpty()
+                    val areaError = snapshots[area]?.optString("error")?.takeIf { it.isNotBlank() && it != noteText.value }
+                    if (results.isNotEmpty() || areaError != null) item { SectionCard("操作结果") {
+                        results.forEach { result ->
+                            val prefix = if (result.optBoolean("confirmed")) "✓ " else "! "
+                            InfoItem(prefix + result.optString("name", result.optString("id")), result.optString("message"))
                         }
-                        snapshots[area]?.optString("error")?.takeIf{it.isNotBlank() && it!=noteText.value}?.let{Note(it)}
-                    }}
-                    if(adguardExpanded)item {SectionCard("AdGuard Home · 独立管理页") {
-                        Note("先在电脑安装并配置 AdGuard Home 服务，再以管理员身份运行 AdGuardSetup.cmd，确认允许 start.bat 启动。启用记录、运行状态和停止入口在电脑设置中保留，不新增启动通知。")
-                        Field("电脑 AdGuard Home HTTPS 管理地址",adguardAddress,{adguardAddress=it.take(2048)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
-                        Action("打开独立 HTTPS 管理页",primary=true){openAdGuard()}
-                        Note("手机浏览器直接连接并登录，不通过 LanCmd 转发管理密码或访问记录。请使用受信任证书，不提供跳过证书验证或 HTTP 回退。")
-                        Note("只有实际使用受控 DNS 的请求才会记录或拦截。域名请求不等于访问网页，无法准确识别手机应用；加密 DNS、VPN、代理、缓存和直接 IP 可能绕过。记录需在电脑明确配置并告知受控设备。")
-                    }}
+                        areaError?.let { Note(it) }
+                    } }
                     val snapshot=snapshots[area] ?: JSONObject()
                     item {HardwareControls(snapshot)}
                     when(area) {
@@ -255,27 +259,112 @@ class NetworkManagementActivity : WorkspaceActivity() {
             }
             confirmation?.takeIf{authorized}?.let {change ->ConfirmAction("确认网络操作？",change.description+"\n操作由电脑计时，手机断线后不会自动重复提交。",confirm="执行",onDismiss={confirmation=null},onConfirm={confirmation=null;submit(change.area,change.operation,change.params)})}
         }
-        task {
-            val caps=pinnedCall(owner,"capabilities").optJSONArray("features")
-            supported=caps!=null && listOf("network_management","network_password").all{feature ->(0 until caps.length()).any{caps.optString(it)==feature}}
-            timerSupported=caps!=null && (0 until caps.length()).any{caps.optString(it)=="hotspot_timer"}
-            batchSupported=caps!=null && (0 until caps.length()).any{caps.optString(it)=="network_batch"}
-            hardwareSupported=caps!=null && (0 until caps.length()).any{caps.optString(it)=="network_device_state"}
-            accessSupported=caps!=null && (0 until caps.length()).any{caps.optString(it)=="hotspot_client_access"}
-            adapterSelectionSupported=caps!=null && (0 until caps.length()).any{caps.optString(it)=="hotspot_adapter_selection"}
-            if(!supported){status("请完整更新 Windows 接收端后使用网络与蓝牙",true);return@task}
-            checkAuthorization()
+        checkAuthorization()
+    }
+
+    @Composable
+    private fun NetworkActions() {
+        TesseraIconButton(
+            TesseraIcons.Refresh,
+            if (authorized) "刷新设备与连接" else "检查管理员状态",
+            { if (authorized) refresh() else checkAuthorization() },
+            enabled = !busy && (!authorized || supported)
+        )
+        TesseraIconButton(TesseraIcons.Globe, "AdGuard Home 网站守护", ::openWebsitePage)
+        if (authorized) TesseraIconButton(TesseraIcons.Lock, "锁定网络管理", ::lockManagement, enabled = !busy)
+    }
+
+    @Composable
+    private fun NetworkAreaSelector() {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            if (maxWidth >= 292.dp && LocalDensity.current.fontScale <= 1.3f) {
+                TesseraSegmentedControl(labels, areas.indexOf(area).coerceAtLeast(0), { selectArea(areas[it]) })
+            } else {
+                ActionRow {
+                    areas.forEachIndexed { index, key ->
+                        SelectionAction(labels[index], selected = area == key, modifier = Modifier.weight(1f)) { selectArea(key) }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun AuthorizationPane(modifier: Modifier) {
+        Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            val index = areas.indexOf(area).coerceAtLeast(0)
+            SectionCard(areaTitles[index]) {
+                Note(areaSummaries[index])
+                SecretField("网络管理密码", managementPassword, { managementPassword = it.take(256) })
+                Action(
+                    "验证并进入",
+                    enabled = supported && administrator && !busy && managementPassword.isNotBlank(),
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = ::unlock
+                )
+                if (supported && !administrator && !busy) {
+                    Note("请在电脑以管理员身份启动接收端，然后点右上角刷新。")
+                }
+            }
+            SectionCard {
+                RowItem("AdGuard Home 网站守护", "在手机浏览器打开已配置的 HTTPS 管理页", leadingIcon = TesseraIcons.Globe,
+                    onClick = ::openWebsitePage)
+            }
+        }
+    }
+
+    private fun openWebsitePage() {
+        val computer = Bundle().apply {
+            putString("peer", peerId)
+            putString("host", peerHost)
+            putInt("port", peerPort)
+        }
+        startActivity(Intent(this, NetworkManagementActivity::class.java)
+            .putExtra("kind", WEBSITE_KIND)
+            .putExtra("website_peer", computer))
+    }
+
+    @Composable
+    private fun WebsitePage() = Page("网站守护") {
+        SectionCard("AdGuard Home") {
+            Field("HTTPS 管理地址", adguardAddress, { adguardAddress = it.take(2048) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            Action("打开独立 HTTPS 管理页", primary = true, modifier = Modifier.fillMaxWidth(), onClick = ::openAdGuard)
+            Note("在手机浏览器登录 AdGuard Home。请使用受信任证书的 HTTPS 地址。")
+        }
+        SectionCard("电脑端设置") {
+            Note("先在 Windows 安装并配置 AdGuard Home。需要随接收端启动时，在电脑以管理员身份运行 AdGuardSetup.cmd 并确认联动。")
+            Note("AdGuard Home 只处理经它解析的 DNS 请求。访问记录需在电脑端明确配置并告知受控设备。")
         }
     }
 
     internal fun checkAuthorization() {
-        if(!supported || busy)return
-        busy=true
-        task {try {
-            val result=pinnedCall(connection(),"network",JSONObject().put("action","auth_status"),6000)
-            administrator=result.optBoolean("admin")
-            status(if(administrator)"管理员接收端已就绪，请输入网络管理密码" else "请在电脑以管理员身份重新启动接收端",!administrator)
-        } finally {busy=false}}
+        if (busy) return
+        busy = true
+        task {
+            try {
+                val client = connection()
+                if (!supported) {
+                    val capabilities = pinnedCall(client, "capabilities").strings("features").toSet()
+                    supported = "network_management" in capabilities && "network_password" in capabilities
+                    timerSupported = "hotspot_timer" in capabilities
+                    batchSupported = "network_batch" in capabilities
+                    hardwareSupported = "network_device_state" in capabilities
+                    accessSupported = "hotspot_client_access" in capabilities
+                    adapterSelectionSupported = "hotspot_adapter_selection" in capabilities
+                    if (!supported) {
+                        status("请完整更新 Windows 接收端后使用网络管理", true)
+                        return@task
+                    }
+                }
+                val result = pinnedCall(client, "network", JSONObject().put("action", "auth_status"), 6000)
+                administrator = result.optBoolean("admin")
+                status(if (administrator) "接收端已具备管理员权限" else "请在电脑以管理员身份启动接收端", !administrator)
+            } finally {
+                busy = false
+            }
+        }
     }
     internal fun unlock() {
         if(!supported || busy || managementPassword.isBlank())return
@@ -605,8 +694,16 @@ class NetworkManagementActivity : WorkspaceActivity() {
     }
     override fun onDestroy(){val token=networkToken;resetAuthorization();revoke(owner,token);super.onDestroy()}
     companion object {
+        internal const val WEBSITE_KIND = "adguard"
         private val areas=listOf("hotspot","wifi","bluetooth","adapters")
         private val labels=listOf("热点","Wi-Fi","蓝牙","网卡")
+        private val areaTitles = listOf("移动热点", "Wi-Fi 连接", "蓝牙设备", "网卡与 DNS")
+        private val areaSummaries = listOf(
+            "验证后可管理热点设置、接入设备和定时开启。",
+            "验证后可扫描、连接并管理 Windows 保存的 Wi-Fi。",
+            "验证后可查看、配对和管理蓝牙设备。",
+            "验证后可查看网卡状态、修改 DNS 和续租地址。"
+        )
     }
 }
 

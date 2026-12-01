@@ -46,6 +46,9 @@ import com.tesseraui.TesseraMotion
 import com.tesseraui.TesseraRadius
 import com.tesseraui.TesseraRound
 import com.tesseraui.TesseraText
+import com.tesseraui.components.TesseraButton
+import com.tesseraui.components.TesseraButtonSize
+import com.tesseraui.components.TesseraButtonVariant
 import com.tesseraui.components.TesseraIconButton
 import com.tesseraui.components.TesseraList
 import com.tesseraui.components.TesseraSearchField
@@ -62,6 +65,31 @@ private data class DirectoryPage(val category: ToolCategory?, val searching: Boo
 private val words = Regex("\\s+")
 private fun String.searchKey() = lowercase(Locale.ROOT).filterNot { it.isWhitespace() || it in "-‑" }
 
+private fun searchTools(groups: Map<ToolCategory, List<ToolNavigator.Tool>>, query: String): Map<ToolCategory, List<ToolNavigator.Tool>> {
+    val terms = query.split(words).map { it.searchKey() }.filter { it.isNotEmpty() }
+    if (terms.isEmpty()) return emptyMap()
+    val exact = query.searchKey()
+    return groups.mapNotNull { (category, tools) ->
+        val label = category.title.searchKey()
+        val matches = tools.mapNotNull { tool ->
+            val title = tool.title.searchKey()
+            val keywords = tool.keywords.searchKey()
+            val detail = tool.detail.searchKey()
+            val score = when {
+                title == exact -> 5
+                terms.all { title.contains(it) } -> 4
+                terms.all { title.contains(it) || keywords.contains(it) } -> 3
+                terms.all { title.contains(it) || keywords.contains(it) || detail.contains(it) } -> 2
+                terms.all { title.contains(it) || keywords.contains(it) || detail.contains(it) || label.contains(it) } -> 1
+                else -> 0
+            }
+            if (score > 0) tool to score else null
+        }.sortedByDescending { it.second }
+        if (matches.isEmpty()) null else category to matches
+    }.sortedByDescending { it.second.first().second }
+        .associate { (category, matches) -> category to matches.map { it.first } }
+}
+
 @Composable
 internal fun ToolDirectory(
     groups: Map<ToolCategory, List<ToolNavigator.Tool>>,
@@ -76,18 +104,13 @@ internal fun ToolDirectory(
     val page = DirectoryPage(if (search.isEmpty()) category else null, search.isNotEmpty())
     val focus = LocalFocusManager.current
     val resultGroups = remember(groups, page, search) {
-        if (page.searching) {
-            val terms = search.split(words).map { it.searchKey() }.filter { it.isNotEmpty() }
-            groups.mapValues { (group, tools) ->
-                tools.filter { tool ->
-                    val searchable = listOf(group.title, tool.title, tool.detail, tool.keywords).joinToString(" ").searchKey()
-                    terms.all { searchable.contains(it) }
-                }.sortedByDescending { it.title.searchKey() == search.searchKey() }
-            }.filterValues { it.isNotEmpty() }
-        } else {
-            groups.filterKeys { it == page.category }
-        }
+        if (page.searching) searchTools(groups, search) else groups.filterKeys { it == page.category }
     }
+    val shortcuts = remember(groups) {
+        val byName = groups.values.flatten().associateBy { it.title }
+        ToolNavigator.shortcutTitles.mapNotNull(byName::get)
+    }
+    val overviewState = rememberLazyListState()
     val listState = rememberLazyListState()
     LaunchedEffect(page, search) { listState.requestScrollToItem(0) }
 
@@ -97,7 +120,7 @@ internal fun ToolDirectory(
             onQueryChange = { onQueryChange(it.take(100)) },
             onSearch = { focus.clearFocus() },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-            placeholder = "搜索工具 · 文件、USB、进程"
+            placeholder = "搜索工具、功能或设备"
         )
         WorkspaceTransition(
             page,
@@ -122,11 +145,20 @@ internal fun ToolDirectory(
                     }
                     LazyColumn(
                         Modifier.weight(1f).fillMaxHeight(),
-                        state = listState,
+                        state = if (overview) overviewState else listState,
                         contentPadding = PaddingValues(top = 4.dp, bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (overview) {
+                            if (shortcuts.isNotEmpty()) item(key = "shortcuts") {
+                                ToolShortcuts(shortcuts) { tool ->
+                                    focus.clearFocus()
+                                    onOpen(tool)
+                                }
+                            }
+                            item(key = "categories") {
+                                SectionLabel("按用途浏览", Modifier.padding(start = 8.dp, top = 2.dp).semantics { heading() })
+                            }
                             groups.keys.chunked(columns).forEach { row ->
                                 item(key = row.first().name) {
                                     Row(
@@ -173,6 +205,27 @@ internal fun ToolDirectory(
 }
 
 @Composable
+private fun ToolShortcuts(tools: List<ToolNavigator.Tool>, onOpen: (ToolNavigator.Tool) -> Unit) {
+    Column {
+        SectionLabel("快捷入口", Modifier.padding(start = 8.dp, bottom = 6.dp).semantics { heading() })
+        ActionRow {
+            tools.forEach { tool ->
+                TesseraButton(
+                    tool.title,
+                    onClick = { onOpen(tool) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    variant = TesseraButtonVariant.Secondary,
+                    size = TesseraButtonSize.Md,
+                    icon = tool.icon,
+                    maxLines = 2,
+                    horizontalPadding = 6.dp
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CategoryHeader(category: ToolCategory, onBack: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 2.dp),
@@ -190,20 +243,23 @@ private fun CategoryCard(category: ToolCategory, modifier: Modifier, onClick: ()
     val shape = shapeOf(TesseraRadius.lg, TesseraRound.card)
     val interaction = remember { MutableInteractionSource() }
     Column(
-        modifier.heightIn(min = 88.dp).pressSink(interaction).clip(shape)
+        modifier.heightIn(min = 73.dp).pressSink(interaction).clip(shape)
             .background(colors.bgSurface).border(1.dp, colors.borderSubtle, shape)
             .flowRipple(interaction, colors.accentControl.copy(alpha = .20f))
             .clickable(interaction, null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconTile(category.icon, size = 29.dp)
-            Spacer(Modifier.weight(1f))
-            TesseraIcon(TesseraIcons.ChevronRight, null, tint = colors.textTertiary, size = 15.dp)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconTile(category.icon, size = 27.dp)
+            TesseraText(category.title, Modifier.weight(1f), style = Tessera.type.label, maxLines = 2)
+            TesseraIcon(TesseraIcons.ChevronRight, null, tint = colors.textTertiary, size = 14.dp)
         }
-        TesseraText(category.title, style = Tessera.type.label)
-        TesseraText(category.examples, style = Tessera.type.caption, color = colors.textSecondary)
+        TesseraText(category.examples, Modifier.padding(start = 3.dp), style = Tessera.type.caption, color = colors.textSecondary, maxLines = 2)
     }
 }
 

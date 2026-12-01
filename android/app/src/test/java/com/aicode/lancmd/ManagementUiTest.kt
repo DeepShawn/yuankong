@@ -275,8 +275,9 @@ class ManagementUiTest {
             }
             // 应用和系统维护分组分别保留对应入口。
             val home=Robolectric.buildActivity(MainActivity::class.java).setup();val activity=home.get()
-            assertTrue(ToolNavigator.groups.getValue(ToolCategory.APPS).map { it.title }.containsAll(listOf("应用中心", "应用锁")))
-            assertTrue(ToolNavigator.groups.getValue(ToolCategory.SYSTEM).map { it.title }.containsAll(listOf("桌面背景", "本地升级")))
+            assertTrue(ToolNavigator.groups.getValue(ToolCategory.APPS).map { it.title }.containsAll(listOf("应用中心", "应用锁", "运行中的窗口")))
+            assertTrue(ToolNavigator.groups.getValue(ToolCategory.DESKTOP).any { it.title == "桌面背景" })
+            assertTrue(ToolNavigator.groups.getValue(ToolCategory.SYSTEM).any { it.title == "本地升级" })
             for(height in listOf(640,891)) {
                 render(activity.window.decorView,"management-home-$height",height=height)
             }
