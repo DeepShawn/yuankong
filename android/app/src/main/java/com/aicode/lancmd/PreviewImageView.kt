@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.graphics.ColorUtils
@@ -35,7 +36,7 @@ open class PreviewImageView(context: Context, attrs: AttributeSet? = null) : App
     init { scaleType = ScaleType.FIT_CENTER }
 
     open fun showFrame(bitmap: Bitmap) {
-        softwareFrame = bitmap.config != Bitmap.Config.HARDWARE
+        softwareFrame = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || bitmap.config != Bitmap.Config.HARDWARE
         if (softwareFrame) {
             edgeColors[0] = averageEdge(bitmap, horizontal = true, start = true)
             edgeColors[1] = averageEdge(bitmap, horizontal = true, start = false)
