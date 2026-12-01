@@ -3,7 +3,7 @@
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
 电脑端由本机启动、停止接收服务；手机端开机即自动发现、**不用输连接码**、**掉线自动重连**。
 
-**4.0.2 | 安卓工具库增加常用快捷入口，搜索优先显示直接匹配的工具。网络管理的分区与刷新固定在上方，AdGuard Home 提供独立入口。** [查看更新说明](docs/releases/v4.0.2.md)
+**4.1.0 | 安卓首页加入滑动选中标记，工具库卡片依次浮入，搜索结果平滑换位，共享操作区支持平滑展开。** [查看更新说明](docs/releases/v4.1.0.md)
 
 **3.20.1：安卓首页增加“切换电脑”入口，多台接收端可明确选择目标，当前电脑有标记；切换先释放旧连接，离线重连保持选中的电脑，避免误连其他接收端。[说明](docs/releases/v3.20.1.md)。**
 
@@ -77,9 +77,9 @@
 
 1.9.0：触屏输入暂停、桌面程序管理、文件打开/解压/预览、顺序延迟命令列表，以及全屏等比显示和虚拟键盘更新。
 
-- [下载 Android 4.0.2 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.0.2/LanCmd-4.0.2.apk)
-- [下载 Windows 4.0.2 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.0.2/LanCmd-Windows-4.0.2.zip)
-- [查看 4.0.2 更新说明](docs/releases/v4.0.2.md)
+- [下载 Android 4.1.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.1.0/LanCmd-4.1.0.apk)
+- [下载 Windows 4.1.0 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.1.0/LanCmd-Windows-4.1.0.zip)
+- [查看 4.1.0 更新说明](docs/releases/v4.1.0.md)
 - 首页「更多」进入录制与手势板，详见 [2.2.0 说明](docs/releases/v2.2.0.md)。录制遵循系统隐私权限和设备指示，不自动更改系统隐私设置。
 - 首页「U盘锁 / 设备」查看 USB 存储和 USB MTP/PTP 手机。可移动磁盘支持锁定、只读和恢复原策略；便携设备支持锁定和恢复。管理员接收端可修改策略或安全弹出设备，标准权限可查看。
 - 新增「远程桌面」卡片，点击画面控制电脑：单击、双击、长按右键、拖动、双指滚动。

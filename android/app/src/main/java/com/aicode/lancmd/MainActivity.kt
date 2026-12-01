@@ -9,11 +9,14 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.animateIntSizeAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,13 +31,18 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,9 +52,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.aicode.lancmd.net.AgentClient
@@ -95,6 +107,7 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** 首页：连接状态、工具入口与命令控制台。 */
 class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
@@ -252,13 +265,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                Modifier.weight(1f).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                WorkspaceTab("控制台", TesseraIcons.Terminal, console, Modifier.weight(1f), ::openConsole)
-                WorkspaceTab("工具库", TesseraIcons.Grid, !console, Modifier.weight(1f), ::openTools)
-            }
+            HomeTabs(console, Modifier.weight(1f))
             TesseraIconButton(TesseraIcons.Sun, "外观主题", ::showAppearance)
             TesseraIconButton(TesseraIcons.More, "更多", ::showMenu)
         }
@@ -272,13 +279,61 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             TesseraText("LanCmd", Modifier.padding(start = 8.dp, top = 8.dp, bottom = 10.dp), style = Tessera.type.title2)
-            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                WorkspaceTab("控制台", TesseraIcons.Terminal, console, Modifier.fillMaxWidth(), ::openConsole)
-                WorkspaceTab("工具库", TesseraIcons.Grid, !console, Modifier.fillMaxWidth(), ::openTools)
-            }
+            HomeTabs(console, Modifier.fillMaxWidth(), vertical = true)
             Row {
                 TesseraIconButton(TesseraIcons.Sun, "外观主题", ::showAppearance)
                 TesseraIconButton(TesseraIcons.More, "更多", ::showMenu)
+            }
+        }
+    }
+
+    @Composable
+    private fun HomeTabs(console: Boolean, modifier: Modifier, vertical: Boolean = false) {
+        val bounds = remember { mutableStateListOf<IntRect?>(null, null) }
+        val selected = bounds[if (console) 0 else 1]
+        val tab: @Composable (Boolean, Modifier) -> Unit = { isConsole, itemModifier ->
+            WorkspaceTab(
+                if (isConsole) "控制台" else "工具库",
+                if (isConsole) TesseraIcons.Terminal else TesseraIcons.Grid,
+                selected = console == isConsole,
+                modifier = itemModifier.onPlaced { coordinates ->
+                    val offset = coordinates.positionInParent()
+                    val start = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
+                    bounds[if (isConsole) 0 else 1] = IntRect(start, coordinates.size)
+                },
+                onClick = if (isConsole) ::openConsole else ::openTools
+            )
+        }
+        Box(modifier.selectableGroup()) {
+            if (selected != null) {
+                val reduce = Tessera.reduceMotion
+                val offset by animateIntOffsetAsState(
+                    selected.topLeft,
+                    if (reduce) snap() else tween<IntOffset>(300, easing = TesseraMotion.EaseStandard),
+                    label = "home tab offset"
+                )
+                val size by animateIntSizeAsState(
+                    selected.size,
+                    if (reduce) snap() else tween<IntSize>(300, easing = TesseraMotion.EaseStandard),
+                    label = "home tab size"
+                )
+                Box(Modifier.matchParentSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
+                    val dimension = with(LocalDensity.current) { size.width.toDp() to size.height.toDp() }
+                    Box(Modifier.absoluteOffset { offset }.size(dimension.first, dimension.second)
+                        .background(Tessera.colors.accentSubtle, shapeOf(TesseraRadius.md, TesseraRound.row))
+                        .testTag("home-tab-indicator"))
+                }
+            }
+            if (vertical) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    tab(true, Modifier.fillMaxWidth())
+                    tab(false, Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    tab(true, Modifier.weight(1f))
+                    tab(false, Modifier.weight(1f))
+                }
             }
         }
     }
@@ -290,11 +345,9 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         val animation = if (Tessera.reduceMotion) snap() else tween<Color>(
             TesseraMotion.DURATION_NORMAL, easing = TesseraMotion.EaseStandard
         )
-        val background by animateColorAsState(if (selected) colors.accentSubtle else colors.bgSurface, animation, label = "tab fill")
         val tint by animateColorAsState(if (selected) colors.accentText else colors.textSecondary, animation, label = "tab text")
         Row(
             modifier.heightIn(min = 48.dp).pressSink(interaction).clip(shapeOf(TesseraRadius.md, TesseraRound.row))
-                .background(background)
                 .selectable(selected, interaction, null, role = Role.Tab, onClick = onClick)
                 .padding(horizontal = 7.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),

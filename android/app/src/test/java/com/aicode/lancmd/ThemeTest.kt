@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.graphics.ColorUtils
@@ -164,6 +166,46 @@ class ThemeTest {
             render(page.window.decorView, "tessera-console-landscape", width = 891, height = 411)
         } finally {
             controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun homeIndicatorMovesBetweenTabsAndSnapsWhenAnimationsAreDisabled() {
+        val resolver = app.contentResolver
+        val oldScale = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        try {
+            for (scale in listOf(1f, 0f)) {
+                Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, scale)
+                val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+                try {
+                    val indicator = compose.onNodeWithTag("home-tab-indicator")
+                    val console = compose.onNodeWithText("控制台")
+                    val tools = compose.onNodeWithText("工具库")
+                    val start = indicator.getUnclippedBoundsInRoot().left.value
+                    val destination = tools.getUnclippedBoundsInRoot().left.value
+                    assertTrue(destination > start + 10f)
+
+                    compose.mainClock.autoAdvance = false
+                    tools.performClick()
+                    compose.mainClock.advanceTimeBy(112)
+                    val intermediate = indicator.getUnclippedBoundsInRoot().left.value
+                    if (scale > 0f) {
+                        assertTrue("The indicator should move continuously between tabs", intermediate > start && intermediate < destination)
+                        render(controller.get().window.decorView, "tessera-tabs-transition")
+                        console.performClick()
+                        compose.mainClock.advanceTimeBy(420)
+                        assertEquals(start, indicator.getUnclippedBoundsInRoot().left.value, 2f)
+                        compose.onNodeWithText("发送").assertIsDisplayed()
+                    } else {
+                        assertEquals(destination, intermediate, 2f)
+                        tools.assertIsSelected()
+                    }
+                } finally {
+                    compose.mainClock.autoAdvance = true
+                    controller.pause().stop().destroy()
+                }
+            }
+        } finally {
+            Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, oldScale)
         }
     }
 

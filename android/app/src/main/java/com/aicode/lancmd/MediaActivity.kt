@@ -117,7 +117,7 @@ class MediaActivity : WorkspaceActivity() {
                 enabled = devicesReady
             )
         }
-        SectionCard {
+        SectionCard(modifier = Modifier.animateWorkspaceSize()) {
             ActionRow {
                 Action("保存当前帧", enabled = canSave, modifier = Modifier.weight(1f)) { save() }
                 SelectionAction("更多", selected = detailsExpanded, modifier = Modifier.weight(1f)) {

@@ -157,7 +157,7 @@ class DesktopActivity : WorkspaceActivity(), ConnectionManager.Listener {
 
     @Composable
     private fun TouchPanel() {
-        SectionCard {
+        SectionCard(modifier = Modifier.animateWorkspaceSize()) {
             ActionRow {
                 SelectionAction(if(touchShared)"触控已开启" else "触控已关闭",selected=touchShared,enabled=sharing,modifier=Modifier.weight(1f)) {
                     touchShared=!touchShared;screen.touchEnabled=touchShared && commands!=null
