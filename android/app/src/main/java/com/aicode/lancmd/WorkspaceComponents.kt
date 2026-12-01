@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -276,7 +277,7 @@ internal fun SelectionRow(
         horizontalArrangement = Arrangement.spacedBy(TesseraSpace.s3),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TesseraCheckbox(checked, onCheckedChange = null, enabled = enabled)
+        TesseraCheckbox(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.clearAndSetSemantics {})
         Column(Modifier.weight(1f)) {
             TesseraText(title, style = Tessera.type.label, color = if (enabled) c.textPrimary else c.textSecondary)
             if (!summary.isNullOrBlank()) TesseraText(summary, style = Tessera.type.caption, color = c.textSecondary)
@@ -393,7 +394,7 @@ internal fun SuperSwitch(
             TesseraText(title, style = Tessera.type.label)
             if (!summary.isNullOrBlank()) TesseraText(summary, style = Tessera.type.caption, color = Tessera.colors.textSecondary)
         }
-        TesseraSwitch(checked, onCheckedChange = null, enabled = enabled)
+        TesseraSwitch(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.clearAndSetSemantics {})
     }
 }
 

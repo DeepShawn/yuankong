@@ -438,7 +438,7 @@ export ANDROID_HOME=<你的 SDK>
 
 本地签名通过 `android/keystore.properties` 指向私有密钥库，口令与密钥都不入库。
 构建和单元测试使用 JDK 21（与 CI 一致）；应用字节码目标仍为 Java 17。Android SDK 需 platforms;android-36 + build-tools;35.0.0。
-安卓界面基于原生 Compose 自绘的 Liquid Glass 组件（`android/app/src/main/java/com/aicode/lancmd/glass/`），不依赖第三方 UI 组件库；页面骨架、顶栏、卡片与动效都从这里取。
+安卓界面使用 [TesseraUI Android 模块](android/tessera/README.md)。从首页右上角「外观主题」可预览拼贴、圆融或流韵，并选择浅色、深色、跟随系统和增强对比度。流韵在不满足要求的设备上使用圆融。
 
 配置仓库 Actions Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
 `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。维护此项目的发布应沿用 1.4.10 的密钥；独立分发可使用自己的密钥。
@@ -466,7 +466,7 @@ python3 -m unittest discover -s tools -p test_file_operations.py -v
 
 ```
 lan-cmd/
-├── android/                       安卓工程（Kotlin + View/Compose + Liquid Glass）
+├── android/                       安卓工程（Kotlin + Compose + TesseraUI）
 │   ├── app/src/main/java/com/aicode/lancmd/
 │   │   ├── LanCmdApp.kt           Application 级启动（Activity 重建不断连）
 │   │   ├── LanCmdService.kt       前台常驻服务，防后台冻结
