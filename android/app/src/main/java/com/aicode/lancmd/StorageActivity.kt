@@ -6,13 +6,14 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,12 +21,22 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import com.tesseraui.Tessera
+import com.tesseraui.components.TesseraButton
+import com.tesseraui.components.TesseraButtonSize
+import com.tesseraui.components.TesseraButtonVariant
+import com.tesseraui.components.TesseraMenu
+import com.tesseraui.components.TesseraMenuItem
+import com.tesseraui.components.TesseraTextField
+import com.tesseraui.icons.TesseraIcon
 import com.tesseraui.components.TesseraIconButton
 import com.tesseraui.icons.TesseraIcons
 import androidx.compose.ui.unit.dp
@@ -77,8 +88,6 @@ class StorageActivity : WorkspaceActivity() {
     internal var results by mutableStateOf<List<String>>(emptyList())
     private var resultsExpanded by mutableStateOf(false)
     private var delaySummary by mutableStateOf("")
-    private var toolsExpanded by mutableStateOf(false)
-    private var disksExpanded by mutableStateOf(false)
 
     private val highlightName by lazy { intent.getStringExtra("highlight").orEmpty() }
     private val highlightFolder by lazy { intent.getStringExtra("path").orEmpty() }
@@ -214,7 +223,10 @@ class StorageActivity : WorkspaceActivity() {
     }
 
     @Composable
-    private fun Screen() = FixedPage("电脑存储") {
+    private fun Screen() = FixedPage("电脑存储", actions = {
+        TesseraIconButton(TesseraIcons.Refresh, "刷新", { load(path) })
+        DirectoryMenu()
+    }) {
         propertyRecord?.let { record ->
             androidx.compose.ui.window.Dialog(onDismissRequest={propertyRecord=null}) {
                 Column(Modifier.fillMaxWidth().heightIn(max=560.dp).verticalScroll(rememberScrollState())) {
@@ -246,80 +258,25 @@ class StorageActivity : WorkspaceActivity() {
             }
             if (resultsExpanded) Column(Modifier.heightIn(max=144.dp).verticalScroll(rememberScrollState())) { Note(results.joinToString("\n").take(100_000)) }
         }
-        if (disksExpanded && !multi && !operationsBusy) Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-        ) {
-            disks.forEach { disk ->
-                Column(modifier = Modifier.width(208.dp).padding(end = 10.dp)) {
-                    RowItem(disk.path, disk.detail) { load(disk.path) }
-                    Progress(disk.percent / 100f)
-                }
-            }
-        }
+        DirectoryBreadcrumbs()
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            crumbs.forEachIndexed { index, crumb ->
-                SelectionAction(crumb.label, selected = index == crumbs.lastIndex) {
-                    load(crumb.target)
-                }
-            }
-        }
-        SectionCard {
-            ActionRow {
-                Action("上一级", modifier = Modifier.weight(1f)) { load(parentOf(path)) }
-                Action("刷新", modifier = Modifier.weight(1f)) { load(path) }
-                Action("新建", modifier = Modifier.weight(1f)) { newItem() }
-                Action("上传", modifier = Modifier.weight(1f)) { upload() }
-            }
-            if(toolsExpanded)ActionRow {
-                Action("占位文件", modifier = Modifier.weight(1f)) { openPlaceholder() }
-                Action("文件任务", modifier = Modifier.weight(1f)) { showFileJobs() }
-                Action("延迟计划", modifier = Modifier.weight(1f)) { showFilePlans() }
-                Action("U盘管理", modifier = Modifier.weight(1f)) { usbActions() }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Field(label = "搜索当前目录", value = query, modifier = Modifier.weight(1f), onValueChange = { query = it; search() })
-                SelectionAction(
-                    if (multi) "退出多选" else "多选",
-                    selected = multi,
-                    enabled = !operationsBusy,
-                    modifier = Modifier.weight(.4f)
-                ) { toggleMulti() }
-            }
-            ActionRow {
-                SelectionAction("磁盘",selected=disksExpanded,modifier=Modifier.weight(1f)){disksExpanded=!disksExpanded}
-                SelectionAction("更多工具",selected=toolsExpanded,modifier=Modifier.weight(1f)){toolsExpanded=!toolsExpanded}
-                SelectionAction("延迟 · $delaySummary", modifier = Modifier.weight(1f)) {
-                    FileDelay.choose(this@StorageActivity) { delaySummary = FileDelay.label(this@StorageActivity) }
-                }
-            }
-        }
-        if (multi) SectionCard("批量操作") {
-            Note(selectionSummary)
-            ActionRow {
-                Action("全选结果", enabled = !operationsBusy, modifier = Modifier.weight(1f)) { chooseAll(false) }
-                Action("反选", enabled = !operationsBusy, modifier = Modifier.weight(1f)) { chooseAll(true) }
-                Action("清空", enabled = !operationsBusy, modifier = Modifier.weight(1f)) { clearSelection() }
-            }
-            ActionRow {
-                listOf("复制" to "copy", "移动" to "move", "删除" to "delete", "下载" to "download")
-                    .forEach { (name, operation) ->
-                        Action(
-                            name,
-                            enabled = !operationsBusy && selection.isNotEmpty(),
-                            modifier = Modifier.weight(1f)
-                        ) { beginBatch(operation) }
-                    }
-            }
-            Action("强制删除", enabled = !operationsBusy && selection.isNotEmpty()) { beginBatch("force_delete") }
+            TesseraTextField(
+                value = query,
+                onValueChange = { query = it; search() },
+                modifier = Modifier.weight(1f),
+                placeholder = "搜索当前目录",
+                leadingIcon = TesseraIcons.Search
+            )
+            SelectionAction(
+                if (multi) "退出多选" else "多选",
+                selected = multi,
+                enabled = !operationsBusy,
+                modifier = Modifier.weight(.37f)
+            ) { toggleMulti() }
         }
         if(listingBusy) {Note("目录加载中，返回和其他操作仍可使用…")}
         else if(visible.isEmpty())EmptyNote(listingMessage)
@@ -354,6 +311,95 @@ class StorageActivity : WorkspaceActivity() {
                         }
                     }
                     TesseraIconButton(TesseraIcons.More, "操作：$name", { fileActions(item) }, enabled = !operationsBusy)
+                }
+            }
+        }
+        FileActionsBar()
+    }
+
+    @Composable
+    private fun DirectoryBreadcrumbs() {
+        if (crumbs.isEmpty()) return
+        val scroll = rememberScrollState()
+        LaunchedEffect(crumbs) { scroll.scrollTo(scroll.maxValue) }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            crumbs.forEachIndexed { index, crumb ->
+                if (index > 0) TesseraIcon(TesseraIcons.ChevronRight, null, tint = Tessera.colors.textTertiary, size = 14.dp)
+                TesseraButton(
+                    crumb.label,
+                    onClick = { load(crumb.target) },
+                    variant = TesseraButtonVariant.Text,
+                    size = TesseraButtonSize.Sm,
+                    horizontalPadding = 6.dp
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun DirectoryMenu() {
+        var open by remember { mutableStateOf(false) }
+        Box {
+            TesseraIconButton(TesseraIcons.More, "目录操作", { open = true })
+            TesseraMenu(open, { open = false }) {
+                TesseraMenuItem("选择磁盘", {
+                    open = false
+                    showDiskPicker()
+                }, icon = TesseraIcons.Package, enabled = !multi && !operationsBusy)
+                TesseraMenuItem("延迟 · $delaySummary", {
+                    open = false
+                    FileDelay.choose(this@StorageActivity) { delaySummary = FileDelay.label(this@StorageActivity) }
+                }, icon = TesseraIcons.Clock)
+                TesseraMenuItem("占位文件", { open = false; openPlaceholder() }, icon = TesseraIcons.File)
+                TesseraMenuItem("文件任务", { open = false; showFileJobs() }, icon = TesseraIcons.List)
+                TesseraMenuItem("延迟计划", { open = false; showFilePlans() }, icon = TesseraIcons.History)
+                TesseraMenuItem("U盘管理", { open = false; usbActions() }, icon = TesseraIcons.Package)
+            }
+        }
+    }
+
+    private fun showDiskPicker() {
+        val available = disks
+        if (available.isEmpty()) {
+            status("暂无可用磁盘")
+            return
+        }
+        WorkspaceDialog.Builder(this).setTitle("选择磁盘")
+            .setItems(available.map { "${it.path} · ${it.detail}" }.toTypedArray()) { _, index ->
+                available.getOrNull(index)?.let { load(it.path) }
+            }.setNegativeButton("取消", null).show()
+    }
+
+    @Composable
+    private fun FileActionsBar() {
+        Column(Modifier.fillMaxWidth().background(Tessera.colors.bgSurface).padding(horizontal = 10.dp, vertical = 4.dp)) {
+            if (multi) {
+                Note(selectionSummary)
+                ActionRow {
+                    Action("全选结果", enabled = !operationsBusy, modifier = Modifier.weight(1f)) { chooseAll(false) }
+                    Action("反选", enabled = !operationsBusy, modifier = Modifier.weight(1f)) { chooseAll(true) }
+                    Action("清空", enabled = !operationsBusy, modifier = Modifier.weight(1f)) { clearSelection() }
+                }
+                ActionRow {
+                    listOf("复制" to "copy", "移动" to "move", "删除" to "delete", "下载" to "download")
+                        .forEach { (name, operation) ->
+                            Action(
+                                name,
+                                enabled = !operationsBusy && selection.isNotEmpty(),
+                                modifier = Modifier.weight(1f)
+                            ) { beginBatch(operation) }
+                        }
+                }
+                Action("强制删除", enabled = !operationsBusy && selection.isNotEmpty()) { beginBatch("force_delete") }
+            } else {
+                ActionRow {
+                    Action("上一级", modifier = Modifier.weight(1f)) { load(parentOf(path)) }
+                    Action("新建", modifier = Modifier.weight(1f)) { newItem() }
+                    Action("上传", primary = true, modifier = Modifier.weight(1f)) { upload() }
                 }
             }
         }

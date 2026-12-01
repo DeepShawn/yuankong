@@ -141,8 +141,8 @@ internal fun WorkspaceHeader(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
-            Modifier.widthIn(max = 1000.dp).fillMaxWidth().heightIn(min = 60.dp)
-                .padding(horizontal = TesseraSpace.s3, vertical = TesseraSpace.s1),
+            Modifier.widthIn(max = 1000.dp).fillMaxWidth().heightIn(min = 52.dp)
+                .padding(horizontal = TesseraSpace.s2, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(TesseraSpace.s1),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -150,7 +150,7 @@ internal fun WorkspaceHeader(
             TesseraText(
                 title,
                 Modifier.weight(1f).padding(horizontal = TesseraSpace.s1).semantics { heading() },
-                style = if (back == null) Tessera.type.title1 else Tessera.type.title2,
+                style = Tessera.type.title3,
                 maxLines = 2
             )
             actions()

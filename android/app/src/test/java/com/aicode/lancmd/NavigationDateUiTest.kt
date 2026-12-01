@@ -60,24 +60,35 @@ class NavigationDateUiTest {
         File("build/ui-previews/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) };bitmap.recycle()
     }
     @Test fun homeCategoryFiltersToolsAndSurvivesRecreation() {
-        // 首页已迁移到 Compose（miuix）：分类是页面状态，重建后保留。
-        val c=Robolectric.buildActivity(MainActivity::class.java).setup();var a=c.get()
-        assertEquals(
-            listOf("共享与控制","文件与设备","系统与应用","录制与自动化"),
-            a.toolGroups.keys.toList()
-        )
-        assertEquals("命令控制台",a.homeCategory)
-        a.homeCategory="文件与设备"
-        assertEquals(listOf("文件管理","文件密码锁","文件搜索","U盘与设备","隐私设备"),a.toolGroups.getValue("文件与设备").map { it.label })
-        preview(a.window.decorView,"home-file-category-small",640)
-        c.recreate();a=c.get()
-        assertEquals("文件与设备",a.homeCategory)
-        a.homeCategory="系统与应用"
-        assertEquals(listOf("任务管理器","注册表编辑器","浏览器","应用中心","应用锁","桌面背景","本地升级","启动与网络","网络与蓝牙","公网联机","自我维护"),a.toolGroups.getValue("系统与应用").map{it.label})
-        a.homeCategory="命令控制台"
-        c.recreate();a=c.get()
-        assertEquals("命令控制台",a.homeCategory)
-        c.pause().stop().destroy()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val home = controller.get()
+            assertEquals("命令控制台", home.homeCategory)
+            compose.onNodeWithText("发送").assertIsDisplayed()
+            compose.onNodeWithText("工具库").performClick()
+            compose.onNodeWithText("文件管理").assertIsDisplayed()
+            assertEquals("文件与设备", home.homeCategory)
+            preview(home.window.decorView, "home-file-category-small", 640)
+            compose.onNodeWithText("系统与应用").performClick()
+            compose.onNodeWithText("任务管理器").assertIsDisplayed()
+            assertEquals("系统与应用", home.homeCategory)
+
+            controller.recreate()
+            val recreated = controller.get()
+            compose.onNodeWithText("工具库").assertIsDisplayed()
+            assertEquals("系统与应用", recreated.homeCategory)
+            recreated.onBackPressedDispatcher.onBackPressed()
+            compose.onNodeWithText("发送").assertIsDisplayed()
+            assertEquals("命令控制台", recreated.homeCategory)
+            compose.onNodeWithText("工具库").performClick()
+            assertEquals("系统与应用", recreated.homeCategory)
+            compose.onNode(hasSetTextAction()).performTextReplacement("通配符")
+            compose.onNodeWithText("文件搜索").assertIsDisplayed()
+            controller.recreate()
+            compose.onNodeWithText("文件搜索").assertIsDisplayed()
+        } finally {
+            controller.pause().stop().destroy()
+        }
     }
     @Test fun sharedToolSearchFindsDateWorkflowAndOpensFileManager() {
         val home = Robolectric.buildActivity(MainActivity::class.java).setup()

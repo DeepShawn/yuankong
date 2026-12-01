@@ -5,8 +5,6 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,9 +14,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.tesseraui.components.TesseraList
-import com.tesseraui.components.TesseraSearchField
-import com.tesseraui.foundation.tilePosition
 import com.tesseraui.icons.TesseraIcons
 
 /** Shared destinations and search terms for the home menu and every feature page. */
@@ -66,49 +61,23 @@ class ToolLibraryActivity : WorkspaceActivity() {
         content { Screen() }
     }
 
-    @Composable
-    private fun Screen() = FixedPage("工具库") {
-        var query by rememberSaveable { mutableStateOf("") }
-        var fileDelay by remember { mutableStateOf(FileDelay.label(this@ToolLibraryActivity)) }
-        val listState = rememberLazyListState()
-        val groups = remember(query) {
-            val terms = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-            ToolNavigator.tools.filter { tool ->
-                val searchable = listOf(tool.group, tool.title, tool.detail).joinToString(" ")
-                terms.all { searchable.contains(it, ignoreCase = true) }
-            }.groupBy { it.group }
-        }
-
-        TesseraSearchField(
-            query = query,
-            onQueryChange = {
-                query = it
-                listState.requestScrollToItem(0)
-            },
-            onSearch = {},
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            placeholder = "搜索全部工具"
-        )
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
-            if (groups.isEmpty()) item { EmptyNote("没有匹配的工具，请换个关键词。") }
-            groups.forEach { (group, tools) ->
-                item(key = group) {
-                    SectionLabel(group, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp))
-                    TesseraList(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                        tools.forEachIndexed { index, tool ->
-                            RowItem(
-                                tool.title, tool.detail, leadingIcon = tool.icon,
-                                position = tilePosition(index, tools.size)
-                            ) {
-                                startActivity(Intent(this@ToolLibraryActivity, tool.target).putExtra("kind", tool.kind))
-                                finish()
-                            }
-                        }
-                    }
+    private val groups by lazy {
+        ToolNavigator.tools.groupBy { it.group }.mapValues { (_, tools) ->
+            tools.map { tool ->
+                ToolDirectoryItem(tool.title, tool.detail, tool.icon) {
+                    startActivity(Intent(this, tool.target).putExtra("kind", tool.kind))
+                    finish()
                 }
             }
         }
+    }
 
+    @Composable
+    private fun Screen() = FixedPage("工具库") {
+        var group by rememberSaveable { mutableStateOf("文件与设备") }
+        var query by rememberSaveable { mutableStateOf("") }
+        var fileDelay by remember { mutableStateOf(FileDelay.label(this@ToolLibraryActivity)) }
+        ToolDirectory(groups, group, { group = it }, query, { query = it }, Modifier.weight(1f))
         Action("文件操作延迟 · $fileDelay", modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             FileDelay.choose(this@ToolLibraryActivity) { fileDelay = FileDelay.label(this@ToolLibraryActivity) }
         }

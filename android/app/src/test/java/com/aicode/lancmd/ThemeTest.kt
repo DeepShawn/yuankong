@@ -8,6 +8,7 @@ import android.view.View
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -143,10 +144,31 @@ class ThemeTest {
         }
     }
 
-    private fun render(view: View, name: String) {
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-mdpi")
+    fun aWideConsolePlacesNavigationBesideTheOutputAndKeepsSendingVisible() {
+        Prefs.saveAppearance(app, Appearance(TesseraShape.Tile, ColorMode.LIGHT))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val page = controller.get()
+        try {
+            page.connected = true
+            page.overlayVisible = false
+            page.deviceName = "工作室电脑"
+            page.deviceSub = "192.168.1.24:47823"
+            page.latencyText = "8 ms"
+            page.consoleText = "09:41:02 已连接工作室电脑"
+            compose.onNodeWithText("发送").assertIsDisplayed()
+            val navigation = compose.onNodeWithText("控制台").getUnclippedBoundsInRoot()
+            val output = compose.onNodeWithContentDescription("命令输出").getUnclippedBoundsInRoot()
+            assertTrue("navigation rail must sit beside the terminal", navigation.right < output.left)
+            render(page.window.decorView, "tessera-console-landscape", width = 891, height = 411)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    private fun render(view: View, name: String, width: Int = 411, height: Int = 891) {
         compose.waitForIdle()
-        val width = 411
-        val height = 891
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, width, height)

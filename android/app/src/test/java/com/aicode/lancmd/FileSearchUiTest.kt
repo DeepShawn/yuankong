@@ -6,6 +6,11 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import androidx.appcompat.app.AlertDialog
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
 import kotlinx.coroutines.Job
@@ -14,6 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -34,6 +40,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @ConscryptMode(ConscryptMode.Mode.OFF)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FileSearchUiTest {
+    @get:Rule val compose = createEmptyComposeRule()
     @Before fun before()=disconnect()
     @After fun after()=disconnect()
     private fun disconnect(){ConnectionManager.stop();runBlocking { (ConnectionManager::class.java.getDeclaredField("loopJob").apply { isAccessible=true }.get(ConnectionManager) as? Job)?.join() };shadowOf(Looper.getMainLooper()).idle()}
@@ -50,6 +57,11 @@ class FileSearchUiTest {
             stub.install();val c=Robolectric.buildActivity(FileSearchActivity::class.java).setup();val a=c.get();val root=a.window.decorView
             a.typed("*.docx")
             waitFor { stub.requests.any { it.optString("query")=="*.docx" } && a.hasNext }
+            compose.onNodeWithContentDescription("筛选与索引").performClick()
+            compose.onNodeWithText("搜索范围").assertIsDisplayed()
+            compose.onNodeWithText("完成").performClick()
+            assertEquals("*.docx", a.query)
+            compose.onNodeWithText("report.docx").assertIsDisplayed()
             preview(root)
             val row=a.items.single { it.name=="report.docx" }
             a.actions(row);shadowOf(Looper.getMainLooper()).idle()

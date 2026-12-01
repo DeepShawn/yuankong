@@ -32,6 +32,8 @@ import androidx.lifecycle.lifecycleScope
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
 import com.aicode.lancmd.net.RemoteLease
+import com.tesseraui.components.TesseraIconButton
+import com.tesseraui.icons.TesseraIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -122,33 +124,33 @@ class DesktopActivity : WorkspaceActivity(), ConnectionManager.Listener {
             Action("退出全屏", modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 showFullscreen(false)
             }
-        } else FixedPage("远程桌面") {
-                ActionRow {
-                    Action(
-                        "开始共享",
-                        enabled = !sharing,
-                        primary = true,
-                        modifier = Modifier.weight(1f)
-                    ) { begin() }
-                    Action("停止共享", enabled = sharing, modifier = Modifier.weight(1f)) { stopSession() }
-                }
-            WorkingArea(screen,Modifier.fillMaxWidth().weight(1f),controlFraction=if(mode==1 && virtualKeyboardExpanded).72f else .52f,onResize={screen.cancelGesture()},horizontal=landscape) { Dock() }
-
+        } else FixedPage("远程桌面", actions = {
+            Action(if (sharing) "停止共享" else "开始共享", primary = !sharing) {
+                if (sharing) stopSession() else begin()
+            }
+            TesseraIconButton(TesseraIcons.Expand, "全屏", { showFullscreen(true) })
+        }) {
+            WorkingArea(
+                screen,
+                Modifier.fillMaxWidth().weight(1f),
+                controlFraction = if (mode == 1 && virtualKeyboardExpanded) .72f else .49f,
+                onResize = { screen.cancelGesture() },
+                horizontal = landscape
+            ) { Dock() }
         }
     }
 
     @Composable
     private fun Dock() {
-        SectionCard {
-            ActionRow {
-                listOf("触控", "键盘", "终端").forEachIndexed { index, title ->
-                    SelectionAction(
-                        title,
-                        selected = index == mode,
-                        modifier = Modifier.weight(1f)
-                    ) { screen.cancelGesture();mode = index }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("触控", "键盘", "终端").forEachIndexed { index, title ->
+                SelectionAction(title, selected = index == mode, modifier = Modifier.weight(1f)) {
+                    screen.cancelGesture()
+                    mode = index
                 }
-                Action("全屏", modifier = Modifier.weight(1f)) { showFullscreen(true) }
             }
         }
         when (mode) {

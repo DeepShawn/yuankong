@@ -107,8 +107,12 @@ abstract class WorkspaceActivity : AppCompatActivity() {
      * （远程桌面）。状态提示同样在顶部。
      */
     @Composable
-    protected fun FixedPage(title: String, content: @Composable ColumnScope.() -> Unit) {
-        Scaffold(topBar = { WorkspaceHeader(title, { onBack() }) }) {
+    protected fun FixedPage(
+        title: String,
+        actions: @Composable () -> Unit = {},
+        content: @Composable ColumnScope.() -> Unit
+    ) {
+        Scaffold(topBar = { WorkspaceHeader(title, { onBack() }, actions) }) {
             Column(Modifier.fillMaxSize().padding(bottom = 6.dp)) {
                 StatusNote(noteText.value, noteFailed.value)
                 content()

@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.tesseraui.components.TesseraIconButton
+import com.tesseraui.icons.TesseraIcons
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -102,7 +104,17 @@ class MediaActivity : WorkspaceActivity() {
             Action("退出全屏", modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 showFullscreen(false)
             }
-        } else FixedPage(if(camera)"摄像头" else "电脑屏幕") {
+        } else FixedPage(if (camera) "摄像头" else "电脑屏幕", actions = {
+            Action(if (previewing) "停止查看" else "开始查看", primary = !previewing) {
+                if (previewing) {
+                    status("正在停止共享…")
+                    stream?.cancel()
+                } else {
+                    begin()
+                }
+            }
+            TesseraIconButton(TesseraIcons.Expand, "全屏", { showFullscreen(true) })
+        }) {
             WorkingArea(image,Modifier.fillMaxWidth().weight(1f),controlFraction=.30f) {
             if (camera) SectionCard {
                 ChoiceField(
@@ -114,20 +126,7 @@ class MediaActivity : WorkspaceActivity() {
             }
             SectionCard {
                 ActionRow {
-                    Action(
-                        "开始查看",
-                        enabled = !previewing,
-                        primary = true,
-                        modifier = Modifier.weight(1f)
-                    ) { begin() }
-                    Action("停止查看", enabled = previewing, modifier = Modifier.weight(1f)) {
-                        status("正在停止共享…")
-                        stream?.cancel()
-                    }
-                }
-                ActionRow {
                     Action("保存当前帧", enabled = canSave, modifier = Modifier.weight(1f)) { save() }
-                    Action("全屏", modifier = Modifier.weight(1f)) { showFullscreen(true) }
                     SelectionAction("更多",selected=detailsExpanded,modifier=Modifier.weight(1f)){detailsExpanded=!detailsExpanded}
                 }
                 if(detailsExpanded)ActionRow {
