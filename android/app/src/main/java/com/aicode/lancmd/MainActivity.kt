@@ -71,9 +71,6 @@ import com.tesseraui.Tessera
 import com.tesseraui.TesseraRadius
 import com.tesseraui.TesseraRound
 import com.tesseraui.TesseraText
-import com.tesseraui.TesseraDarkColors
-import com.tesseraui.TesseraDarkHighContrastColors
-import com.tesseraui.LocalTesseraHighContrast
 import com.tesseraui.components.TesseraButton
 import com.tesseraui.components.TesseraButtonSize
 import com.tesseraui.components.TesseraButtonVariant
@@ -482,11 +479,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
 
     @Composable
     private fun ConsoleOutput(modifier: Modifier) {
-        val terminal = when {
-            Tessera.isDark -> Tessera.colors
-            LocalTesseraHighContrast.current -> TesseraDarkHighContrastColors
-            else -> TesseraDarkColors
-        }
+        val terminal = consoleColors()
         val frame = shapeOf(TesseraRadius.lg, TesseraRound.card)
         Column(
             modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)

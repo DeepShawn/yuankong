@@ -56,7 +56,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.tesseraui.LocalTesseraHighContrast
 import com.tesseraui.Tessera
+import com.tesseraui.TesseraDarkColors
+import com.tesseraui.TesseraDarkHighContrastColors
 import com.tesseraui.TesseraRadius
 import com.tesseraui.TesseraRound
 import com.tesseraui.TesseraSpace
@@ -96,6 +99,13 @@ internal fun LanCmdTheme(
             content = content
         )
     }
+}
+
+@Composable
+internal fun consoleColors() = when {
+    Tessera.isDark -> Tessera.colors
+    LocalTesseraHighContrast.current -> TesseraDarkHighContrastColors
+    else -> TesseraDarkColors
 }
 
 /** Accepts page-specific sizes while inheriting Tessera's type family and colors. */

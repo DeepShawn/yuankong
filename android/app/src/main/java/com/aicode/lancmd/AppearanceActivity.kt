@@ -123,6 +123,7 @@ class AppearanceActivity : WorkspaceActivity() {
         SectionLabel("外观预览", Modifier.padding(start = 20.dp, top = 8.dp, bottom = 7.dp))
         LanCmdTheme(draft) {
             val colors = Tessera.colors
+            val terminal = consoleColors()
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = TesseraSpace.s3)
                     .clip(shapeOf(TesseraRadius.lg, TesseraRound.card))
@@ -142,9 +143,9 @@ class AppearanceActivity : WorkspaceActivity() {
                 TesseraText(
                     "09:41:18  连接测试成功",
                     Modifier.fillMaxWidth().clip(shapeOf(TesseraRadius.md, TesseraRound.row))
-                        .background(colors.bgInverse).padding(horizontal = 12.dp, vertical = 15.dp),
+                        .background(terminal.bgSurface).padding(horizontal = 12.dp, vertical = 15.dp),
                     style = Tessera.type.bodySm.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
-                    color = colors.textInverse
+                    color = terminal.textPrimary
                 )
                 if (draft.shape == TesseraShape.Flow && Tessera.shape != TesseraShape.Flow) {
                     Note("流韵在当前设备上显示为圆融。")
