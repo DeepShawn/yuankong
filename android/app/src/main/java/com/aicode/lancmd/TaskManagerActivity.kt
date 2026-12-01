@@ -28,11 +28,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import com.aicode.lancmd.glass.SuperSwitch
 import java.util.Locale
 
-/** 电脑进程列表与批量结束。界面使用 miuix。 */
-class TaskManagerActivity : MiuixActivity() {
+/** 电脑进程列表与批量结束。 */
+class TaskManagerActivity : WorkspaceActivity() {
     private val sorts = listOf("内存排序", "CPU 排序", "名称排序")
 
     private val sourceKey by lazy { Prefs.target(this)?.agentId.orEmpty() + "@${origin?.host}:${origin?.port}" }

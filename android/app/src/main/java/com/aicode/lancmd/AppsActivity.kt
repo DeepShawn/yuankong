@@ -9,8 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import org.json.JSONObject
 
-/** 电脑上有窗口的桌面程序：切换前台、最小化或正常关闭。界面使用 miuix。 */
-class AppsActivity : MiuixActivity() {
+/** 电脑上有窗口的桌面程序：切换前台、最小化或正常关闭。 */
+class AppsActivity : WorkspaceActivity() {
     internal class Window(
         val title: String,
         val name: String,

@@ -26,9 +26,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
-import com.aicode.lancmd.glass.Icon
-import com.aicode.lancmd.glass.IconButton
+import com.tesseraui.components.TesseraIconButton
+import com.tesseraui.icons.TesseraIcons
 import androidx.compose.ui.unit.dp
 import com.aicode.lancmd.net.ConnectionManager
 import com.aicode.lancmd.net.FileTransfer
@@ -48,8 +47,8 @@ import java.text.DateFormat
 import java.util.Date
 import kotlin.coroutines.coroutineContext
 
-/** 电脑磁盘、目录浏览与文件传输。界面使用 miuix。 */
-class StorageActivity : MiuixActivity() {
+/** 电脑磁盘、目录浏览与文件传输。 */
+class StorageActivity : WorkspaceActivity() {
     /** 一块磁盘在界面上的样子。 */
     internal class Disk(val path: String, val percent: Int, val detail: String, val tight: Boolean)
 
@@ -349,14 +348,12 @@ class StorageActivity : MiuixActivity() {
                             summary,
                             enabled = !operationsBusy,
                             onLongClick = { fileActions(item) },
-                            leadingIcon = if (item.optBoolean("dir")) R.drawable.ic_folder else R.drawable.ic_file
+                            leadingIcon = if (item.optBoolean("dir")) TesseraIcons.Folder else TesseraIcons.File
                         ) {
                             if(item.optBoolean("dir"))load(joinPath(path,name)) else fileActions(item)
                         }
                     }
-                    IconButton(enabled=!operationsBusy,onClick={fileActions(item)}) {
-                        Icon(painterResource(R.drawable.ic_more),"操作：$name")
-                    }
+                    TesseraIconButton(TesseraIcons.More, "操作：$name", { fileActions(item) }, enabled = !operationsBusy)
                 }
             }
         }

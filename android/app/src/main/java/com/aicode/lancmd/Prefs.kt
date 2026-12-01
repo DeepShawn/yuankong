@@ -1,6 +1,7 @@
 package com.aicode.lancmd
 
 import android.content.Context
+import com.tesseraui.foundation.TesseraShape
 
 data class Target(val host: String, val port: Int, val name: String, val agentId: String)
 
@@ -16,7 +17,6 @@ object Prefs {
     private const val KEY_AGENT_ID = "last_agent_id"
     private const val KEY_SELECTED = "explicit_target"
     private const val KEY_UPLOAD_DIR = "upload_dir"
-    private const val KEY_ACCENT = "theme_accent"
     private const val KEY_TONE = "theme_tone"
     private const val KEY_UPDATE_CHECK = "update_last_check"
 
@@ -77,13 +77,29 @@ object Prefs {
         sp(ctx).edit().putString(KEY_UPLOAD_DIR, dir).apply()
     }
 
-    fun accent(ctx: Context): String = sp(ctx).getString(KEY_ACCENT, "") ?: ""
-    fun tone(ctx: Context): String = sp(ctx).getString(KEY_TONE, "") ?: ""
+    internal fun appearance(ctx: Context): Appearance {
+        val prefs = sp(ctx)
+        val savedShape = TesseraShape.entries.firstOrNull { it.name == prefs.getString("tessera_shape", null) }
+        val savedMode = ColorMode.entries.firstOrNull { it.name == prefs.getString("tessera_color", null) }
+        val shape = savedShape ?: when (prefs.getString("ui_style", null)) {
+            "miuix" -> TesseraShape.Round
+            "glass" -> TesseraShape.Flow
+            else -> TesseraShape.Tile
+        }
+        val colorMode = savedMode ?: when (prefs.getString(KEY_TONE, null)) {
+            "paper", "porcelain" -> ColorMode.LIGHT
+            "deep", "navy", "graphite", "black" -> ColorMode.DARK
+            else -> ColorMode.SYSTEM
+        }
+        return Appearance(shape, colorMode, prefs.getBoolean("tessera_contrast", false))
+    }
 
-    fun uiStyle(ctx: Context): String = InterfaceStyle.fromKey(sp(ctx).getString("ui_style", null)).key
-    fun saveUiStyle(ctx: Context, value: String) {
-        require(InterfaceStyle.entries.any { it.key == value })
-        sp(ctx).edit().putString("ui_style", value).apply()
+    internal fun saveAppearance(ctx: Context, appearance: Appearance) {
+        sp(ctx).edit()
+            .putString("tessera_shape", appearance.shape.name)
+            .putString("tessera_color", appearance.colorMode.name)
+            .putBoolean("tessera_contrast", appearance.highContrast)
+            .apply()
     }
 
     /** 上次检查安卓更新的时间（毫秒）；0 表示从未检查。 */
@@ -91,10 +107,6 @@ object Prefs {
 
     fun markUpdateChecked(ctx: Context) {
         sp(ctx).edit().putLong(KEY_UPDATE_CHECK, System.currentTimeMillis()).apply()
-    }
-
-    fun saveTheme(ctx: Context, accent: String, tone: String) {
-        sp(ctx).edit().putString(KEY_ACCENT, accent).putString(KEY_TONE, tone).apply()
     }
 
     fun forget(ctx: Context) {

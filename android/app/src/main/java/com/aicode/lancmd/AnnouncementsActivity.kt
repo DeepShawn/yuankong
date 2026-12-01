@@ -15,10 +15,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.json.JSONObject
-import com.aicode.lancmd.glass.SuperSwitch
 import java.math.BigDecimal
 
-class AnnouncementsActivity:MiuixActivity() {
+class AnnouncementsActivity:WorkspaceActivity() {
     private val prefs by lazy{getSharedPreferences("announcements",MODE_PRIVATE)}
     internal var config by mutableStateOf(announcementDefaults())
     private var overrideDelay by mutableStateOf("")

@@ -1,32 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.LanCmd" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="lcDanger">@color/danger</item>
-        <item name="lcWarn">@color/warn</item>
-        <item name="lcSuccess">@color/ok</item>
-        <!-- 默认：深海背景 + 薄荷主题色 -->
-        <item name="lcBg">#080C12</item>
-        <item name="lcSurface">#101722</item>
-        <item name="lcSurfaceVariant">#172131</item>
-        <item name="lcSurfaceHigh">#1E2A3D</item>
-        <item name="lcOutline">#24324A</item>
-        <item name="lcOutlineSoft">#1A2537</item>
-        <item name="lcText">#EAF1F8</item>
-        <item name="lcDim">#8B9AB0</item>
-        <item name="lcConsole">#0C121B</item>
-        <item name="lcOverlay">#F0080C12</item>
-        <item name="lcAccent">#3EE0B5</item>
-        <item name="lcAccentDim">#123F37</item>
-        <item name="lcAccentGlow">#333EE0B5</item>
-        <item name="lcAccent2">#5AA9FF</item>
-        <item name="lcAccentEnd">#2CC6C9</item>
-        <item name="lcOnAccent">#022B21</item>
-        <item name="lcHeroStart">#1A5A4C</item>
-        <item name="lcHeroCenter">#14403F</item>
-        <item name="lcHeroEnd">#172C4A</item>
-        <item name="lcHeroStroke">#3352E3BE</item>
-        <item name="lcHeroSub">#B8D4CF</item>
-        <item name="colorPrimary">?attr/lcAccent</item>
+    <style name="Theme.LanCmd" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="lcDanger">@color/tessera_danger_text</item>
+        <item name="lcWarn">@color/tessera_warning_text</item>
+        <item name="lcSuccess">@color/tessera_success_text</item>
+        <item name="lcBg">@color/tessera_bg_canvas</item>
+        <item name="lcSurface">@color/tessera_bg_surface</item>
+        <item name="lcSurfaceVariant">@color/tessera_bg_surface</item>
+        <item name="lcSurfaceHigh">@color/tessera_bg_elevated</item>
+        <item name="lcOutline">@color/tessera_border_strong</item>
+        <item name="lcOutlineSoft">@color/tessera_border_subtle</item>
+        <item name="lcText">@color/tessera_text_primary</item>
+        <item name="lcDim">@color/tessera_text_secondary</item>
+        <item name="lcConsole">@color/tessera_bg_canvas</item>
+        <item name="lcOverlay">@color/tessera_bg_scrim</item>
+        <item name="lcAccent">@color/tessera_accent_text</item>
+        <item name="lcAccentDim">@color/tessera_accent_subtle</item>
+        <item name="lcAccentGlow">@color/tessera_focus_glow</item>
+        <item name="lcAccent2">@color/tessera_accent_control</item>
+        <item name="lcAccentEnd">@color/tessera_accent_solid</item>
+        <item name="lcOnAccent">@color/tessera_text_on_solid</item>
+        <item name="lcHeroStart">@color/tessera_bg_elevated</item>
+        <item name="lcHeroCenter">@color/tessera_bg_surface</item>
+        <item name="lcHeroEnd">@color/tessera_bg_surface</item>
+        <item name="lcHeroStroke">@color/tessera_border_subtle</item>
+        <item name="lcHeroSub">@color/tessera_text_secondary</item>
+        <item name="colorPrimary">@color/tessera_accent_solid</item>
         <item name="colorOnPrimary">?attr/lcOnAccent</item>
         <item name="colorPrimaryContainer">?attr/lcAccentDim</item>
         <item name="colorOnPrimaryContainer">?attr/lcText</item>
@@ -47,64 +46,6 @@
         <item name="android:colorBackground">?attr/lcBg</item>
         <item name="android:statusBarColor">?attr/lcBg</item>
         <item name="android:navigationBarColor">?attr/lcBg</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:textColorPrimary">?attr/lcText</item>
-        <item name="android:textColorSecondary">?attr/lcDim</item>
-        <item name="android:textColorHighlight">?attr/lcAccentDim</item>
-        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.LanCmd.Small</item>
-        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.LanCmd.Medium</item>
-        <item name="materialAlertDialogTheme">@style/ThemeOverlay.LanCmd.Dialog</item>
-        <item name="alertDialogTheme">@style/ThemeOverlay.LanCmd.AlertDialog</item>
-    </style>
-
-    <style name="Theme.LanCmd.Light" parent="Theme.Material3.Light.NoActionBar">
-        <item name="lcDanger">@color/danger</item>
-        <item name="lcWarn">@color/warn</item>
-        <item name="lcSuccess">@color/ok</item>
-        <!-- 默认：深海背景 + 薄荷主题色 -->
-        <item name="lcBg">#080C12</item>
-        <item name="lcSurface">#101722</item>
-        <item name="lcSurfaceVariant">#172131</item>
-        <item name="lcSurfaceHigh">#1E2A3D</item>
-        <item name="lcOutline">#24324A</item>
-        <item name="lcOutlineSoft">#1A2537</item>
-        <item name="lcText">#EAF1F8</item>
-        <item name="lcDim">#8B9AB0</item>
-        <item name="lcConsole">#0C121B</item>
-        <item name="lcOverlay">#F0080C12</item>
-        <item name="lcAccent">#3EE0B5</item>
-        <item name="lcAccentDim">#123F37</item>
-        <item name="lcAccentGlow">#333EE0B5</item>
-        <item name="lcAccent2">#5AA9FF</item>
-        <item name="lcAccentEnd">#2CC6C9</item>
-        <item name="lcOnAccent">#022B21</item>
-        <item name="lcHeroStart">#1A5A4C</item>
-        <item name="lcHeroCenter">#14403F</item>
-        <item name="lcHeroEnd">#172C4A</item>
-        <item name="lcHeroStroke">#3352E3BE</item>
-        <item name="lcHeroSub">#B8D4CF</item>
-        <item name="colorPrimary">?attr/lcAccent</item>
-        <item name="colorOnPrimary">?attr/lcOnAccent</item>
-        <item name="colorPrimaryContainer">?attr/lcAccentDim</item>
-        <item name="colorOnPrimaryContainer">?attr/lcText</item>
-        <item name="colorSecondary">?attr/lcAccent2</item>
-        <item name="colorOnSecondary">?attr/lcBg</item>
-        <item name="colorSecondaryContainer">?attr/lcAccentDim</item>
-        <item name="colorOnSecondaryContainer">?attr/lcAccent</item>
-        <item name="colorSurface">?attr/lcSurface</item>
-        <item name="colorOnSurface">?attr/lcText</item>
-        <item name="colorSurfaceVariant">?attr/lcSurfaceVariant</item>
-        <item name="colorOnSurfaceVariant">?attr/lcDim</item>
-        <item name="colorSurfaceContainer">?attr/lcSurface</item>
-        <item name="colorSurfaceContainerHigh">?attr/lcSurfaceVariant</item>
-        <item name="colorSurfaceContainerHighest">?attr/lcSurfaceHigh</item>
-        <item name="colorOutline">?attr/lcOutline</item>
-        <item name="colorOutlineVariant">?attr/lcOutlineSoft</item>
-        <item name="colorError">?attr/lcDanger</item>
-        <item name="android:colorBackground">?attr/lcBg</item>
-        <item name="android:statusBarColor">?attr/lcBg</item>
-        <item name="android:navigationBarColor">?attr/lcBg</item>
-        <item name="android:windowLightStatusBar">false</item>
         <item name="android:textColorPrimary">?attr/lcText</item>
         <item name="android:textColorSecondary">?attr/lcDim</item>
         <item name="android:textColorHighlight">?attr/lcAccentDim</item>
@@ -116,8 +57,8 @@
 
     <!-- 对话框进出场：从中心轻微放大并淡入，关闭时缩回。 -->
     <style name="LanCmd.DialogAnimation" parent="@android:style/Animation.Dialog">
-        <item name="android:windowEnterAnimation">@anim/glass_dialog_enter</item>
-        <item name="android:windowExitAnimation">@anim/glass_dialog_exit</item>
+        <item name="android:windowEnterAnimation">@anim/tessera_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/tessera_dialog_exit</item>
     </style>
 
     <style name="ShapeAppearance.LanCmd.Small" parent="ShapeAppearance.Material3.SmallComponent">

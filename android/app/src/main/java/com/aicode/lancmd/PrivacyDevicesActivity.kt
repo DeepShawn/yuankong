@@ -10,8 +10,8 @@ import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-/** 电脑上的摄像头与麦克风：启停设备、麦克风静音。界面使用 miuix。 */
-class PrivacyDevicesActivity : MiuixActivity() {
+/** 电脑上的摄像头与麦克风：启停设备、麦克风静音。 */
+class PrivacyDevicesActivity : WorkspaceActivity() {
     internal class Device(
         val id: String,
         val name: String,

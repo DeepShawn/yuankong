@@ -22,7 +22,7 @@ import java.io.IOException
 import java.util.UUID
 
 /** Windows owns long operations. Only non-secret job identifiers survive navigation. */
-class NetworkManagementActivity : MiuixActivity() {
+class NetworkManagementActivity : WorkspaceActivity() {
     internal var area by mutableStateOf("hotspot")
     internal var supported by mutableStateOf(false)
     private var hardwareSupported by mutableStateOf(false)

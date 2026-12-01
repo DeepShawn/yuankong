@@ -10,15 +10,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.aicode.lancmd.glass.Card
-import com.aicode.lancmd.glass.Text
+import com.tesseraui.components.TesseraCard
+import com.tesseraui.Tessera
+import com.tesseraui.TesseraText
 
 @Composable
 fun ConfirmAction(title:String,message:String,confirm:String="确认",onDismiss:()->Unit,onConfirm:()->Unit) {
     Dialog(onDismissRequest=onDismiss) {
-        Card(Modifier.fillMaxWidth()) {
+        TesseraCard(Modifier.fillMaxWidth(), elevated = true, padding = 12.dp) {
             Column(Modifier.padding(16.dp)) {
-                Text(title)
+                TesseraText(title, style = Tessera.type.title2)
                 Column(Modifier.fillMaxWidth().weight(1f,fill=false).heightIn(max=260.dp).verticalScroll(rememberScrollState())) { Note(message) }
                 ActionRow {
                     Action("取消",modifier=Modifier.weight(1f),onClick=onDismiss)

@@ -90,9 +90,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
-    implementation("top.yukonga.miuix.kmp:miuix-android:0.8.8")
-
-    // Liquid Glass uses Compose primitives alongside the miuix style.
+    implementation(project(":tessera"))
     implementation("androidx.compose.foundation:foundation:1.10.3")
     implementation("androidx.compose.ui:ui:1.10.3")
     implementation("androidx.compose.ui:ui-text:1.10.3")

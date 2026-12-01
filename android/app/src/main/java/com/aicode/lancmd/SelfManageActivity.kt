@@ -23,7 +23,7 @@ import java.io.IOException
  * 改名和删除由电脑上的独立助手完成：先结束本进程，再改目录或删文件，
  * 最后按需从新路径重新启动。手机在这次操作后会短暂断线，重连即代表完成。
  */
-class SelfManageActivity : MiuixActivity() {
+class SelfManageActivity : WorkspaceActivity() {
     internal class Record(
         val id: String, val target: String, val files: Int,
         val applied: Int, val restored: Int, val failed: Int

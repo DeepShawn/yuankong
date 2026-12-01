@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#080C12</color>
-    <color name="surface">#101722</color>
-    <color name="surface_variant">#172131</color>
-    <color name="surface_high">#1E2A3D</color>
-    <color name="outline">#24324A</color>
-    <color name="outline_soft">#1A2537</color>
-    <color name="text">#EAF1F8</color>
-    <color name="dim">#8B9AB0</color>
-    <color name="accent">#3EE0B5</color>
-    <color name="accent_dim">#123F37</color>
-    <color name="accent_2">#5AA9FF</color>
-    <color name="accent_glow">#333EE0B5</color>
-    <color name="on_accent">#022B21</color>
-    <color name="danger">#FF6B6B</color>
-    <color name="warn">#F2B860</color>
-    <color name="ok">#4ADE9B</color>
-    <color name="overlay">#F0080C12</color>
+    <color name="bg">@color/tessera_bg_canvas</color>
+    <color name="surface">@color/tessera_bg_surface</color>
+    <color name="surface_variant">@color/tessera_fill_default</color>
+    <color name="surface_high">@color/tessera_bg_elevated</color>
+    <color name="outline">@color/tessera_border_strong</color>
+    <color name="outline_soft">@color/tessera_border_subtle</color>
+    <color name="text">@color/tessera_text_primary</color>
+    <color name="dim">@color/tessera_text_secondary</color>
+    <color name="accent">@color/tessera_accent_text</color>
+    <color name="accent_dim">@color/tessera_accent_subtle</color>
+    <color name="accent_2">@color/tessera_accent_control</color>
+    <color name="accent_glow">@color/tessera_focus_glow</color>
+    <color name="on_accent">@color/tessera_text_on_solid</color>
+    <color name="danger">@color/tessera_danger_text</color>
+    <color name="warn">@color/tessera_warning_text</color>
+    <color name="ok">@color/tessera_success_text</color>
+    <color name="overlay">@color/tessera_bg_scrim</color>
 </resources>

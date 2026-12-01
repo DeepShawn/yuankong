@@ -11,8 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import org.json.JSONObject
 
-/** 锁定指定 EXE，限制当前 Windows 用户启动。界面使用 miuix。 */
-class AppLocksActivity : MiuixActivity() {
+/** 锁定指定 EXE，限制当前 Windows 用户启动。 */
+class AppLocksActivity : WorkspaceActivity() {
     private val pickApplication = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) task {
             pinnedCall(origin, "capabilities")

@@ -172,7 +172,7 @@ class WorkspaceEnhancementsUiTest {
             try {
                 waitFor{stub.requests.any{it.optString("cmd")=="file_locks"}}
                 compose.onNodeWithText("锁定密码（8–128 字符）").performScrollTo().performTextInput("local secret password")
-                compose.onNodeWithText("再次输入密码").performScrollTo().performTextInput("local secret password")
+                compose.onNodeWithContentDescription("再次输入密码").performScrollTo().performTextInput("local secret password")
                 compose.onNodeWithText("锁定方式").performScrollTo().performSemanticsAction(SemanticsActions.OnClick){it()}
                 compose.onNodeWithText("定时锁定 · 到时自动解锁").performSemanticsAction(SemanticsActions.OnClick){it()}
                 compose.onNodeWithText("电脑解锁时间：yyyy-MM-dd HH:mm:ss").performScrollTo().performTextInput("2027-01-02 03:04:05")

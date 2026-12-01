@@ -75,8 +75,8 @@ class AnnouncementsAndDelaysUiTest {
             stub.install();val c=Robolectric.buildActivity(DelaysActivity::class.java).setup()
             try {
                 waitFor{c.get().note.contains("设置只影响")}
-                compose.onNodeWithText("全局命令延迟（0–86400 秒）").performTextClearance();compose.onNodeWithText("全局命令延迟（0–86400 秒）").performTextInput("9")
-                compose.onNodeWithText("全局操作延迟（0–86400 秒）").performTextClearance();compose.onNodeWithText("全局操作延迟（0–86400 秒）").performTextInput("4")
+                compose.onNodeWithContentDescription("全局命令延迟（0–86400 秒）").performTextClearance();compose.onNodeWithContentDescription("全局命令延迟（0–86400 秒）").performTextInput("9")
+                compose.onNodeWithContentDescription("全局操作延迟（0–86400 秒）").performTextClearance();compose.onNodeWithContentDescription("全局操作延迟（0–86400 秒）").performTextInput("4")
                 compose.onNodeWithText("保存设置").performSemanticsAction(SemanticsActions.OnClick){it()}
                 waitFor{stub.requests.any{it.optString("action")=="configure"}}
                 val values=stub.requests.single{it.optString("action")=="configure"};assertEquals(9,values.optInt("command"));assertEquals(4,values.optInt("operation"))

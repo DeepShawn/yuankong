@@ -3,6 +3,12 @@ package com.aicode.lancmd
 import android.content.res.Configuration
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import com.tesseraui.Tessera
+import com.tesseraui.TesseraRadius
+import com.tesseraui.TesseraRound
+import com.tesseraui.foundation.shapeOf
+import com.tesseraui.foundation.sunken
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -22,8 +28,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.aicode.lancmd.glass.LocalGlassPalette
-import com.aicode.lancmd.glass.glassSurface
 
 /** The picture and controls share all remaining space; neither is below a page scroll. */
 @Composable
@@ -45,7 +49,7 @@ fun WorkingArea(view:View,modifier:Modifier=Modifier,controlFraction:Float=.50f,
             }.pointerInput(widthPixels,controlFraction){detectHorizontalDragGestures(onDragStart={onResize()}){change,amount ->
                 change.consume();fraction=(fraction-amount/widthPixels).coerceIn(.25f,.70f)
             }},contentAlignment=Alignment.Center) {
-                Spacer(Modifier.width(4.dp).height(46.dp).background(LocalGlassPalette.current.accentStroke, RoundedCornerShape(2.dp)))
+                Spacer(Modifier.width(4.dp).height(46.dp).background(Tessera.colors.borderStrong, RoundedCornerShape(2.dp)))
             }
             Column(Modifier.width(availableWidth*fraction.coerceIn(.25f,.70f)).fillMaxHeight().verticalScroll(rememberScrollState()).testTag("working-controls"),content=controls)
         } else Column(Modifier.fillMaxSize()) {
@@ -60,7 +64,7 @@ fun WorkingArea(view:View,modifier:Modifier=Modifier,controlFraction:Float=.50f,
             }.pointerInput(heightPixels,controlFraction){detectVerticalDragGestures(onDragStart={onResize()}) { change,amount ->
                 change.consume();fraction=(fraction-amount/heightPixels).coerceIn(.25f,.78f)
             }},contentAlignment=Alignment.Center) {
-                Spacer(Modifier.width(46.dp).height(4.dp).background(LocalGlassPalette.current.accentStroke, RoundedCornerShape(2.dp)))
+                Spacer(Modifier.width(46.dp).height(4.dp).background(Tessera.colors.borderStrong, RoundedCornerShape(2.dp)))
             }
             Column(Modifier.fillMaxWidth().height(availableHeight*fraction).verticalScroll(rememberScrollState()).testTag("working-controls"),content=controls)
         }
@@ -69,7 +73,7 @@ fun WorkingArea(view:View,modifier:Modifier=Modifier,controlFraction:Float=.50f,
 
 @Composable
 private fun PicturePane(view: View, modifier: Modifier) {
-    Box(modifier.glassSurface(shape = RoundedCornerShape(10.dp), elevation = 0.dp, sunken = true).padding(3.dp)) {
+    Box(modifier.clip(shapeOf(TesseraRadius.md, TesseraRound.row)).background(Tessera.colors.fillDefault).sunken().padding(3.dp)) {
         HostedView(view, Modifier.fillMaxSize().testTag("working-picture"))
     }
 }

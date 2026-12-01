@@ -23,14 +23,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import com.aicode.lancmd.glass.SuperSwitch
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import kotlin.coroutines.coroutineContext
 
-/** 录制电脑的麦克风、屏幕或摄像头，并下载到手机。界面使用 miuix。 */
-class RecordingsActivity : MiuixActivity() {
+/** 录制电脑的麦克风、屏幕或摄像头，并下载到手机。 */
+class RecordingsActivity : WorkspaceActivity() {
     internal class Record(
         val id: String,
         val mode: String,

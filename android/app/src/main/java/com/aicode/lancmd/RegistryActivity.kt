@@ -12,8 +12,8 @@ import androidx.compose.ui.Modifier
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 浏览与编辑电脑注册表，并可恢复修改备份。界面使用 miuix。 */
-class RegistryActivity : MiuixActivity() {
+/** 浏览与编辑电脑注册表，并可恢复修改备份。 */
+class RegistryActivity : WorkspaceActivity() {
     private val roots = listOf("HKCU", "HKLM", "HKCR", "HKU", "HKCC")
     private val types = listOf("REG_SZ", "REG_EXPAND_SZ", "REG_DWORD", "REG_QWORD", "REG_MULTI_SZ", "REG_BINARY")
 

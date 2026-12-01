@@ -25,16 +25,20 @@ class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun color(id: Int) = Themes.color(context, id)
+    private val solidAccent get() = Themes.actionColor(context)
     private fun states(disabled: Int, selected: Int, normal: Int) = ColorStateList(
         arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_selected), intArrayOf()),
         intArrayOf(color(disabled), color(selected), color(normal)))
+    private fun keyTint(normal: Int) = ColorStateList(
+        arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_selected), intArrayOf()),
+        intArrayOf(color(R.color.surface), solidAccent, color(normal)))
 
     init {
         orientation = VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         setPadding(dp(10), dp(10), dp(10), dp(10))
         background = GradientDrawable().apply {
-            setColor(color(R.color.bg)); cornerRadius = dp(24).toFloat()
+            setColor(color(R.color.bg)); cornerRadius = dp(Themes.corner(context, tile = 18, round = 24)).toFloat()
             setStroke(dp(1), color(R.color.outline_soft))
         }
         val sections = LinearLayout(context)
@@ -96,9 +100,9 @@ class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit
         setSingleLine()
         includeFontPadding = false
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        cornerRadius = dp(14)
+        cornerRadius = dp(Themes.corner(context, tile = 9, round = 18))
         strokeWidth = 0
-        backgroundTintList = states(R.color.surface, R.color.accent, R.color.surface_variant)
+        backgroundTintList = keyTint(R.color.surface_variant)
         setTextColor(states(R.color.dim, R.color.on_accent, R.color.text))
         strokeColor = states(R.color.outline_soft, R.color.accent, R.color.outline_soft)
         rippleColor = ColorStateList.valueOf(color(R.color.accent_glow))
@@ -130,7 +134,7 @@ class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit
                 }
                 if (special) backgroundTintList = states(R.color.surface, R.color.accent_dim, R.color.surface)
                 if (label == "Enter") {
-                    backgroundTintList = states(R.color.surface, R.color.accent, R.color.accent_dim)
+                    backgroundTintList = keyTint(R.color.accent_dim)
                     setTextColor(states(R.color.dim, R.color.on_accent, R.color.accent))
                 }
                 setOnClickListener {

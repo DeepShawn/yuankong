@@ -17,7 +17,7 @@ import org.json.JSONObject
  * 发送消息走前台输入 + 剪贴板粘贴；隐形窗口在本机桌面不可见，
  * 进程继续运行，随时可以从这里恢复。
  */
-class AppControlActivity : MiuixActivity() {
+class AppControlActivity : WorkspaceActivity() {
     internal class Item(val id: String, val label: String, val keys: String)
     internal class Win(
         val handle: String, val pid: Int, val title: String, val name: String,

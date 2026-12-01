@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** User-supplied ZIPs only. Rebind after an upgrade only to the same computer. */
-class UpgradeActivity:MiuixActivity(),ConnectionManager.Listener {
+class UpgradeActivity:WorkspaceActivity(),ConnectionManager.Listener {
     private var packages by mutableStateOf<List<JSONObject>>(emptyList())
     private var directory by mutableStateOf("")
     private var current by mutableStateOf("")

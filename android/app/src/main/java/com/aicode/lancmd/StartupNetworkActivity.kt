@@ -6,7 +6,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 /** Explicit startup/connection settings; Windows system protections stay in force. */
-class StartupNetworkActivity : MiuixActivity() {
+class StartupNetworkActivity : WorkspaceActivity() {
     internal var autostart by mutableStateOf(false)
     internal var autoHotspot by mutableStateOf(false)
     internal var autoFirewall by mutableStateOf(false)

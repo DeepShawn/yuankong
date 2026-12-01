@@ -40,8 +40,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.coroutines.coroutineContext
 
-/** 电脑屏幕与摄像头实时预览，支持全屏。界面使用 miuix。 */
-class MediaActivity : MiuixActivity() {
+/** 电脑屏幕与摄像头实时预览，支持全屏。 */
+class MediaActivity : WorkspaceActivity() {
     private companion object { const val STATE_FULLSCREEN = "fullscreen" }
 
     /** 画面是 ImageView（位图输出），Compose 里用 AndroidView 承载。 */

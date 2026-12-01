@@ -20,3 +20,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "LanCmd"
 include(":app")
+include(":tessera")

@@ -2,6 +2,7 @@ package com.aicode.lancmd
 
 import android.content.Intent
 import android.os.Bundle
+import com.tesseraui.icons.TesseraIcons
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,8 +38,8 @@ import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 
-/** 全盘文件名与路径搜索，依赖电脑端索引。界面使用 miuix。 */
-class FileSearchActivity : MiuixActivity() {
+/** 全盘文件名与路径搜索，依赖电脑端索引。 */
+class FileSearchActivity : WorkspaceActivity() {
     private val scopes = listOf("文件名", "完整路径")
     private val kinds = listOf("全部类型", "仅文件", "仅文件夹")
     private val sorts = listOf("名称排序", "路径排序", "日期排序", "大小排序")
@@ -126,7 +127,7 @@ class FileSearchActivity : MiuixActivity() {
                         RowItem(
                             entry.name,
                             "${entry.parent}\n${entry.detail}",
-                            leadingIcon = if (entry.dir) R.drawable.ic_folder else R.drawable.ic_file
+                            leadingIcon = if (entry.dir) TesseraIcons.Folder else TesseraIcons.File
                         ) { actions(entry) }
                     }
                 }

@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.compose.runtime.*
 import org.json.JSONObject
 
-class WallpaperActivity:MiuixActivity() {
+class WallpaperActivity:WorkspaceActivity() {
     private var path by mutableStateOf("")
     private var current by mutableStateOf("")
     private var style by mutableStateOf("fill")

@@ -44,11 +44,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import com.aicode.lancmd.glass.SuperSwitch
 import kotlin.coroutines.coroutineContext
 
-/** 画面、触控/键鼠与终端共用一个工作区。界面使用 miuix。 */
-class DesktopActivity : MiuixActivity(), ConnectionManager.Listener {
+/** 画面、触控/键鼠与终端共用一个工作区。 */
+class DesktopActivity : WorkspaceActivity(), ConnectionManager.Listener {
     private data class InputCommand(val command: String, val params: JSONObject)
 
     private val shells = listOf("CMD", "PowerShell")
