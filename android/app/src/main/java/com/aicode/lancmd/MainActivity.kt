@@ -8,6 +8,10 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,10 +68,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import com.tesseraui.Tessera
+import com.tesseraui.TesseraMotion
 import com.tesseraui.TesseraRadius
 import com.tesseraui.TesseraRound
 import com.tesseraui.TesseraText
@@ -82,6 +88,7 @@ import com.tesseraui.components.TesseraIconButton
 import com.tesseraui.components.TesseraTag
 import com.tesseraui.components.TesseraTone
 import com.tesseraui.foundation.shapeOf
+import com.tesseraui.foundation.pressSink
 import com.tesseraui.icons.TesseraIcons
 import java.io.File
 import java.io.IOException
@@ -91,33 +98,33 @@ import java.util.Locale
 
 /** 首页：连接状态、工具入口与命令控制台。 */
 class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
-    /** 首页的一个工具入口。 */
-    internal class Tool(val label: String, val body: () -> Unit)
-
     private companion object {
         const val STATE_LOG = "console_log"
         const val STATE_DRAFT = "command_draft"
         const val STATE_HISTORY = "command_history"
         const val STATE_SHELL = "command_shell"
         const val REQ_NOTIFICATIONS = 100
-        const val CONSOLE = "命令控制台"
-        const val DEFAULT_TOOL_GROUP = "文件与设备"
     }
 
-    internal var homeCategory by mutableStateOf(CONSOLE)
-    private var lastToolGroup = DEFAULT_TOOL_GROUP
+    private var toolsVisible by mutableStateOf(false)
+    private var toolCategory by mutableStateOf<ToolCategory?>(null)
     private var toolQuery by mutableStateOf("")
     private val toolBack = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = openConsole()
+        override fun handleOnBackPressed() {
+            when {
+                toolQuery.isNotEmpty() -> toolQuery = ""
+                toolCategory != null -> toolCategory = null
+                else -> openConsole()
+            }
+        }
     }
 
     private fun openConsole() {
-        if (homeCategory in toolGroups) lastToolGroup = homeCategory
-        homeCategory = CONSOLE
+        toolsVisible = false
     }
 
     private fun openTools() {
-        if (homeCategory == CONSOLE) homeCategory = lastToolGroup
+        toolsVisible = true
     }
     internal var consoleText by mutableStateOf("")
     internal var commandLine by mutableStateOf("")
@@ -172,58 +179,16 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         askUploadTarget(uris)
     }
 
-    /** 分组后的工具入口，和旧版首页的分类一致。 */
-    internal val toolGroups: LinkedHashMap<String, List<Tool>> by lazy {
-        linkedMapOf(
-            "共享与控制" to listOf(
-                Tool("远程桌面") { openFeature(DesktopActivity::class.java) },
-                Tool("摄像头") { openFeature(MediaActivity::class.java, "camera") },
-                Tool("按键") { openFeature(ControlActivity::class.java, "input") },
-                Tool("消息") { openFeature(ControlActivity::class.java, "message") },
-                Tool("滚动公告") { openFeature(AnnouncementsActivity::class.java) },
-                Tool("应用快捷控制") { openFeature(AppControlActivity::class.java) },
-                Tool("剪贴板") { showClipboard() }
-            ),
-            "文件与设备" to listOf(
-                Tool("文件管理") { openFeature(StorageActivity::class.java) },
-                Tool("文件密码锁") { openFeature(FileLocksActivity::class.java) },
-                Tool("文件搜索") { openFeature(FileSearchActivity::class.java) },
-                Tool("U盘与设备") { openFeature(DevicesActivity::class.java) },
-                Tool("隐私设备") { openFeature(PrivacyDevicesActivity::class.java) }
-            ),
-            "系统与应用" to listOf(
-                Tool("任务管理器") { openFeature(TaskManagerActivity::class.java) },
-                Tool("注册表编辑器") { openFeature(RegistryActivity::class.java) },
-                Tool("浏览器") { openFeature(BrowserActivity::class.java) },
-                Tool("应用中心") { openFeature(ApplicationsActivity::class.java) },
-                Tool("应用锁") { openFeature(AppLocksActivity::class.java) },
-                Tool("桌面背景") { openFeature(WallpaperActivity::class.java) },
-                Tool("本地升级") { openFeature(UpgradeActivity::class.java) },
-                Tool("启动与网络") { openFeature(StartupNetworkActivity::class.java) },
-                Tool("网络与蓝牙") { openFeature(NetworkManagementActivity::class.java) },
-                Tool("公网联机") { openFeature(TunnelActivity::class.java) },
-                Tool("自我维护") { openFeature(SelfManageActivity::class.java) }
-            ),
-            "录制与自动化" to listOf(
-                Tool("录音 / 录屏") { openFeature(RecordingsActivity::class.java) },
-                Tool("手势回放") { openFeature(GesturesActivity::class.java) },
-                Tool("全局延迟") { openFeature(DelaysActivity::class.java) },
-                Tool("延迟命令") { openFeature(CommandsActivity::class.java) },
-                Tool("电脑音量") { AudioDialog(this).show() }
-            )
-        )
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        homeCategory = savedInstanceState?.getString("homeCategory")
-            ?.takeIf { it == CONSOLE || it in toolGroups } ?: CONSOLE
-        lastToolGroup = savedInstanceState?.getString("lastToolGroup")
-            ?.takeIf { it in toolGroups } ?: DEFAULT_TOOL_GROUP
-        toolQuery = savedInstanceState?.getString("toolQuery").orEmpty()
         onBackPressedDispatcher.addCallback(this, toolBack)
         // 切换外观主题会重建页面：保留控制台、历史命令与终端类型
         savedInstanceState?.let { state ->
+            val previousPage = ToolCategory.restore(state.getString("homeCategory"))
+            toolsVisible = state.getBoolean("toolsVisible", previousPage != null)
+            toolCategory = ToolCategory.restore(state.getString("toolCategory"))
+                ?: previousPage ?: ToolCategory.restore(state.getString("lastToolGroup"))
+            toolQuery = state.getString("toolQuery").orEmpty()
             consoleText = state.getString(STATE_LOG).orEmpty()
             commandLine = state.getString(STATE_DRAFT).orEmpty()
             state.getStringArrayList(STATE_HISTORY)?.let { history.clear(); history.addAll(it) }
@@ -257,7 +222,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
 
     @Composable
     private fun Screen() {
-        val console = homeCategory == CONSOLE
+        val console = !toolsVisible
         SideEffect { toolBack.isEnabled = !console }
         Scaffold(topBar = {}) {
             BoxWithConstraints(
@@ -321,11 +286,16 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     @Composable
     private fun WorkspaceTab(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
         val colors = Tessera.colors
-        val tint = if (selected) colors.accentText else colors.textSecondary
+        val interaction = remember { MutableInteractionSource() }
+        val animation = if (Tessera.reduceMotion) snap() else tween<Color>(
+            TesseraMotion.DURATION_NORMAL, easing = TesseraMotion.EaseStandard
+        )
+        val background by animateColorAsState(if (selected) colors.accentSubtle else colors.bgSurface, animation, label = "tab fill")
+        val tint by animateColorAsState(if (selected) colors.accentText else colors.textSecondary, animation, label = "tab text")
         Row(
-            modifier.heightIn(min = 48.dp).clip(shapeOf(TesseraRadius.md, TesseraRound.row))
-                .background(if (selected) colors.accentSubtle else colors.bgSurface)
-                .selectable(selected, role = Role.Tab, onClick = onClick)
+            modifier.heightIn(min = 48.dp).pressSink(interaction).clip(shapeOf(TesseraRadius.md, TesseraRound.row))
+                .background(background)
+                .selectable(selected, interaction, null, role = Role.Tab, onClick = onClick)
                 .padding(horizontal = 7.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
@@ -339,28 +309,33 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     private fun WorkspaceBody(console: Boolean, modifier: Modifier) {
         Column(modifier.fillMaxSize()) {
             DeviceStrip()
-            if (console) {
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    val hasExtra = updateRelease != null || delayProgress.isNotBlank() || (overlayVisible && (!overlayBusy || firewallHelpVisible))
-                    val compact = maxHeight.value < (if (hasExtra) 480f else 275f) * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                    Column(
-                        Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    ) {
+            WorkspaceTransition(console, Modifier.weight(1f), direction = { _, goingToConsole -> if (goingToConsole) -1 else 1 }) {
+                if (console) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val hasExtra = updateRelease != null || delayProgress.isNotBlank() || (overlayVisible && (!overlayBusy || firewallHelpVisible))
+                        val compact = maxHeight.value < (if (hasExtra) 480f else 275f) * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                        Column(
+                            Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                        ) {
+                            WorkspaceFeedback()
+                            ConsoleOutput(if (compact) Modifier.height(160.dp) else Modifier.weight(1f))
+                            CommandComposer()
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
                         WorkspaceFeedback()
-                        ConsoleOutput(if (compact) Modifier.height(160.dp) else Modifier.weight(1f))
-                        CommandComposer()
+                        ToolDirectory(
+                            groups = ToolNavigator.groups,
+                            category = toolCategory,
+                            onSelect = { toolCategory = it },
+                            query = toolQuery,
+                            onQueryChange = { toolQuery = it },
+                            onOpen = ::openTool,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
-            } else {
-                WorkspaceFeedback()
-                ToolDirectory(
-                    groups = directoryGroups,
-                    selected = homeCategory,
-                    onSelect = { homeCategory = it },
-                    query = toolQuery,
-                    onQueryChange = { toolQuery = it },
-                    modifier = Modifier.weight(1f)
-                )
             }
         }
     }
@@ -598,40 +573,6 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         }
     }
 
-    private val directoryGroups by lazy {
-        toolGroups.mapValues { (group, tools) ->
-            val mainTools = tools.map { tool ->
-                ToolDirectoryItem(tool.label, toolEntry(tool.label)?.detail.orEmpty(), toolIcon(tool.label)) {
-                    openTool(tool.label)
-                }
-            }
-            val existing = tools.mapNotNull { toolEntry(it.label)?.title }.toSet()
-            mainTools + ToolNavigator.tools.filter { it.group == group && it.title !in existing }.map { tool ->
-                ToolDirectoryItem(tool.title, tool.detail, tool.icon) { openFeature(tool.target, tool.kind) }
-            }
-        }
-    }
-
-    private fun toolEntry(label: String): ToolNavigator.Tool? {
-        val title = when (label) {
-            "摄像头" -> "摄像头共享"
-            "按键" -> "虚拟键盘"
-            "消息" -> "发送消息"
-            "U盘与设备" -> "U盘与移动设备"
-            "隐私设备" -> "摄像头与麦克风"
-            "自我维护" -> "接收端自我维护"
-            "录音 / 录屏" -> "录音与录屏"
-            else -> label
-        }
-        return ToolNavigator.tools.firstOrNull { it.title == title }
-    }
-
-    private fun toolIcon(label: String): ImageVector = toolEntry(label)?.icon ?: when (label) {
-        "剪贴板" -> TesseraIcons.Paste
-        "电脑音量" -> TesseraIcons.Volume
-        else -> TesseraIcons.Layers
-    }
-
     // ------------------------------------------------------------ 应用更新
 
     private fun maybeAutoCheckUpdates() {
@@ -740,15 +681,17 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         }
     }
 
-    /** 工具入口统一先确认已连接，和旧版磁贴的前置判断一致。 */
-    internal fun openTool(label: String) {
-        val tool = toolGroups.values.flatten().firstOrNull { it.label == label } ?: return
-        if (ConnectionManager.isConnected()) tool.body()
-        else { toast("未连接，正在重连…"); ConnectionManager.retryNow() }
-    }
-
-    internal fun openFeature(type: Class<*>, kind: String = "") {
-        startActivity(Intent(this, type).putExtra("kind", kind))
+    internal fun openTool(tool: ToolNavigator.Tool) {
+        if (tool.requiresConnection && !ConnectionManager.isConnected()) {
+            toast("未连接，正在重连…")
+            ConnectionManager.retryNow()
+            return
+        }
+        when (val destination = tool.destination) {
+            is ToolNavigator.Destination.Screen -> startActivity(destination.intent(this))
+            ToolNavigator.Destination.Dialog.CLIPBOARD -> showClipboard()
+            ToolNavigator.Destination.Dialog.VOLUME -> AudioDialog(this).show()
+        }
     }
 
     private fun requestNotificationPermission() {
@@ -771,8 +714,8 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString("homeCategory", homeCategory)
-        outState.putString("lastToolGroup", lastToolGroup)
+        outState.putBoolean("toolsVisible", toolsVisible)
+        outState.putString("toolCategory", toolCategory?.name)
         outState.putString("toolQuery", toolQuery)
         outState.putString(STATE_LOG, consoleText.takeLast(60_000))
         outState.putString(STATE_DRAFT, commandLine.take(8192))
@@ -1137,7 +1080,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     internal fun showMenu() {
         val entries = linkedMapOf<String, () -> Unit>(
             "局域网电脑与历史" to { startActivity(Intent(this,ComputersActivity::class.java)) },
-            "全部工具 · 搜索" to { ToolNavigator.show(this) },
+            "查找工具" to { ToolNavigator.show(this) },
             "立即重连" to { ConnectionManager.retryNow() },
             "手动输入电脑地址" to { manualDialog() },
             "断开连接" to {

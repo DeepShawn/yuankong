@@ -1,5 +1,8 @@
 package com.aicode.lancmd
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,6 +64,7 @@ import com.tesseraui.LocalTesseraHighContrast
 import com.tesseraui.Tessera
 import com.tesseraui.TesseraDarkColors
 import com.tesseraui.TesseraDarkHighContrastColors
+import com.tesseraui.TesseraMotion
 import com.tesseraui.TesseraRadius
 import com.tesseraui.TesseraRound
 import com.tesseraui.TesseraSpace
@@ -306,11 +311,16 @@ internal fun SelectionAction(
     val colors = Tessera.colors
     val interaction = remember { MutableInteractionSource() }
     val shape = shapeOf(TesseraRadius.md)
+    val emphasis by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = if (Tessera.reduceMotion) snap() else tween(TesseraMotion.DURATION_FAST, easing = TesseraMotion.EaseStandard),
+        label = "selection emphasis"
+    )
     Row(
         modifier.heightIn(min = 48.dp).pressSink(interaction, enabled).clip(shape)
-            .background(if (selected) colors.accentSubtle else colors.fillDefault)
+            .background(lerp(colors.fillDefault, colors.accentSubtle, emphasis))
             .raisedSoft()
-            .then(if (selected) Modifier.border(1.dp, colors.accentControl, shape) else Modifier)
+            .border(1.dp, colors.accentControl.copy(alpha = emphasis), shape)
             .flowRipple(interaction, colors.accentText.copy(alpha = .16f))
             .selectable(selected, interaction, null, enabled, Role.Button, onClick)
             .padding(horizontal = TesseraSpace.s1, vertical = TesseraSpace.s2),
@@ -321,8 +331,7 @@ internal fun SelectionAction(
             text,
             color = when {
                 !enabled -> colors.textTertiary
-                selected -> colors.accentText
-                else -> colors.textPrimary
+                else -> lerp(colors.textPrimary, colors.accentText, emphasis)
             },
             style = Tessera.type.bodySm.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
             maxLines = 2,

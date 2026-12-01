@@ -273,10 +273,10 @@ class ManagementUiTest {
                 shadowOf(Looper.getMainLooper()).idle()
                 controller.pause().stop().destroy()
             }
-            // 首页已迁移到 Compose（miuix）：分类入口按状态断言，两种高度都要能画出内容。
+            // 应用和系统维护分组分别保留对应入口。
             val home=Robolectric.buildActivity(MainActivity::class.java).setup();val activity=home.get()
-            activity.homeCategory="系统与应用"
-            assertTrue(activity.toolGroups.getValue("系统与应用").map{it.label}.containsAll(listOf("应用中心","应用锁","桌面背景","本地升级")))
+            assertTrue(ToolNavigator.groups.getValue(ToolCategory.APPS).map { it.title }.containsAll(listOf("应用中心", "应用锁")))
+            assertTrue(ToolNavigator.groups.getValue(ToolCategory.SYSTEM).map { it.title }.containsAll(listOf("桌面背景", "本地升级")))
             for(height in listOf(640,891)) {
                 render(activity.window.decorView,"management-home-$height",height=height)
             }

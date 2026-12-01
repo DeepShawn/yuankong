@@ -168,15 +168,14 @@ class FeatureUiTest {
             MainActivity::class.java.getDeclaredField("firewallChecked").apply { isAccessible = true }.setBoolean(activity, true)
             activity.onStatus(ConnectionManager.Status(state = ConnectionManager.State.CONNECTED, name = "个人电脑", host = "192.168.1.8", latencyMs = 12, paired = true))
             activity.onEvent("连接已就绪。选择上方功能，或在下方输入命令。", ConnectionManager.LogKind.INFO)
-            // 首页已迁移到 Compose（miuix）：工具入口按名字驱动。
-            val labels = activity.toolGroups.values.flatten().map { it.label }
-            activity.openTool("远程桌面")
+            val tools = ToolNavigator.groups.values.flatten().associateBy { it.title }
+            activity.openTool(tools.getValue("远程桌面"))
             assertEquals(DesktopActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
-            assertFalse("Screen is consolidated into the desktop entry", labels.contains("屏幕"))
-            val expected = mapOf("摄像头" to MediaActivity::class.java,
-                "按键" to ControlActivity::class.java, "消息" to ControlActivity::class.java, "文件管理" to StorageActivity::class.java, "文件搜索" to FileSearchActivity::class.java)
+            assertFalse("Screen is consolidated into the desktop entry", tools.containsKey("屏幕"))
+            val expected = mapOf("摄像头共享" to MediaActivity::class.java,
+                "虚拟键盘" to ControlActivity::class.java, "发送消息" to ControlActivity::class.java, "文件管理" to StorageActivity::class.java, "文件搜索" to FileSearchActivity::class.java)
             expected.forEach { (label, type) ->
-                activity.openTool(label)
+                activity.openTool(tools.getValue(label))
                 assertEquals(type.name, shadowOf(activity).nextStartedActivity.component!!.className)
             }
             render(activity, "home")

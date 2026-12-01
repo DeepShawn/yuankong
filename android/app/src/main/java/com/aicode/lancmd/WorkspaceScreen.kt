@@ -80,6 +80,12 @@ abstract class WorkspaceActivity : AppCompatActivity() {
         EntryMotion.enter(this, savedInstanceState)
     }
 
+    override fun finish() {
+        val returningToPage = !isTaskRoot
+        super.finish()
+        if (returningToPage) EntryMotion.exit(this)
+    }
+
     /** 用 Compose 作为页面内容，不引入 activity-compose 依赖。 */
     protected fun content(body: @Composable () -> Unit) {
         setContentView(ComposeView(this).apply {
