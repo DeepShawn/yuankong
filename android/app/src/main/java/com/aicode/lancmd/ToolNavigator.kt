@@ -17,10 +17,10 @@ import androidx.compose.ui.unit.dp
 import com.tesseraui.icons.TesseraIcons
 
 internal enum class ToolCategory(val title: String, val examples: String, val icon: ImageVector) {
-    DESKTOP("桌面控制", "远程桌面 · 键盘 · 窗口", TesseraIcons.Sidebar),
-    FILES("文件与存储", "文件搜索 · U 盘", TesseraIcons.Folder),
-    APPS("应用与进程", "应用中心 · 任务管理器", TesseraIcons.Layers),
-    NETWORK("连接与网络", "电脑列表 · 热点 · 蓝牙", TesseraIcons.Wifi),
+    DESKTOP("桌面控制", "远程桌面 · 键盘 · 壁纸", TesseraIcons.Sidebar),
+    FILES("文件与存储", "搜索 · 文件锁 · U 盘", TesseraIcons.Folder),
+    APPS("应用与进程", "应用 · 窗口 · 任务管理", TesseraIcons.Layers),
+    NETWORK("连接与网络", "热点 · 蓝牙 · 网站守护", TesseraIcons.Wifi),
     MEDIA("音视频与录制", "摄像头 · 录屏 · 音量", TesseraIcons.Video),
     MESSAGES("消息与浏览", "公告 · 网页 · 剪贴板", TesseraIcons.MessageCircle),
     AUTOMATION("定时与手势", "延迟命令 · 手势回放", TesseraIcons.Clock),
@@ -39,6 +39,8 @@ internal enum class ToolCategory(val title: String, val examples: String, val ic
 }
 
 internal object ToolNavigator {
+    val shortcutTitles = listOf("远程桌面", "文件管理", "网络管理")
+
     sealed interface Destination {
         data class Screen(val type: Class<out WorkspaceActivity>, val kind: String = "") : Destination {
             fun intent(activity: AppCompatActivity) = Intent(activity, type).putExtra("kind", kind)
@@ -64,9 +66,8 @@ internal object ToolNavigator {
         ToolCategory.DESKTOP to listOf(
             page("远程桌面", "共享电脑画面，使用触控、鼠标或键盘", TesseraIcons.Sidebar, DesktopActivity::class.java, "电脑屏幕 屏幕共享 远控"),
             page("虚拟键盘", "发送组合键、Win 键和文字", TesseraIcons.Key, ControlActivity::class.java, "按键 输入", kind = "input"),
-            page("桌面窗口", "查看正在运行的窗口，切换、最小化或关闭", TesseraIcons.Layers, AppsActivity::class.java,
-                "运行中的桌面程序", requiresConnection = false),
-            page("应用快捷控制", "希沃白板、WPS 和 QQ 的常用操作", TesseraIcons.Terminal, AppControlActivity::class.java, "翻页 演示")
+            page("应用快捷控制", "希沃白板、WPS 和 QQ 的常用操作", TesseraIcons.Terminal, AppControlActivity::class.java, "翻页 演示"),
+            page("桌面背景", "更换电脑壁纸和图片显示方式", TesseraIcons.Sidebar, WallpaperActivity::class.java, "桌面壁纸 换背景")
         ),
         ToolCategory.FILES to listOf(
             page("文件管理", "浏览、传输、预览、编辑和批量操作", TesseraIcons.Folder, StorageActivity::class.java, "电脑存储 WPS 文档 最后修改日期 占位文件"),
@@ -77,12 +78,18 @@ internal object ToolNavigator {
         ToolCategory.APPS to listOf(
             page("应用中心", "浏览电脑软件，管理运行状态", TesseraIcons.Grid, ApplicationsActivity::class.java, "应用列表 软件列表 冻结 解冻"),
             page("任务管理器", "查看进程、CPU 和内存，支持多选结束", TesseraIcons.Layers, TaskManagerActivity::class.java, "进程列表 结束进程"),
+            page("运行中的窗口", "切换、最小化或关闭桌面上打开的窗口", TesseraIcons.Sidebar, AppsActivity::class.java,
+                "桌面窗口 运行中的桌面程序 窗口列表", requiresConnection = false),
             page("应用锁", "管理应用的启动限制", TesseraIcons.Lock, AppLocksActivity::class.java, "禁止应用 启动规则")
         ),
         ToolCategory.NETWORK to listOf(
             page("局域网电脑", "查看在线电脑、备注名和连接历史", TesseraIcons.Sidebar, ComputersActivity::class.java,
                 "发现设备 切换电脑 机名", requiresConnection = false),
-            page("网络与蓝牙", "管理移动热点、Wi-Fi、蓝牙和网卡", TesseraIcons.Wifi, NetworkManagementActivity::class.java, "无线 DNS DHCP 热点客户端"),
+            page("网络管理", "移动热点、Wi-Fi、蓝牙、网卡和 DNS", TesseraIcons.Wifi, NetworkManagementActivity::class.java,
+                "网络与蓝牙 无线 WiFi DHCP 热点客户端", requiresConnection = false),
+            page("AdGuard Home 网站守护", "用手机浏览器打开已配置的 HTTPS 管理页", TesseraIcons.Globe,
+                NetworkManagementActivity::class.java, "DNS 网站过滤 网站规则", kind = NetworkManagementActivity.WEBSITE_KIND,
+                requiresConnection = false),
             page("公网联机", "使用 frpc 内网穿透连接电脑", TesseraIcons.Globe, TunnelActivity::class.java, "外网 FRP")
         ),
         ToolCategory.MEDIA to listOf(
@@ -100,14 +107,15 @@ internal object ToolNavigator {
             Tool("剪贴板", "读取或写回电脑剪贴板内容", TesseraIcons.Paste, Destination.Dialog.CLIPBOARD, "复制 粘贴")
         ),
         ToolCategory.AUTOMATION to listOf(
-            page("全局延迟", "设置命令和操作的默认延迟，查看待执行任务", TesseraIcons.Clock, DelaysActivity::class.java, "计划 定时"),
+            page("全局延迟", "设置命令和操作的默认延迟，查看待执行任务", TesseraIcons.Clock, DelaysActivity::class.java,
+                "计划 定时 全局命令延迟 全局操作延迟"),
             page("延迟命令", "按顺序执行命令列表", TesseraIcons.History, CommandsActivity::class.java, "定时执行 CMD PowerShell"),
             page("手势回放", "记录、保存和定时播放手势", TesseraIcons.Key, GesturesActivity::class.java, "手势记录 回放")
         ),
         ToolCategory.SYSTEM to listOf(
-            page("启动与网络", "开机自启、热点启动和接收端端口", TesseraIcons.Settings, StartupNetworkActivity::class.java, "自动启动 开机 启动项"),
+            page("开机与热点启动", "设置接收端自启、启动时开启热点与接收端端口", TesseraIcons.Settings,
+                StartupNetworkActivity::class.java, "启动与网络 自动启动 启动项"),
             page("本地升级", "选择 ZIP 并更新 Windows 接收端", TesseraIcons.Download, UpgradeActivity::class.java, "本地更新 安装包 upgrade"),
-            page("桌面背景", "更换电脑壁纸和图片显示方式", TesseraIcons.Sidebar, WallpaperActivity::class.java, "桌面壁纸"),
             page("注册表编辑器", "浏览注册表，编辑并恢复备份", TesseraIcons.Terminal, RegistryActivity::class.java, "注册表 regedit"),
             page("接收端自我维护", "查看接收端状态和安装目录管理", TesseraIcons.Settings, SelfManageActivity::class.java, "接收端维护")
         )

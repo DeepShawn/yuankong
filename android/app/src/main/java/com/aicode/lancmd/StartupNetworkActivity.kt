@@ -26,7 +26,7 @@ class StartupNetworkActivity : WorkspaceActivity() {
         autoHotspot=state?.getBoolean("hotspot") ?: false
         autoFirewall=state?.getBoolean("firewall") ?: false
         content {
-            Page("启动与网络") {
+            Page("开机与热点启动") {
                 SectionCard("电脑当前状态") {
                     InfoItem("接收端目录", directory.ifBlank { "正在读取…" })
                     InfoItem("当前用户自启动", registration.ifBlank { "正在读取…" })

@@ -2,8 +2,12 @@ package com.aicode.lancmd
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Bundle
 import android.os.Looper
+import android.view.View
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -21,6 +25,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.*
 import java.io.Closeable
+import java.io.File
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -52,6 +57,18 @@ class NetworkManagementUiTest {
         page.managementPassword="test-only-password";page.unlock()
         waitFor{page.authorized && page.snapshots.isNotEmpty() && (!page.busy || page.job?.optJSONObject("question")!=null)}
     }
+
+    private fun preview(page: NetworkManagementActivity, name: String, height: Int) {
+        val view = page.window.decorView
+        view.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 411, height)
+        val image = Bitmap.createBitmap(411, height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(image))
+        File("build/ui-previews/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use {
+            image.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        image.recycle()
+    }
     @Test fun adGuardOnlyAcceptsHttpsWithoutEmbeddedCredentialsOrQueryData() {
         assertEquals("https://guard.example.org:3000/",AdGuardAdmin.address(" https://guard.example.org:3000/ "))
         assertEquals("https://[2001:db8::1]:8443/",AdGuardAdmin.address("https://[2001:db8::1]:8443/"))
@@ -65,30 +82,47 @@ class NetworkManagementUiTest {
         Stub().use {stub ->
             stub.install();val controller=Robolectric.buildActivity(NetworkManagementActivity::class.java).setup();val page=controller.get()
             try {
-                enter(page);waitFor{!page.busy}
+                waitFor { page.supported && !page.busy }
+                assertFalse(page.authorized)
                 compose.onNodeWithText("AdGuard Home 网站守护").performSemanticsAction(SemanticsActions.OnClick){it()}
-                page.adguardAddress="https://guard.example.org:8443/"
-                compose.onNodeWithText("打开独立 HTTPS 管理页").performSemanticsAction(SemanticsActions.OnClick){it()}
-                val intent=shadowOf(page).nextStartedActivity
-                assertEquals(android.content.Intent.ACTION_VIEW,intent.action)
-                assertEquals("https://guard.example.org:8443/",intent.dataString)
-                assertFalse(page.isFinishing);assertFalse(stub.client!!.closed)
-                assertFalse(stub.requests.any{it.toString().contains("guard.example.org")})
-                val saved=page.getSharedPreferences("adguard-admin",Context.MODE_PRIVATE).all
-                assertEquals(listOf("https://guard.example.org:8443/"),saved.values.toList())
-                assertTrue(saved.keys.single().startsWith("https_url:"))
+                val destination = shadowOf(page).nextStartedActivity
+                assertEquals(NetworkManagementActivity.WEBSITE_KIND, destination.getStringExtra("kind"))
+                val receiverRequests = stub.requests.size
+                val website = Robolectric.buildActivity(NetworkManagementActivity::class.java, destination).setup()
+                try {
+                    val guard = website.get()
+                    guard.adguardAddress="https://guard.example.org:8443/"
+                    compose.onNodeWithText("打开独立 HTTPS 管理页").performSemanticsAction(SemanticsActions.OnClick){it()}
+                    val browser = shadowOf(guard).nextStartedActivity
+                    assertEquals(Intent.ACTION_VIEW, browser.action)
+                    assertEquals("https://guard.example.org:8443/", browser.dataString)
+                    assertFalse(guard.authorized)
+                    assertFalse(page.authorized)
+                    assertEquals(receiverRequests, stub.requests.size)
+                    assertFalse(stub.client!!.closed)
+                    val saved=guard.getSharedPreferences("adguard-admin",Context.MODE_PRIVATE).all
+                    assertEquals(listOf("https://guard.example.org:8443/"),saved.values.toList())
+                    assertTrue(saved.keys.single().startsWith("https_url:"))
+                } finally {
+                    website.pause().stop().destroy()
+                }
                 runBlocking{stub.client!!.call("ping")}
             }finally{controller.pause().stop().destroy()}
         }
     }
     @Test fun adGuardRejectsCredentialBearingAddressesWithoutStoringOrOpeningThem() {
         Stub().use {stub ->
-            stub.install();val controller=Robolectric.buildActivity(NetworkManagementActivity::class.java).setup();val page=controller.get()
+            stub.install()
+            val intent = Intent(RuntimeEnvironment.getApplication(), NetworkManagementActivity::class.java)
+                .putExtra("kind", NetworkManagementActivity.WEBSITE_KIND)
+            val controller = Robolectric.buildActivity(NetworkManagementActivity::class.java, intent).setup()
+            val page = controller.get()
             try {
-                enter(page);page.adguardAddress="https://user:secret@guard.example.org/";page.openAdGuard()
+                compose.onNodeWithText("网络管理密码").assertDoesNotExist()
+                page.adguardAddress="https://user:secret@guard.example.org/";page.openAdGuard()
                 assertTrue(page.note.contains("用户名、密码"));assertNull(shadowOf(page).nextStartedActivity)
                 assertTrue(page.getSharedPreferences("adguard-admin",Context.MODE_PRIVATE).all.isEmpty())
-                assertFalse(stub.requests.any{it.toString().contains("secret@")})
+                assertTrue(stub.requests.isEmpty())
                 assertFalse(page.isFinishing);assertFalse(stub.client!!.closed)
             }finally{controller.pause().stop().destroy()}
         }
@@ -250,6 +284,9 @@ class NetworkManagementUiTest {
             stub.install();val c=Robolectric.buildActivity(NetworkManagementActivity::class.java).setup();val page=c.get()
             try {
                 waitFor{page.supported && !page.busy && page.administrator}
+                compose.onNodeWithText("蓝牙").performClick()
+                compose.onNodeWithText("蓝牙设备").assertExists()
+                preview(page, "network-locked-small", 640)
                 page.refresh();page.submit("hotspot","start",JSONObject())
                 assertFalse(stub.requests.any{it.optString("action") in listOf("refresh","submit","status")})
                 compose.onNodeWithText("网络管理密码").assertExists()
@@ -257,7 +294,9 @@ class NetworkManagementUiTest {
                 assertFalse(page.authorized);assertEquals("",page.managementPassword)
                 enter(page)
                 assertTrue(stub.requests.filter{it.optString("action")=="refresh"}.all{it.optString("network_token").length==64})
-                compose.onNodeWithText("锁定网络管理").performSemanticsAction(SemanticsActions.OnClick){it()}
+                compose.onNodeWithContentDescription("刷新设备与连接").assertIsDisplayed()
+                preview(page, "network-device-list", 891)
+                compose.onNodeWithContentDescription("锁定网络管理").performSemanticsAction(SemanticsActions.OnClick){it()}
                 assertFalse(page.authorized);assertTrue(page.snapshots.isEmpty())
                 compose.onNodeWithText("网络管理密码").assertExists()
                 val saved=Bundle();c.saveInstanceState(saved)

@@ -10,6 +10,7 @@ import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -68,6 +69,9 @@ class NavigationDateUiTest {
             compose.onNodeWithText("发送").assertIsDisplayed()
             compose.onNodeWithText("工具库").performClick()
             compose.onNodeWithText("连接与网络").assertIsDisplayed()
+            compose.onNodeWithText("快捷入口").assertIsDisplayed()
+            compose.onNodeWithText("网络管理").performClick()
+            assertEquals(NetworkManagementActivity::class.java.name, shadowOf(home).nextStartedActivity.component!!.className)
             compose.onNodeWithText("全部").assertDoesNotExist()
             preview(home.window.decorView, "tool-categories-small", 640)
             compose.onNodeWithText("文件与存储").performClick()
@@ -83,7 +87,10 @@ class NavigationDateUiTest {
             search.performTextReplacement("USB")
             compose.onNodeWithText("U 盘与移动设备").assertIsDisplayed()
             search.performTextReplacement("WiFi")
-            compose.onNodeWithText("网络与蓝牙").assertIsDisplayed()
+            compose.onNodeWithText("网络管理").assertIsDisplayed()
+            search.performTextReplacement("桌面背景")
+            compose.onNodeWithText("桌面控制").assertIsDisplayed()
+            compose.onNode(hasText("桌面背景") and !hasSetTextAction()).assertIsDisplayed()
             search.performTextReplacement("通配符")
             compose.onNodeWithText("文件搜索").assertIsDisplayed()
             controller.recreate()
