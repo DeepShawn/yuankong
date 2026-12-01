@@ -295,6 +295,15 @@ try {
                 'start' {Set-Hotspot $manager $true}
                 'stop' {Set-Hotspot $manager $false}
                 'restart' {Set-Hotspot $manager $false;Set-Hotspot $manager $true}
+                'recover_if_off' {
+                    $state=$manager.TetheringOperationalState.ToString()
+                    $restarted=$state -eq 'Off'
+                    if($restarted) {
+                        Set-Hotspot $manager $true
+                        $state=$manager.TetheringOperationalState.ToString()
+                    }
+                    $data=@{state=$state;restarted=$restarted}
+                }
                 'configure' {
                     $old=$manager.GetCurrentAccessPointConfiguration();$wasOn=$manager.TetheringOperationalState.ToString() -eq 'On'
                     $type=[Windows.Networking.NetworkOperators.NetworkOperatorTetheringAccessPointConfiguration,Windows.Networking.NetworkOperators,ContentType=WindowsRuntime]
@@ -319,7 +328,7 @@ try {
                 'status' {}
                 default {throw '无效的热点操作'}
             }
-            $data=Hotspot-Status $manager
+            if($request.operation -ne 'recover_if_off') {$data=Hotspot-Status $manager}
         } elseif($request.area -eq 'bluetooth') {
             if($request.operation -ne 'status') {
                 $properties=[string[]]@('System.Devices.Aep.IsConnected')

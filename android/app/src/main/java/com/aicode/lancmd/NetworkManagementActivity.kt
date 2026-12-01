@@ -40,8 +40,10 @@ class NetworkManagementActivity : WorkspaceActivity() {
     private var hotspotAdaptersExpanded by mutableStateOf(false)
     private var hotspotDiagnosticsExpanded by mutableStateOf(false)
     private var timerSupported by mutableStateOf(false)
+    private var keepAliveSupported by mutableStateOf(false)
     internal var restartDelay by mutableStateOf("60")
     internal var hotspotTimer by mutableStateOf<JSONObject?>(null)
+    internal var hotspotKeepAlive by mutableStateOf<JSONObject?>(null)
     private var timerConnected by mutableStateOf(false)
     private var devicesExpanded by mutableStateOf(false)
     internal var authorized by mutableStateOf(false)
@@ -103,11 +105,11 @@ class NetworkManagementActivity : WorkspaceActivity() {
         }
         content {
             val listState=rememberLazyListState()
-            LaunchedEffect(authorized,timerSupported,area) {
-                if(authorized && timerSupported && area=="hotspot")while(true) {
+            LaunchedEffect(authorized,timerSupported,keepAliveSupported,area) {
+                if(authorized && (timerSupported || keepAliveSupported) && area=="hotspot")while(true) {
                     try {
                         val result=networkCall(JSONObject().put("action","timer_status"))
-                        hotspotTimer=result.optJSONObject("timer");timerConnected=true
+                        renderHotspotSchedules(result)
                     } catch(e:CancellationException){throw e}
                     catch(e:Exception){timerConnected=false;if(!authorized){status(e.message ?: "请重新验证",true);break}}
                     delay(1000)
@@ -134,6 +136,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
                         areaError?.let { Note(it) }
                     } }
                     val snapshot=snapshots[area] ?: JSONObject()
+                    if(area=="hotspot" && keepAliveSupported)item {HotspotKeepAliveControls()}
                     item {HardwareControls(snapshot)}
                     when(area) {
                         "hotspot" -> {
@@ -349,6 +352,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
                     val capabilities = pinnedCall(client, "capabilities").strings("features").toSet()
                     supported = "network_management" in capabilities && "network_password" in capabilities
                     timerSupported = "hotspot_timer" in capabilities
+                    keepAliveSupported = "hotspot_keepalive" in capabilities
                     batchSupported = "network_batch" in capabilities
                     hardwareSupported = "network_device_state" in capabilities
                     accessSupported = "hotspot_client_access" in capabilities
@@ -384,7 +388,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
     private fun resetAuthorization() {
         authorized=false;networkToken="";managementPassword="";confirmation=null
         hotspotPassword="";wifiPassword="";pairingPin="";wifiSelection=null;adapterSelection=null
-        snapshots.clear();job=null;hotspotTimer=null;timerConnected=false;selectedHardware.clear();selectedAdapters.clear();selectedClients.clear()
+        snapshots.clear();job=null;hotspotTimer=null;hotspotKeepAlive=null;timerConnected=false;selectedHardware.clear();selectedAdapters.clear();selectedClients.clear()
     }
     private fun revoke(client:AgentClient?,token:String) {
         if(client==null || token.isBlank())return
@@ -454,6 +458,34 @@ class NetworkManagementActivity : WorkspaceActivity() {
 
     @Composable private fun SecretField(label:String,value:String,onChange:(String)->Unit) =
         Field(label,value,onChange,password=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
+
+    @Composable private fun HotspotKeepAliveControls() {
+        val state = hotspotKeepAlive
+        val enabled = state?.optBoolean("enabled") == true
+        val checking = state?.optBoolean("checking") == true
+        SectionCard {
+            SuperSwitch(
+                checked = enabled,
+                enabled = state != null && timerConnected && !checking && canChange(),
+                title = "保持热点开启",
+                summary = "Windows 每 10 分钟检查，热点关闭时尝试恢复。",
+                onCheckedChange = { next ->
+                    ask("set_keepalive", JSONObject().put("enabled", next),
+                        if (next) "只要 Windows 接收端在运行，即使手机断开也会自动检查。定时关闭期间按原计划等待。"
+                        else "停止自动检查和恢复热点。")
+                }
+            )
+            when {
+                !timerConnected -> Note("正在读取电脑端的保活状态")
+                checking -> Note("Windows 正在检查热点")
+                enabled -> {
+                    val seconds = state.optInt("remaining_seconds")
+                    Note("下次检查约 ${seconds / 60} 分 ${seconds % 60} 秒后")
+                }
+            }
+            state?.optString("message")?.takeIf { it.isNotBlank() }?.let { Note(it) }
+        }
+    }
 
     @Composable private fun HotspotTimerControls() {
         val timer=hotspotTimer
@@ -599,7 +631,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
     }
     internal fun render(result:JSONObject) {
         val key=result.optString("area",area)
-        if(result.has("timer")){hotspotTimer=result.optJSONObject("timer");timerConnected=true}
+        renderHotspotSchedules(result)
         result.optJSONObject("snapshot")?.takeIf{it.length()>0}?.let {
             snapshots[key]=it
             if(key==area) {
@@ -618,6 +650,11 @@ class NetworkManagementActivity : WorkspaceActivity() {
         }
         job=result.optJSONObject("job")
         job?.let{status(it.optString("message"),it.optString("status") in listOf("failed","unconfirmed"))}
+    }
+    private fun renderHotspotSchedules(result:JSONObject) {
+        if (result.has("timer")) hotspotTimer = result.optJSONObject("timer")
+        if (result.has("keepalive")) hotspotKeepAlive = result.optJSONObject("keepalive")
+        if (result.has("timer") || result.has("keepalive")) timerConnected = true
     }
     internal fun refresh(scan:Boolean=false,interfaceId:String="") {
         if(!supported || !authorized || busy)return

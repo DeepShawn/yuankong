@@ -44,9 +44,9 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 APP_ID = "LANCMD"
-VERSION = "4.1.0"
-BUILD_VERSION = "3.18.8"
-RELEASE_TAG = "v4.1.0"
+VERSION = "4.2.0"
+BUILD_VERSION = "3.18.9"
+RELEASE_TAG = "v4.2.0"
 DEF_TCP_PORT = 47823
 DEF_UDP_PORT = 47824
 MAX_LINE = 64 * 1024 * 1024  # 单帧上限 64MB（含 base64 文件）
@@ -1261,7 +1261,8 @@ _file_search = FileSearch(os.path.join(APP_DIR,"file-search"))
 _updates=LocalUpgrade(_capture_dir,os.path.join(APP_DIR,"upgrade"),BUILD_VERSION,upgrade_busy,upgrade_stop,_app_freeze.prepare_upgrade,display_version=VERSION)
 _startup_network=StartupNetwork(_capture_dir,WindowsStartupNetwork(_capture_dir,is_admin,
     lambda:(load_cfg()["port"],load_cfg()["discovery_port"]),_netsh),log)
-_network_management=NetworkManagement(WindowsNetwork(os.path.join(APP_DIR,'hotspot-blocks.json')))
+_network_management=NetworkManagement(WindowsNetwork(os.path.join(APP_DIR,'hotspot-blocks.json')),
+    keepalive_path=os.path.join(APP_DIR,'hotspot-keepalive.json') if IS_WIN else None)
 _app_control=AppControl(APP_DIR,RpcError,log)
 _dates=BatchDates(APP_DIR,_capture_dir,RpcError,log)
 _tunnel=Tunnel(os.path.join(APP_DIR,"tunnel.json"),_capture_dir,RpcError,log,local_port=DEF_TCP_PORT)
@@ -1287,6 +1288,7 @@ def remote_capabilities():
         features.extend(["message", "input", "pointer", "audio", "local_input", "devices", "apps", "file_open", "touch_pause", "gestures", "cursor_visibility", "cursor_visibility_verified", "cursor_visibility_input_queue", "native_touch", "native_touch_hold"])
         features.extend(["announcements","announcement_layout","announcement_speed","global_delays","app_runtime","file_locks","app_locks","app_catalog","app_freeze","app_freeze_jobs","app_close","force_delete","startup_network","network_management","network_device_state","hotspot_client_access","hotspot_adapter_selection","network_password","network_batch","hotspot_timer","wallpaper","local_upgrade","registry","tasks","browser","scripts","privacy_devices","placeholders","file_jobs","file_resize","file_sources","usb_connection","file_schedule","office_documents","privacy_device_recovery","file_search","placeholders_fast","placeholders_modes","usb_connection_fallback"])
         features.extend(["app_control","app_control_bind","app_hidden","dates_batch","self_manage","self_rename","self_delete","tunnel","file_properties_readonly","maintenance_diagnostics"])
+        features.append("hotspot_keepalive")
         if os.path.isfile(_recordings.executable):
             features.extend(["recordings","panorama_recording","system_audio_recording"])
         if os.path.isfile(_remote.backend.capture_exe):
@@ -2121,6 +2123,7 @@ def main(argv):
     threading.Thread(target=_check_firewall_async, daemon=True, name="fwcheck").start()
     _startup_network.boot()
     if IS_WIN:
+        threading.Thread(target=_network_management.keepalive.watch, daemon=True, name="hotspot-keepalive").start()
         # A previous run may have been killed while windows were hidden.
         try:
             _app_control.recover()
@@ -2147,6 +2150,7 @@ def main(argv):
     except KeyboardInterrupt:
         STOP.set()
     finally:
+        if IS_WIN:_network_management.keepalive.close()
         if _updates.draining:_upgrade_exit_ready.wait(45)
         _file_locks.close()
         _announcements.close()
