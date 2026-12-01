@@ -135,8 +135,8 @@ class ThemeTest {
                 compose.onNodeWithText("发送").assertIsDisplayed()
                 val suffix = "${appearance.shape.name.lowercase()}-${appearance.colorMode.name.lowercase()}"
                 render(page.window.decorView, "tessera-home-$suffix")
-                page.homeCategory = "文件与设备"
-                compose.onNodeWithText("文件管理").assertIsDisplayed()
+                compose.onNodeWithText("工具库").performClick()
+                compose.onNodeWithText("文件与存储").assertIsDisplayed()
                 render(page.window.decorView, "tessera-tools-$suffix")
             } finally {
                 controller.pause().stop().destroy()

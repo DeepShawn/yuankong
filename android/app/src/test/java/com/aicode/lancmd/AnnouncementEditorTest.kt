@@ -279,7 +279,9 @@ class AnnouncementEditorTest {
         assertTrue(EntryMotion.enabled(ctx,false));assertFalse(EntryMotion.enabled(ctx,true))
         Settings.Global.putFloat(ctx.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,0f);assertFalse(EntryMotion.enabled(ctx,false))
         Settings.Global.putFloat(ctx.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f);Settings.Global.putFloat(ctx.contentResolver,Settings.Global.TRANSITION_ANIMATION_SCALE,0f);assertFalse(EntryMotion.enabled(ctx,false))
-        assertTrue(AnimationUtils.loadAnimation(ctx,R.anim.workspace_enter).computeDurationHint() in 1L..300L)
+        for (id in listOf(R.anim.workspace_enter, R.anim.workspace_leave, R.anim.workspace_reveal, R.anim.workspace_close)) {
+            assertTrue(AnimationUtils.loadAnimation(ctx, id).computeDurationHint() in 1L..300L)
+        }
     }
     private class Stub(val layout:Boolean=true,val speed:Boolean=true,val complete:Boolean=false):Closeable {
         val requests=CopyOnWriteArrayList<JSONObject>();private val server=ServerSocket(0);private val client=AgentClient("127.0.0.1",server.localPort)

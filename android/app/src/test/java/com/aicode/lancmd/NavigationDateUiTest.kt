@@ -10,6 +10,7 @@ import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -59,33 +60,46 @@ class NavigationDateUiTest {
         val bitmap=Bitmap.createBitmap(411,height,Bitmap.Config.ARGB_8888);v.draw(Canvas(bitmap))
         File("build/ui-previews/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) };bitmap.recycle()
     }
-    @Test fun homeCategoryFiltersToolsAndSurvivesRecreation() {
+    @Test fun homeToolCategoriesAndSearchSurviveRecreationAndBackNavigation() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val home = controller.get()
-            assertEquals("命令控制台", home.homeCategory)
+            home.commandLine = "echo draft"
             compose.onNodeWithText("发送").assertIsDisplayed()
             compose.onNodeWithText("工具库").performClick()
+            compose.onNodeWithText("连接与网络").assertIsDisplayed()
+            compose.onNodeWithText("全部").assertDoesNotExist()
+            preview(home.window.decorView, "tool-categories-small", 640)
+            compose.onNodeWithText("文件与存储").performClick()
             compose.onNodeWithText("文件管理").assertIsDisplayed()
-            assertEquals("文件与设备", home.homeCategory)
             preview(home.window.decorView, "home-file-category-small", 640)
-            compose.onNodeWithText("系统与应用").performClick()
+            compose.onNodeWithContentDescription("返回工具分类").performClick()
+            compose.onNodeWithText("应用与进程").performClick()
             compose.onNodeWithText("任务管理器").assertIsDisplayed()
-            assertEquals("系统与应用", home.homeCategory)
 
             controller.recreate()
-            val recreated = controller.get()
-            compose.onNodeWithText("工具库").assertIsDisplayed()
-            assertEquals("系统与应用", recreated.homeCategory)
-            recreated.onBackPressedDispatcher.onBackPressed()
-            compose.onNodeWithText("发送").assertIsDisplayed()
-            assertEquals("命令控制台", recreated.homeCategory)
-            compose.onNodeWithText("工具库").performClick()
-            assertEquals("系统与应用", recreated.homeCategory)
-            compose.onNode(hasSetTextAction()).performTextReplacement("通配符")
+            compose.onNodeWithText("任务管理器").assertIsDisplayed()
+            val search = compose.onNode(hasSetTextAction())
+            search.performTextReplacement("USB")
+            compose.onNodeWithText("U 盘与移动设备").assertIsDisplayed()
+            search.performTextReplacement("WiFi")
+            compose.onNodeWithText("网络与蓝牙").assertIsDisplayed()
+            search.performTextReplacement("通配符")
             compose.onNodeWithText("文件搜索").assertIsDisplayed()
             controller.recreate()
             compose.onNodeWithText("文件搜索").assertIsDisplayed()
+            controller.get().onBackPressedDispatcher.onBackPressed()
+            compose.onNodeWithText("任务管理器").assertIsDisplayed()
+            compose.onNodeWithText("控制台").performClick()
+            assertEquals("echo draft", controller.get().commandLine)
+            compose.onNodeWithText("发送").assertIsDisplayed()
+            compose.onNodeWithText("工具库").performClick()
+            compose.onNodeWithText("任务管理器").assertIsDisplayed()
+            controller.get().onBackPressedDispatcher.onBackPressed()
+            compose.onNodeWithText("应用与进程").assertIsDisplayed()
+            compose.onNodeWithText("任务管理器").assertDoesNotExist()
+            controller.get().onBackPressedDispatcher.onBackPressed()
+            compose.onNodeWithText("发送").assertIsDisplayed()
         } finally {
             controller.pause().stop().destroy()
         }

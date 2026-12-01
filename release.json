@@ -1,6 +1,6 @@
 {
-  "tag": "v4.0.0",
-  "display_version": "4.0.0",
+  "tag": "v4.0.1",
+  "display_version": "4.0.1",
   "windows_build_version": "3.18.8",
-  "android_version_code": 76
+  "android_version_code": 77
 }
