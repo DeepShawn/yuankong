@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 @ConscryptMode(ConscryptMode.Mode.OFF)
 class UpdateCheckerTest {
     private val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val expectedAsset = UpdateChecker.apkName("3.20.0")
+    private val assetBase = "https://github.com/DeepShawn/yuankong/releases/download/v3.20.0/"
 
     @After
     fun cleanUp() {
@@ -37,8 +39,8 @@ class UpdateCheckerTest {
 
     private fun releaseJson(
         tag: String,
-        apkUrl: String = "https://github.com/DeepShawn/yuankong/releases/download/v3.20.0/LanCmd-3.20.0.apk",
-        assetName: String = "LanCmd-3.20.0.apk",
+        apkUrl: String = assetBase + expectedAsset,
+        assetName: String = expectedAsset,
         body: String = "更新内容"
     ): String {
         val asset = JSONObject()
@@ -71,7 +73,18 @@ class UpdateCheckerTest {
         assertEquals("v3.20.0", parsed.tag)
         assertEquals("3.20.0", parsed.version)
         assertEquals(123456L, parsed.size)
-        assertTrue(parsed.apkUrl.endsWith("LanCmd-3.20.0.apk"))
+        assertEquals(assetBase + expectedAsset, parsed.apkUrl)
+    }
+
+    @Test
+    fun updateSelectsTheInstalledUiEvenIfTheOtherApkAppearsFirst() {
+        val other = if (BuildConfig.FLAVOR == "liquid") "LanCmd-3.20.0.apk" else "LanCmd-LiquidUI-3.20.0.apk"
+        val otherOnly = releaseJson("v3.20.0", apkUrl = assetBase + other, assetName = other)
+        assertNull(UpdateChecker.parseRelease(otherOnly, "3.19.1"))
+        val both = JSONObject(otherOnly)
+        both.getJSONArray("assets").put(JSONObject().put("name", expectedAsset).put("browser_download_url", assetBase + expectedAsset))
+        assertEquals(assetBase + expectedAsset, UpdateChecker.parseRelease(both.toString(), "3.19.1")?.apkUrl)
+        assertNull(UpdateChecker.pendingVersion(File(other)))
     }
 
     @Test
@@ -120,12 +133,12 @@ class UpdateCheckerTest {
             }
         }.apply { isDaemon = true; start() }
         try {
-            UpdateChecker.downloadUrlOverride = { "http://127.0.0.1:${server.localPort}/LanCmd-3.20.0.apk" }
+            UpdateChecker.downloadUrlOverride = { "http://127.0.0.1:${server.localPort}/$expectedAsset" }
             val release = AppRelease("v3.20.0", "3.20.0", "", "https://example.com/x.apk", payload.size.toLong())
             val progress = ArrayList<Float>()
             val file = UpdateChecker.download(context, release) { progress.add(it) }
             assertTrue(file.isFile)
-            assertEquals("LanCmd-3.20.0.apk", file.name)
+            assertEquals(expectedAsset, file.name)
             assertEquals(payload.size.toLong(), file.length())
             assertTrue(file.readBytes().contentEquals(payload))
             assertEquals(1f, progress.last())
@@ -147,7 +160,7 @@ class UpdateCheckerTest {
     @Test
     fun pendingVersionComesFromDownloadedFilename() {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val file = File(dir, "LanCmd-3.20.0.apk").apply { writeText("x") }
+        val file = File(dir, expectedAsset).apply { writeText("x") }
         assertEquals("3.20.0", UpdateChecker.pendingVersion(file))
         assertNull(UpdateChecker.pendingVersion(File(dir, "LanCmd-latest.apk")))
         assertEquals(file, UpdateChecker.pendingUpdate(context))

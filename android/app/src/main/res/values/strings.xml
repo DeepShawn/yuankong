@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LanCmd</string>
+    <string name="share_web_label">发送网页到电脑 · LanCmd</string>
 
     <string name="status_idle">未连接</string>
     <string name="sub_idle">正在查找局域网内的电脑…</string>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LanCmd LiquidUI</string>
+    <string name="share_web_label">发送网页到电脑 · LanCmd LiquidUI</string>
+</resources>

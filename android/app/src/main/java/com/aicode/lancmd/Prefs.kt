@@ -84,7 +84,7 @@ object Prefs {
         val shape = savedShape ?: when (prefs.getString("ui_style", null)) {
             "miuix" -> TesseraShape.Round
             "glass" -> TesseraShape.Flow
-            else -> TesseraShape.Tile
+            else -> if (BuildConfig.FLAVOR == "liquid") TesseraShape.Flow else TesseraShape.Tile
         }
         val colorMode = savedMode ?: when (prefs.getString(KEY_TONE, null)) {
             "paper", "porcelain" -> ColorMode.LIGHT

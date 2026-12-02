@@ -2,6 +2,7 @@
 android/build/
 android/app/build/
 android/tessera/build/
+android/liquid-ui/node_modules/
 android/.gradle/
 android/.kotlin/
 android/local.properties

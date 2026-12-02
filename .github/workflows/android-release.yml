@@ -54,13 +54,19 @@ jobs:
             'platforms;android-36' 'build-tools;35.0.0' 'platform-tools'
           echo "$SDK/build-tools/35.0.0" >> "$GITHUB_PATH"
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: android/liquid-ui/package-lock.json
       - name: Test Android with a live receiver
         shell: bash
-        # 测试通常 2 分钟内跑完；超时说明有测试挂住了，别白等满额的任务超时。
         timeout-minutes: 12
         run: |
           set -euo pipefail
           export XDG_CONFIG_HOME="$RUNNER_TEMP/lancmd-test-config"
+          mkdir -p "$XDG_CONFIG_HOME/lancmd"
+          printf '%s\n' '{"bind":"127.0.0.1"}' > "$XDG_CONFIG_HOME/lancmd/agent.json"
           python3 windows/lan_command_agent.py --console > "$RUNNER_TEMP/lancmd-test-agent.log" 2>&1 &
           agent_pid=$!
           trap 'kill "$agent_pid" 2>/dev/null || true' EXIT
@@ -77,13 +83,13 @@ jobs:
               raise SystemExit('Test receiver did not start')
           PY
           cd android
-          bash gradlew :app:testDebugUnitTest --console=plain --max-workers=2
+          bash gradlew :app:testTesseraDebugUnitTest :app:testLiquidDebugUnitTest --console=plain --max-workers=2
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Android-test-reports-${{ github.run_number }}
-          path: android/app/build/test-results/testDebugUnitTest/
+          path: android/app/build/test-results/
           if-no-files-found: ignore
       - name: Upload UI previews
         if: always()
@@ -125,10 +131,10 @@ jobs:
           config = Path('android/keystore.properties')
           config.write_text(''.join(name + '=' + escape(value) + '\n' for name, value in values.items()))
           config.chmod(0o600)
-      - name: Build signed APK
+      - name: Build both signed APKs
         working-directory: android
-        run: bash gradlew :app:assembleRelease --console=plain --max-workers=2
-      - name: Verify signature and prepare artifact
+        run: bash gradlew :app:assembleTesseraRelease :app:assembleLiquidRelease --console=plain --max-workers=2
+      - name: Verify signatures and prepare both APKs
         shell: python
         run: |
           import hashlib
@@ -138,28 +144,44 @@ jobs:
           import re
           import shutil
           import subprocess
+          from zipfile import ZipFile
 
-          apk = Path('android/app/build/outputs/apk/release/app-release.apk')
           tools = Path(os.environ['ANDROID_HOME']) / 'build-tools' / '35.0.0'
-          report = subprocess.check_output([str(tools / 'apksigner'), 'verify', '--verbose', '--print-certs', str(apk)], text=True)
-          expected = '0e3f1973d35093280b1bf018af86bafb957a1048b529cfe1954638f10f4a1fed'
-          if 'Signer #1 certificate SHA-256 digest: ' + expected not in report:
-              raise SystemExit('APK certificate differs from the 1.4.10 release certificate')
-          subprocess.run([str(tools / 'zipalign'), '-c', '-P', '16', '4', str(apk)], check=True)
-          metadata = subprocess.check_output([str(tools / 'aapt2'), 'dump', 'badging', str(apk)], text=True)
-          version = re.search(r"versionName='([0-9.]+)'", metadata).group(1)
           identity = json.loads(Path('release.json').read_text())
-          if version != identity['display_version'] or int(re.search(r"versionCode='([0-9]+)'", metadata).group(1)) != identity['android_version_code']:
-              raise SystemExit('APK differs from declared display version or upgrade code')
           if os.environ['GITHUB_REF'].startswith('refs/tags/') and os.environ['GITHUB_REF_NAME'] != identity['tag']:
               raise SystemExit('Git tag and Android version do not match')
+          variants = {
+              'tessera': ('com.aicode.lancmd', 'LanCmd-'),
+              'liquid': ('com.aicode.lancmd.liquid', 'LanCmd-LiquidUI-'),
+          }
+          if identity['android_uis'] != list(variants):
+              raise SystemExit('A release requires both Android interface variants')
+          certificate = '0e3f1973d35093280b1bf018af86bafb957a1048b529cfe1954638f10f4a1fed'
+          liquid_assets = {'assets/liquid-ui/' + name for name in ('index.html', 'home.css', 'home.js', 'LiquidUI-LICENSE.txt')}
           output = Path('dist')
           output.mkdir(exist_ok=True)
-          destination = output / ('LanCmd-' + identity['tag'][1:] + '.apk')
-          shutil.copyfile(apk, destination)
-          digest = hashlib.sha256(destination.read_bytes()).hexdigest()
-          (output / 'SHA256SUMS-Android.txt').write_text(digest + '  ' + destination.name + '\n')
-          print('Verified Android ' + version + ' with the 1.4.10 signing certificate')
+          checksums = []
+          for variant, (package_name, prefix) in variants.items():
+              apk = Path(f'android/app/build/outputs/apk/{variant}/release/app-{variant}-release.apk')
+              signature = subprocess.check_output([str(tools / 'apksigner'), 'verify', '--print-certs', str(apk)], text=True)
+              if 'Signer #1 certificate SHA-256 digest: ' + certificate not in signature:
+                  raise SystemExit(f'{variant} APK certificate differs from the official release certificate')
+              subprocess.run([str(tools / 'zipalign'), '-c', '-P', '16', '4', str(apk)], check=True)
+              metadata = subprocess.check_output([str(tools / 'aapt2'), 'dump', 'badging', str(apk)], text=True)
+              actual = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", metadata, re.M)
+              expected = package_name, str(identity['android_version_code']), identity['display_version']
+              if actual is None or actual.groups() != expected:
+                  raise SystemExit(f'{variant} APK differs from the declared package identity')
+              with ZipFile(apk) as package:
+                  bundled = liquid_assets.intersection(package.namelist())
+                  if bundled != (liquid_assets if variant == 'liquid' else set()):
+                      raise SystemExit(f'{variant} APK has an incorrect LiquidUI asset bundle')
+              destination = output / (prefix + identity['tag'][1:] + '.apk')
+              shutil.copyfile(apk, destination)
+              digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+              checksums.append(digest + '  ' + destination.name + '\n')
+              print('Verified ' + destination.name + ' with the official release certificate')
+          (output / 'SHA256SUMS-Android.txt').write_text(''.join(checksums))
       - name: Remove signing material
         if: always()
         run: rm -f android/keystore.properties "$RUNNER_TEMP/lancmd-release.jks"

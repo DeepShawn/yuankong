@@ -80,6 +80,9 @@
 - [下载 Android 4.2.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.2.0/LanCmd-4.2.0.apk)
 - [下载 Windows 4.2.0 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.2.0/LanCmd-Windows-4.2.0.zip)
 - [查看 4.2.0 更新说明](docs/releases/v4.2.0.md)
+
+后续 Release 会同时提供 TesseraUI 版 `LanCmd-<版本>.apk` 和 LiquidUI 版 `LanCmd-LiquidUI-<版本>.apk`。TesseraUI 版可覆盖安装现有 LanCmd。两版可同时安装，各自保存连接、设置和历史，并在应用内更新到对应版本。LiquidUI 版的首页导航、连接卡片与工具库使用 [DeepShawn/LiquidUI](https://github.com/DeepShawn/LiquidUI)，命令输入、共享画面和各项功能页使用原有安卓实现。
+
 - 首页「更多」进入录制与手势板，详见 [2.2.0 说明](docs/releases/v2.2.0.md)。录制遵循系统隐私权限和设备指示，不自动更改系统隐私设置。
 - 首页「U盘锁 / 设备」查看 USB 存储和 USB MTP/PTP 手机。可移动磁盘支持锁定、只读和恢复原策略；便携设备支持锁定和恢复。管理员接收端可修改策略或安全弹出设备，标准权限可查看。
 - 新增「远程桌面」卡片，点击画面控制电脑：单击、双击、长按右键、拖动、双指滚动。
@@ -434,22 +437,21 @@ cd windows && ./build_windows_exe.sh
 ```bash
 cd android
 export ANDROID_HOME=<你的 SDK>
-./gradlew :app:assembleRelease    # app/build/outputs/apk/release/app-release.apk
-./gradlew :app:testDebugUnitTest  # 路径、页面、客户端及跨语言集成测试
+./gradlew :app:assembleTesseraRelease :app:assembleLiquidRelease
+./gradlew :app:testTesseraDebugUnitTest :app:testLiquidDebugUnitTest
 ```
 
 本地签名通过 `android/keystore.properties` 指向私有密钥库，口令与密钥都不入库。
-构建和单元测试使用 JDK 21（与 CI 一致）；应用字节码目标仍为 Java 17。Android SDK 需 platforms;android-36 + build-tools;35.0.0。
-安卓界面使用 [TesseraUI Android 模块](android/tessera/README.md)。从首页右上角「外观主题」可预览拼贴、圆融或流韵，并选择浅色、深色、跟随系统和增强对比度。流韵在不满足要求的设备上使用圆融。
+构建和单元测试使用 JDK 21，应用字节码目标为 Java 17。Android SDK 需要 `platforms;android-36` 和 `build-tools;35.0.0`。LiquidUI 版还需要 Node.js 24 和 npm。Gradle 按锁定的依赖构建并打包本地界面，APK 可离线加载首页。产物分别位于 `app/build/outputs/apk/tessera/release/` 和 `app/build/outputs/apk/liquid/release/`。
+从首页右上角「外观主题」可选择浅色、深色、跟随系统和增强对比度。原生界面可选择拼贴、圆融或流韵。流韵在不满足要求的设备上使用圆融。
 
 配置仓库 Actions Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
 `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。维护此项目的发布应沿用 1.4.10 的密钥；独立分发可使用自己的密钥。
 可在有 Secrets 管理权限的环境中运行 `python3 tools/import_signing_secrets.py --keystore <私有JKS路径> --properties <私有配置路径>`，脚本通过 GitHub CLI 加密写入，不输出密钥或口令。
-在 Actions 中运行 **Android signed APK**，或推送与应用版本一致的 `v*` 标签，会生成已签名 APK 和校验文件。
-工作流先启动真实接收端并运行 Android 单元/集成测试，再核对证书指纹，构建后清理临时密钥。**Windows feature checks** 运行 Windows 原生回归，并交叉编译完整 Windows ZIP。双端产物在 Actions Artifacts 中下载，不会自动修改已有 Release 附件。
+在 Actions 中运行 **Android signed APK**，或推送与应用版本一致的 `v*` 标签，会生成两个已签名 APK 和校验文件。工作流运行两版 Android 测试，核对包名、版本与证书指纹，并在构建后清理临时密钥。
+**Windows feature checks** 运行 Windows 原生回归并构建完整 Windows ZIP。发布工作流校验同一标签提交上的两个 APK、Windows ZIP 和相应测试结果，再把三个安装包和 SHA-256 文件上传到同一 Release。
 
-**ABI**：App 使用 Kotlin + AndroidX/Material + Compose + Liquid Glass 自绘组件，无 JNI/native 库，任何 ABI 都能装，
-arm64-v8a 设备直接使用。`ndk.abiFilters` 里保留 `arm64-v8a` 只是给将来加 native 库时定调。
+**ABI**　两种 APK 的发布构建都面向 arm64-v8a，最低支持 Android 7.0。
 
 电脑端 Python 逻辑只依赖标准库；屏幕与摄像头需要编译 `capture.cpp` 或使用完整 Windows 包。验证协议：
 

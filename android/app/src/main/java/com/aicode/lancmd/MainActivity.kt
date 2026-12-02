@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import com.tesseraui.LocalTesseraHighContrast
 import com.tesseraui.Tessera
 import com.tesseraui.TesseraMotion
 import com.tesseraui.TesseraRadius
@@ -122,10 +123,16 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     private var toolsVisible by mutableStateOf(false)
     private var toolCategory by mutableStateOf<ToolCategory?>(null)
     private var toolQuery by mutableStateOf("")
+    private var liquidUnavailable by mutableStateOf(false)
+    private var liquidSearchReset by mutableStateOf(0)
+    private var liquidFileDelay by mutableStateOf("")
     private val toolBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             when {
-                toolQuery.isNotEmpty() -> toolQuery = ""
+                toolQuery.isNotEmpty() -> {
+                    toolQuery = ""
+                    liquidSearchReset++
+                }
                 toolCategory != null -> toolCategory = null
                 else -> openConsole()
             }
@@ -208,7 +215,10 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             shell = state.getString(STATE_SHELL) ?: "cmd"
         }
         uploadDir = Prefs.uploadDir(this)
-        content { Screen() }
+        if (BuildConfig.FLAVOR == "liquid") liquidFileDelay = FileDelay.label(this)
+        content {
+            if (BuildConfig.FLAVOR == "liquid" && !liquidUnavailable) LiquidScreen() else Screen()
+        }
         ConnectionManager.addListener(this)
         try { render(ConnectionManager.snapshot()) }
         catch (t: Throwable) { android.util.Log.e("LanCmd", "首帧刷新失败: " + t.message, t) }
@@ -232,6 +242,56 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         }
         maybeAutoCheckUpdates()
     }
+
+    @Composable
+    private fun LiquidScreen() {
+        SideEffect { toolBack.isEnabled = toolsVisible }
+        val model = JSONObject()
+            .put("screen", if (toolsVisible) "tools" else "console")
+            .put("theme", if (Tessera.isDark) "dark" else "light")
+            .put("strongContrast", LocalTesseraHighContrast.current)
+            .put("device", deviceName.ifBlank { getString(R.string.status_idle) })
+            .put("detail", if (connected) deviceSub else overlayMessage.lineSequence().firstOrNull().orEmpty().ifBlank { deviceSub })
+            .put("signal", if (connected) latencyText.ifBlank { "在线" } else "离线")
+            .put("connected", connected)
+            .put("category", toolCategory?.name.orEmpty())
+            .put("query", toolQuery)
+            .put("searchReset", liquidSearchReset)
+            .put("fileDelay", liquidFileDelay)
+            .put("groups", liquidToolCatalog)
+        Scaffold(topBar = {}) {
+            BoxWithConstraints(
+                Modifier.widthIn(max = 1320.dp).fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+            ) {
+                val headerHeight = minOf(if (maxWidth >= 760.dp) 87.dp else 143.dp, maxHeight / 2)
+                Column(Modifier.fillMaxSize()) {
+                    LiquidHome(model.toString(), ::onLiquidAction, { liquidUnavailable = true },
+                        Modifier.fillMaxWidth().then(if (toolsVisible) Modifier.weight(1f) else Modifier.height(headerHeight)))
+                    if (toolsVisible) WorkspaceFeedback() else ConsoleWorkspace(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+
+    private fun onLiquidAction(action: LiquidHomeAction, value: String) {
+        when (action) {
+            LiquidHomeAction.READY -> Unit
+            LiquidHomeAction.CONSOLE -> openConsole()
+            LiquidHomeAction.TOOLS -> openTools()
+            LiquidHomeAction.COMPUTER -> switchComputer()
+            LiquidHomeAction.APPEARANCE -> showAppearance()
+            LiquidHomeAction.MORE -> showMenu()
+            LiquidHomeAction.OPEN_TOOL -> ToolNavigator.groups.values.asSequence().flatten()
+                .firstOrNull { it.title == value }?.let(::openTool)
+            LiquidHomeAction.CATEGORY -> toolCategory = ToolCategory.restore(value)
+            LiquidHomeAction.QUERY -> toolQuery = value
+            LiquidHomeAction.FILE_DELAY -> FileDelay.choose(this) { liquidFileDelay = FileDelay.label(this) }
+        }
+    }
+
+    private fun switchComputer() = startActivity(Intent(this, ComputersActivity::class.java)
+        .putExtra(ComputersActivity.SWITCH_MODE, true))
 
     @Composable
     private fun Screen() {
@@ -364,17 +424,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             DeviceStrip()
             WorkspaceTransition(console, Modifier.weight(1f), direction = { _, goingToConsole -> if (goingToConsole) -1 else 1 }) {
                 if (console) {
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val hasExtra = updateRelease != null || delayProgress.isNotBlank() || (overlayVisible && (!overlayBusy || firewallHelpVisible))
-                        val compact = maxHeight.value < (if (hasExtra) 480f else 275f) * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                        Column(
-                            Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                        ) {
-                            WorkspaceFeedback()
-                            ConsoleOutput(if (compact) Modifier.height(160.dp) else Modifier.weight(1f))
-                            CommandComposer()
-                        }
-                    }
+                    ConsoleWorkspace(Modifier.fillMaxSize())
                 } else {
                     Column(Modifier.fillMaxSize()) {
                         WorkspaceFeedback()
@@ -394,15 +444,25 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     }
 
     @Composable
+    private fun ConsoleWorkspace(modifier: Modifier) {
+        BoxWithConstraints(modifier) {
+            val hasExtra = updateRelease != null || delayProgress.isNotBlank() || (overlayVisible && (!overlayBusy || firewallHelpVisible))
+            val compact = maxHeight.value < (if (hasExtra) 480f else 275f) * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            Column(Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
+                WorkspaceFeedback()
+                ConsoleOutput(if (compact) Modifier.height(160.dp) else Modifier.weight(1f))
+                CommandComposer()
+            }
+        }
+    }
+
+    @Composable
     private fun DeviceStrip() {
         val colors = Tessera.colors
         val message = if (connected) deviceSub else overlayMessage.lineSequence().firstOrNull().orEmpty().ifBlank { deviceSub }
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                .clickable(role = Role.Button) {
-                    startActivity(Intent(this@MainActivity, ComputersActivity::class.java)
-                        .putExtra(ComputersActivity.SWITCH_MODE, true))
-                }
+                .clickable(role = Role.Button, onClick = ::switchComputer)
                 .semantics { contentDescription = "切换电脑" }
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
