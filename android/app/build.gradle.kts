@@ -52,8 +52,8 @@ android {
         applicationId = "com.aicode.lancmd"
         minSdk = 24
         targetSdk = 36
-        versionCode = 80
-        versionName = "4.2.0"
+        versionCode = 81
+        versionName = "4.3.0"
 
         ndk {
             // 目标机型为 arm64-v8a；当前无 JNI 代码，APK 在任意 ABI 上都能装
