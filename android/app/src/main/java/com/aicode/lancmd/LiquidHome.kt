@@ -24,7 +24,7 @@ private val homeOrigin = Uri.parse("https://$HOME_HOST")
 private const val HOME_URL = "https://$HOME_HOST/liquid-ui/index.html"
 
 internal enum class LiquidHomeAction(val key: String, val maxValueLength: Int = 0) {
-    READY("ready"), CONSOLE("console"), TOOLS("tools"), COMPUTER("computer"), APPEARANCE("appearance"), MORE("more"),
+    READY("ready"), CONSOLE("console"), TOOLS("tools"), COMPUTER("computer"), MORE("more"),
     OPEN_TOOL("openTool", 80), CATEGORY("category", 24), QUERY("query", 120), FILE_DELAY("fileDelay");
 
     companion object {
@@ -52,7 +52,7 @@ internal fun liquidHomeAsset(uri: Uri): Pair<String, String>? {
 internal val liquidToolCatalog by lazy {
     JSONArray().apply {
         ToolNavigator.groups.forEach { (category, tools) ->
-            put(JSONObject().put("id", category.name).put("title", category.title).put("tools", JSONArray().apply {
+            put(JSONObject().put("id", category.name).put("title", category.title).put("examples", category.examples).put("tools", JSONArray().apply {
                 tools.forEach { tool ->
                     put(JSONObject().put("title", tool.title).put("detail", tool.detail).put("keywords", tool.keywords))
                 }

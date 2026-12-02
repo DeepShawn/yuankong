@@ -264,7 +264,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                 Modifier.widthIn(max = 1320.dp).fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
             ) {
-                val headerHeight = minOf(if (maxWidth >= 760.dp) 87.dp else 143.dp, maxHeight / 2)
+                val headerHeight = minOf(if (maxWidth >= 760.dp) 68.dp else 108.dp, maxHeight / 2)
                 Column(Modifier.fillMaxSize()) {
                     LiquidHome(model.toString(), ::onLiquidAction, { liquidUnavailable = true },
                         Modifier.fillMaxWidth().then(if (toolsVisible) Modifier.weight(1f) else Modifier.height(headerHeight)))
@@ -280,7 +280,6 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             LiquidHomeAction.CONSOLE -> openConsole()
             LiquidHomeAction.TOOLS -> openTools()
             LiquidHomeAction.COMPUTER -> switchComputer()
-            LiquidHomeAction.APPEARANCE -> showAppearance()
             LiquidHomeAction.MORE -> showMenu()
             LiquidHomeAction.OPEN_TOOL -> ToolNavigator.groups.values.asSequence().flatten()
                 .firstOrNull { it.title == value }?.let(::openTool)
