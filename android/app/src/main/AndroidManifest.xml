@@ -79,7 +79,7 @@
         <activity android:name=".TaskManagerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".RegistryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".BrowserActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ShareWebActivity" android:label="发送网页到电脑 · LanCmd" android:exported="true">
+        <activity android:name=".ShareWebActivity" android:label="@string/share_web_label" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

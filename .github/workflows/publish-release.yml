@@ -21,7 +21,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: publish-${{ inputs.tag }}
+  group: publish-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -56,9 +56,13 @@ jobs:
           identity = json.loads(subprocess.check_output(['git', 'show', tag + ':release.json'])) if present else dict(tag=tag,display_version=tag[1:],windows_build_version=tag[1:])
           if identity['tag'] != tag or not all(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', identity[key]) for key in ('display_version','windows_build_version')):
               raise SystemExit('Release tag is not bound to the tagged version metadata')
+          android_uis = identity.get('android_uis', ['tessera'])
+          if android_uis not in (['tessera'], ['tessera', 'liquid']):
+              raise SystemExit('Unrecognized Android interface variants')
           with open(os.environ['GITHUB_ENV'], 'a') as env:
               env.write('EXPECTED_DISPLAY_VERSION=' + identity['display_version'] + '\n')
               env.write('EXPECTED_WINDOWS_BUILD=' + identity['windows_build_version'] + '\n')
+              env.write('EXPECTED_ANDROID_UIS=' + ','.join(android_uis) + '\n')
           selected = {}
           deadline = time.monotonic() + 900
           builds = [('ANDROID_RUN', 'android-release.yml'), ('WINDOWS_RUN', 'windows-features.yml')]
@@ -118,22 +122,27 @@ jobs:
           tag = os.environ['RELEASE_TAG']
           version = tag[1:]
           output = Path('dist')
-          apk = output / ('LanCmd-' + version + '.apk')
+          variants = os.environ['EXPECTED_ANDROID_UIS'].split(',')
+          prefixes = {'tessera': 'LanCmd-', 'liquid': 'LanCmd-LiquidUI-'}
+          apks = [output / (prefixes[variant] + version + '.apk') for variant in variants]
           archive = output / ('LanCmd-Windows-' + version + '.zip')
-          expected = (output / 'SHA256SUMS-Android.txt').read_text().split()
-          if expected != [hashlib.sha256(apk.read_bytes()).hexdigest(), apk.name]:
-              raise SystemExit('Android checksum differs from signed build')
-          reports = list(Path('test-reports').glob('TEST-*.xml'))
-          if not reports:
-              raise SystemExit('Missing Android test results')
-          tests = 0
-          for report in reports:
-              suite = ET.parse(report).getroot()
-              tests += int(suite.get('tests', 0))
-              if any(int(suite.get(key, 0)) for key in ('failures', 'errors', 'skipped')):
-                  raise SystemExit('Android tests must pass without skipped tests')
-          if not tests:
-              raise SystemExit('No Android tests executed')
+          android_checksums = {apk.name: hashlib.sha256(apk.read_bytes()).hexdigest() for apk in apks}
+          reported = [line.split() for line in (output / 'SHA256SUMS-Android.txt').read_text().splitlines()]
+          if sorted(reported) != sorted([digest, name] for name, digest in android_checksums.items()):
+              raise SystemExit('Android checksums differ from the signed builds')
+          for variant in variants:
+              reports_directory = Path('test-reports')
+              if variants != ['tessera']:
+                  reports_directory /= f'test{variant.capitalize()}DebugUnitTest'
+              tests = 0
+              for report in reports_directory.glob('TEST-*.xml'):
+                  suite = ET.parse(report).getroot()
+                  tests += int(suite.get('tests', 0))
+                  if any(int(suite.get(key, 0)) for key in ('failures', 'errors', 'skipped')):
+                      raise SystemExit(f'{variant} Android tests must pass without skipped tests')
+              if not tests:
+                  raise SystemExit(f'Missing Android test results for {variant}')
+              print(f'Verified {tests} {variant} Android tests')
           with zipfile.ZipFile(archive) as package:
               if package.testzip() is not None:
                   raise SystemExit('Damaged Windows archive')
@@ -170,9 +179,9 @@ jobs:
                   pe = struct.unpack_from('<I', data, 0x3c)[0]
                   if data[:2] != b'MZ' or data[pe:pe + 4] != b'PE\0\0' or struct.unpack_from('<H', data, pe + 4)[0] != 0x8664:
                       raise SystemExit('Invalid Windows x64 executable: ' + name)
-          checksums = ''.join(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + path.name + '\n' for path in (apk, archive))
+          checksums = ''.join(digest + '  ' + name + '\n' for name, digest in android_checksums.items())
+          checksums += hashlib.sha256(archive.read_bytes()).hexdigest() + '  ' + archive.name + '\n'
           (output / ('SHA256SUMS-' + version + '.txt')).write_text(checksums)
-          print('Verified ' + str(tests) + ' Android tests and both release packages')
           print(checksums)
       - name: Publish installation packages
         shell: bash
@@ -182,11 +191,17 @@ jobs:
           title="LanCmd $version"
           if [ "$version" != "$EXPECTED_DISPLAY_VERSION" ]; then title="LanCmd $EXPECTED_DISPLAY_VERSION（原生触控版）"; fi
           notes="docs/releases/$RELEASE_TAG.md"
-          assets=("dist/LanCmd-$version.apk" "dist/LanCmd-Windows-$version.zip" "dist/SHA256SUMS-$version.txt")
-          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
-            gh release edit "$RELEASE_TAG" --draft=false --latest --title "$title" --notes-file "$notes"
-          else
-            gh release create "$RELEASE_TAG" --verify-tag --latest --title "$title" --notes-file "$notes" "${assets[@]}"
+          primary_apk="dist/LanCmd-$version.apk"
+          assets=("dist/LanCmd-Windows-$version.zip" "dist/SHA256SUMS-$version.txt")
+          if [[ "$EXPECTED_ANDROID_UIS" == "tessera,liquid" ]]; then
+            assets+=("dist/LanCmd-LiquidUI-$version.apk")
           fi
+          # Older app versions select the first APK returned by GitHub.
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$primary_apk" --clobber
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "$title" --notes-file "$notes" "$primary_apk"
+          fi
+          gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --latest --title "$title" --notes-file "$notes"
           gh release view "$RELEASE_TAG" --json url,tagName,isDraft,assets

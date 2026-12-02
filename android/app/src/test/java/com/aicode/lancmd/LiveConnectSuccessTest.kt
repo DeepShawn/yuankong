@@ -58,21 +58,22 @@ class LiveConnectSuccessTest {
         }
 
         val ctx = ApplicationProvider.getApplicationContext<Application>()
-        Prefs.saveTarget(ctx, Target("127.0.0.1", 47823, "local", ""))
-
         val seen = CopyOnWriteArrayList<State>()
         val listener = object : ConnectionManager.Listener {
             override fun onStatus(status: Status) { seen.add(status.state) }
             override fun onEvent(text: String, kind: LogKind) {}
         }
         ConnectionManager.addListener(listener)
+        // Application startup may already be discovering peers. Select the fixture through
+        // the app's normal connection switch so the old discovery cannot replace it.
+        ConnectionManager.selectTarget(ctx, Target("127.0.0.1", 47823, "local", ""))
 
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        ConnectionManager.start(ctx)
 
-        repeat(20) {
+        for (attempt in 1..80) {
             shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(150)
+            if (seen.contains(State.CONNECTED) && ComputerBook.read(ctx).history.any { it.port == 47823 }) break
+            Thread.sleep(100)
         }
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -80,7 +81,7 @@ class LiveConnectSuccessTest {
         controller.pause().stop().destroy()
 
         assertTrue("应经过 CONNECTING", seen.contains(State.CONNECTING))
-        assertTrue("最终应连上: $seen", seen.contains(State.CONNECTED))
+        assertTrue("最终应连上: $seen (${ConnectionManager.snapshot().message})", seen.contains(State.CONNECTED))
         assertTrue("成功连接应保存本地连接历史",ComputerBook.read(ctx).history.any{it.host.isNotBlank() && it.port==47823})
         assertTrue("不应有未捕获异常: ${crashes.map { it.toString() }}", crashes.isEmpty())
     }

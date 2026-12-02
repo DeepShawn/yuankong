@@ -1,4 +1,7 @@
 import java.util.Properties
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.process.CommandLineArgumentProvider
 
 plugins {
     id("com.android.application")
@@ -11,6 +14,34 @@ val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) {
         keystorePropsFile.inputStream().use { load(it) }
     }
+}
+
+abstract class BuildLiquidUiAssets : Exec() {
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+}
+
+val liquidUi = rootProject.layout.projectDirectory.dir("liquid-ui")
+val npm = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+    listOf("cmd", "/d", "/c", "npm.cmd")
+} else {
+    listOf("npm")
+}
+val installLiquidUi = tasks.register<Exec>("installLiquidUi") {
+    workingDir(liquidUi)
+    inputs.files(liquidUi.file("package.json"), liquidUi.file("package-lock.json"))
+    outputs.dir(liquidUi.dir("node_modules"))
+    commandLine(npm + listOf("ci", "--ignore-scripts", "--no-audit", "--no-fund"))
+}
+val buildLiquidUi = tasks.register<BuildLiquidUiAssets>("buildLiquidUi") {
+    dependsOn(installLiquidUi)
+    workingDir(liquidUi)
+    inputs.files(liquidUi.file("package-lock.json"), liquidUi.file("build.mjs"))
+    inputs.dir(liquidUi.dir("src"))
+    commandLine(npm + listOf("run", "build", "--"))
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(outputDirectory.dir("liquid-ui").get().asFile.absolutePath)
+    })
 }
 
 android {
@@ -27,6 +58,17 @@ android {
         ndk {
             // 目标机型为 arm64-v8a；当前无 JNI 代码，APK 在任意 ABI 上都能装
             abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    flavorDimensions += "ui"
+    productFlavors {
+        create("tessera") {
+            dimension = "ui"
+        }
+        create("liquid") {
+            dimension = "ui"
+            applicationIdSuffix = ".liquid"
         }
     }
 
@@ -73,6 +115,12 @@ android {
     buildFeatures {
         buildConfig = true
         compose = true
+    }
+}
+
+androidComponents {
+    onVariants(selector().withFlavor("ui" to "liquid")) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(buildLiquidUi, BuildLiquidUiAssets::outputDirectory)
     }
 }
 

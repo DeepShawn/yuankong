@@ -1,0 +1,16 @@
+{
+  "name": "lancmd-liquid-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "glisse": "https://codeload.github.com/DeepShawn/LiquidUI/tar.gz/2e161944acb6a323505a2f7cb8103b2703c6b984",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

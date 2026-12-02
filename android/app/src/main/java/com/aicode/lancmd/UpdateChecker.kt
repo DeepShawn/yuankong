@@ -50,6 +50,10 @@ object UpdateChecker {
 
     fun currentVersionCode(): Long = BuildConfig.VERSION_CODE.toLong()
 
+    private val apkPrefix = if (BuildConfig.FLAVOR == "liquid") "LanCmd-LiquidUI-" else "LanCmd-"
+
+    internal fun apkName(version: String): String = "$apkPrefix$version.apk"
+
     /** 纯函数：latest 是否比 current 新（只比较 x.y.z 数字段）。 */
     fun isNewer(latest: String, current: String): Boolean {
         val a = parseVersion(latest) ?: return false
@@ -66,7 +70,7 @@ object UpdateChecker {
     /**
      * 纯函数：解析 `releases/latest` 响应。
      *
-     * 只接受 https 的 .apk 资产和合法的 x.y.z 标签；比当前版本旧或解析失败时返回 null。
+     * 按当前界面版本选择相应的 HTTPS 安装包。
      */
     fun parseRelease(json: String, currentVersion: String = BuildConfig.VERSION_NAME): AppRelease? {
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
@@ -76,10 +80,11 @@ object UpdateChecker {
         if (parseVersion(version) == null) return null
         if (!isNewer(version, currentVersion)) return null
         val assets = root.optJSONArray("assets") ?: return null
+        val expectedName = apkName(version)
         var apk: JSONObject? = null
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
-            if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
+            if (asset.optString("name") == expectedName) {
                 apk = asset
                 break
             }
@@ -135,7 +140,7 @@ object UpdateChecker {
     ): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val target = File(dir, "LanCmd-${release.version}.apk")
+        val target = File(dir, apkName(release.version))
         val url = downloadUrlOverride?.invoke(release.apkUrl) ?: release.apkUrl
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12000
@@ -244,14 +249,14 @@ object UpdateChecker {
     /** 已下载但还没安装的更新包（Activity 重建后仍能找到）。 */
     fun pendingUpdate(context: Context): File? =
         File(context.cacheDir, "updates").listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
+            ?.filter { it.isFile && pendingVersion(it) != null }
             ?.maxByOrNull { it.lastModified() }
 
-    /** 从缓存文件名 `LanCmd-<版本>.apk` 取回版本号；不符合格式返回 null。 */
+    /** 从本界面版本的缓存安装包文件名取回版本号。 */
     fun pendingVersion(file: File): String? {
         val name = file.name
-        if (!name.startsWith("LanCmd-") || !name.endsWith(".apk")) return null
-        val version = name.removePrefix("LanCmd-").removeSuffix(".apk")
+        if (!name.startsWith(apkPrefix) || !name.endsWith(".apk")) return null
+        val version = name.removePrefix(apkPrefix).removeSuffix(".apk")
         return version.takeIf { parseVersion(it) != null }
     }
 
