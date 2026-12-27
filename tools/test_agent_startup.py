@@ -63,6 +63,10 @@ class IsolatedStartupTest(unittest.TestCase):
                     capabilities = call("capabilities")
                     self.assertTrue(capabilities["ok"])
                     self.assertIn("storage", capabilities["features"])
+                    self.assertEqual("stopped", call("camera_alerts", action="status")["status"])
+                    self.assertFalse(call("camera_alerts", action="start", device_id="unknown")["ok"])
+                    self.assertFalse(call("kernel_stats", action="change")["ok"])
+                    self.assertEqual(os.name == "nt", call("kernel_stats")["ok"])
             finally:
                 if process.poll() is None:
                     process.terminate()

@@ -93,6 +93,8 @@ internal object ToolNavigator {
             page("公网联机", "使用 frpc 内网穿透连接电脑", TesseraIcons.Globe, TunnelActivity::class.java, "外网 FRP")
         ),
         ToolCategory.MEDIA to listOf(
+            page("摄像头访问提醒", "指定摄像头开始使用时通知手机", TesseraIcons.Camera,
+                CameraAlertsActivity::class.java, "隐私 相机 占用 监测 弹窗 通知"),
             page("摄像头共享", "查看电脑摄像头画面", TesseraIcons.Camera, MediaActivity::class.java, "相机 视频预览", kind = "camera"),
             page("录音与录屏", "录制麦克风、系统声音、屏幕和摄像头", TesseraIcons.Video, RecordingsActivity::class.java, "环境音 屏幕录制 摄像头录像"),
             page("全景录制", "桌面主画面、摄像头小窗和声音一起录制", TesseraIcons.Video, RecordingsActivity::class.java,
@@ -113,6 +115,8 @@ internal object ToolNavigator {
             page("手势回放", "记录、保存和定时播放手势", TesseraIcons.Key, GesturesActivity::class.java, "手势记录 回放")
         ),
         ToolCategory.SYSTEM to listOf(
+            page("Windows 内核工具", "查看运行时间、内存池、提交量和句柄统计", TesseraIcons.Terminal,
+                KernelStatsActivity::class.java, "内核版本 性能 诊断 内存 进程 线程 kernel"),
             page("开机与热点启动", "设置接收端自启、启动时开启热点与接收端端口", TesseraIcons.Settings,
                 StartupNetworkActivity::class.java, "启动与网络 自动启动 启动项"),
             page("本地升级", "选择 ZIP 并更新 Windows 接收端", TesseraIcons.Download, UpgradeActivity::class.java, "本地更新 安装包 upgrade"),

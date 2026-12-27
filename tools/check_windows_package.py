@@ -108,8 +108,11 @@ class PackagedStartupTest(unittest.TestCase):
                 self.assertEqual(self.version, capabilities['build_version'])
                 for feature in ("storage", "local_upgrade", "app_freeze", "file_search", "force_delete", "startup_network", "network_management", "network_device_state", "hotspot_client_access", "hotspot_adapter_selection", "network_password", "network_batch", "hotspot_timer", "panorama_recording", "system_audio_recording", "app_runtime", "file_locks", "file_resize", "file_sources", "announcements", "announcement_layout", "global_delays", "cursor_visibility_verified", "cursor_visibility_input_queue", "native_touch", "native_touch_hold"):
                     self.assertIn(feature, capabilities["features"])
-                for feature in ('file_properties_readonly','maintenance_diagnostics'):
+                for feature in ('file_properties_readonly','maintenance_diagnostics','camera_alerts','kernel_stats'):
                     self.assertIn(feature,capabilities['features'])
+                self.assertGreater(call('kernel_stats')['stats']['physical_bytes'], 0)
+                self.assertEqual('stopped', call('camera_alerts', action='status')['status'])
+                self.assertIsInstance(call('camera_alerts', action='list')['items'], list)
                 document=self.folder/('readonly-'+uuid.uuid4().hex+'.txt')
                 document.write_bytes(b'ordinary document')
                 modified=document.stat().st_mtime_ns

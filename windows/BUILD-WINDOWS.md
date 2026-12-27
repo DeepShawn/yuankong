@@ -41,6 +41,10 @@ PyInstaller 产物需连同 `LanCmdCapture.exe` 分发。它与主发布 ZIP 使
 
 ## 验证
 
+摄像头访问提醒由 `capture.cpp` 引入 `camera_activity.h`，运行时查找系统的 Media Foundation 传感器接口。编译时保留该头文件，打包时包含 `camera_alerts.py`、`kernel_stats.py` 和重新编译的 `LanCmdCapture.exe`。在 Windows 上运行 `python -m unittest discover -s tools -p test_camera_and_kernel.py -v` 可检查实际计数器和视频设备枚举。测试不会启用摄像头。
+
+真机检查时，先在手机发送测试通知，再选择摄像头 A，在电脑拒绝一次。重新申请并确认后，单独打开摄像头 B 应无提醒。打开 A、保持使用、关闭再打开，应分别收到两次提醒。最后在电脑关闭提醒窗口，确认手机停止监测。
+
 ```bash
 python3 -m unittest discover -s tools -p test_remote_features.py -v
 python3 -m unittest discover -s tools -p test_file_operations.py -v

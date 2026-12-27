@@ -1146,6 +1146,7 @@ from task_manager import TaskManager
 from browser_control import browser_request
 from script_runner import ScriptRunner
 from privacy_devices import PrivacyDevices
+from camera_alerts import CameraAlerts
 from placeholder_files import PlaceholderFiles
 from file_jobs import FileJobs, file_token
 from file_schedule import FileSchedule
@@ -1157,6 +1158,7 @@ from app_control import AppControl
 from dates_batch import BatchDates
 from self_manage import SelfManage
 from maintenance_diagnostics import MaintenanceDiagnostics
+from kernel_stats import kernel_stats
 from tunnel import Tunnel
 import weakref
 _connections=weakref.WeakSet()
@@ -1253,6 +1255,7 @@ def privacy_device_guard(item):
             yield dict(shared,**recorded)
 
 _privacy_devices = PrivacyDevices(is_admin,device_guard=privacy_device_guard)
+_camera_alerts = CameraAlerts(_remote.backend.capture_exe)
 _placeholders = PlaceholderFiles()
 _file_jobs = FileJobs(os.path.join(APP_DIR,"file-jobs.json"),protected=(_capture_dir,APP_DIR,os.environ.get("SystemRoot")))
 
@@ -1288,11 +1291,11 @@ def remote_capabilities():
         features.extend(["message", "input", "pointer", "audio", "local_input", "devices", "apps", "file_open", "touch_pause", "gestures", "cursor_visibility", "cursor_visibility_verified", "cursor_visibility_input_queue", "native_touch", "native_touch_hold"])
         features.extend(["announcements","announcement_layout","announcement_speed","global_delays","app_runtime","file_locks","app_locks","app_catalog","app_freeze","app_freeze_jobs","app_close","force_delete","startup_network","network_management","network_device_state","hotspot_client_access","hotspot_adapter_selection","network_password","network_batch","hotspot_timer","wallpaper","local_upgrade","registry","tasks","browser","scripts","privacy_devices","placeholders","file_jobs","file_resize","file_sources","usb_connection","file_schedule","office_documents","privacy_device_recovery","file_search","placeholders_fast","placeholders_modes","usb_connection_fallback"])
         features.extend(["app_control","app_control_bind","app_hidden","dates_batch","self_manage","self_rename","self_delete","tunnel","file_properties_readonly","maintenance_diagnostics"])
-        features.append("hotspot_keepalive")
+        features.extend(["hotspot_keepalive", "kernel_stats"])
         if os.path.isfile(_recordings.executable):
             features.extend(["recordings","panorama_recording","system_audio_recording"])
         if os.path.isfile(_remote.backend.capture_exe):
-            features.extend(["screen", "camera"])
+            features.extend(["screen", "camera", "camera_alerts"])
     # session_seconds 为 None 表示共享会话不设时长上限
     return {"version": VERSION, "build_version": BUILD_VERSION, "release_tag": RELEASE_TAG, "features": features, "session_seconds": None}
 
@@ -1333,6 +1336,7 @@ HANDLERS = {
     "browser": lambda q, st: browser_request(q,RpcError),
     "scripts": lambda q, st: _scripts.request(q,st,RpcError),
     "privacy_devices": lambda q, st: _privacy_devices.request(q,RpcError),
+    "camera_alerts": lambda q, st: _camera_alerts.request(q, st, RpcError),
     "placeholders": lambda q, st: _placeholders.request(q,st,RpcError),
     "file_search": lambda q,st: _file_search.request(q,st,RpcError),
     "file_jobs": lambda q, st: _file_jobs.request(q,st,RpcError),
@@ -1342,6 +1346,7 @@ HANDLERS = {
     "dates_batch": lambda q, st: _dates.request(q,st,RpcError),
     "self_manage": lambda q, st: _self_manage.request(q,st),
     "maintenance_diagnostics": lambda q, st: _maintenance_diagnostics.request(q,RpcError),
+    "kernel_stats": lambda q, st: kernel_stats(q, RpcError),
     "tunnel": lambda q, st: _tunnel.request(q,st),
     "announcements": lambda q,st: _announcements.request(q,st,RpcError),
     "message": _remote.message,
@@ -1409,6 +1414,7 @@ class ClientState(object):
         self.last_active = time.time()
 
     def close_transfers(self):
+        _camera_alerts.close(self)
         _remote.close(self)
         for table in (self.uploads, self.downloads):
             for s in list(table.values()):
