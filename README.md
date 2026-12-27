@@ -1,9 +1,9 @@
 # LanCmd — 局域网命令控制（安卓 → Windows）
 
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
-电脑端由本机启动、停止接收服务；手机端开机即自动发现、**不用输连接码**、**掉线自动重连**。
+电脑端由本机启动、停止接收服务；手机端开机即自动发现、**首次配对需电脑确认**、**掉线自动重连**。
 
-**开发版** · [指定摄像头访问提醒、Windows 内核工具与多行诊断](#摄像头访问提醒与内核工具) 需要同时更新安卓与 Windows 接收端。TesseraUI 和 LiquidUI 入口相同。
+**4.4.0** · [摄像头访问提醒、Windows 内核工具与多行诊断](#摄像头访问提醒与内核工具)。请先更新安卓，再更新 Windows 接收端。电脑首次配对时需核对设备编号并确认，旧版配对记录需重新确认一次。[查看升级说明](docs/releases/v4.4.0.md)
 
 **4.3.0 | 同一 Release 提供 TesseraUI 和 LiquidUI 两个安卓 APK。LiquidUI 重排首页和工具库，两版可同时安装。** [查看更新说明](docs/releases/v4.3.0.md)
 
@@ -81,10 +81,10 @@
 
 1.9.0：触屏输入暂停、桌面程序管理、文件打开/解压/预览、顺序延迟命令列表，以及全屏等比显示和虚拟键盘更新。
 
-- [下载 TesseraUI 4.3.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.3.0/LanCmd-4.3.0.apk)
-- [下载 LiquidUI 4.3.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.3.0/LanCmd-LiquidUI-4.3.0.apk)
-- [下载 Windows 4.3.0 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.3.0/LanCmd-Windows-4.3.0.zip)
-- [下载 4.3.0 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.3.0/SHA256SUMS-4.3.0.txt)
+- [下载 TesseraUI 4.4.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.4.0/LanCmd-4.4.0.apk)
+- [下载 LiquidUI 4.4.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.4.0/LanCmd-LiquidUI-4.4.0.apk)
+- [下载 Windows 4.4.0 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.4.0/LanCmd-Windows-4.4.0.zip)
+- [下载 4.4.0 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.4.0/SHA256SUMS-4.4.0.txt)
 
 从 4.3.0 起，每个 Release 同时提供 TesseraUI 版 `LanCmd-<版本>.apk` 和 LiquidUI 版 `LanCmd-LiquidUI-<版本>.apk`。TesseraUI 版可覆盖安装现有 LanCmd。两版可同时安装，各自保存连接、设置和历史，并在应用内更新到对应版本。LiquidUI 版的首页导航、连接卡片与工具库使用 [DeepShawn/LiquidUI](https://github.com/DeepShawn/LiquidUI)，命令输入、共享画面和各项功能页由安卓原生组件承载。
 
@@ -97,7 +97,7 @@
 - 修复 Android 未知大小文件上传失败后的缓存残留，缓存复制期间支持取消。
 - 保留屏幕及摄像头 JPEG 预览、桌面消息、组合按键、文字输入和可视化文件管理。
 - 手机对外统一显示「LanCmd 手机」，保留原有配对 ID，不再发送手机型号或机名。
-- 接收端握手不校验配对 token。只在可信局域网中使用。摄像头访问提醒单独要求电脑端确认，该确认仅针对本次提醒，无法保护其他功能。停止接收服务可终止连接。
+- 接收端要求新设备在电脑确认后才能使用。摄像头访问提醒还需要电脑单独同意。停止接收服务可终止连接。
 - Android 3.5.3 沿用 1.4.10 及之后版本签名，可覆盖安装；1.4.9 用户需要先卸载再安装。
 
 ```
@@ -161,14 +161,14 @@ ver
 通过 `Start.exe` 或 `LanCmdCtl.exe --stop` 可停止接收服务。画面与按键会话没有额外的本机确认窗口。
 配置与日志在 `%APPDATA%\LanCmd\`（`agent.json`、`agent.log`、`paired.json`）。
 
-Windows 接收端完成握手后即可接收命令。旧参数 `--auto-accept` / `--no-auto-accept` 仅兼容保留，执行时会提示已忽略，不能用来开启人工确认。
+连接时在手机查看设备编号，在电脑核对地址和编号。60 秒内选择“是”才会配对。首次配对会授予远程执行命令、管理文件、使用摄像头和控制屏幕等权限。仅同意自己发起的请求。配对后可自动重连。旧参数 `--auto-accept` / `--no-auto-accept` 不影响授权。
 
 ### 2. 手机端（Android 7.0+，arm64-v8a）
 
-从上方链接下载 `LanCmd-3.2.2.apk` 后安装：
+从上方链接下载 `LanCmd-4.4.0.apk` 后安装：
 
 ```bash
-adb install -r LanCmd-3.2.2.apk
+adb install -r LanCmd-4.4.0.apk
 ```
 
 打开 App 自动扫描并连上唯一的那台电脑；有多台时弹列表让你选。
@@ -240,7 +240,7 @@ adb install -r LanCmd-3.2.2.apk
 | 网络恢复（切 Wi-Fi、重连热点） | `ConnectivityManager` 回调，跳过倒计时立刻重试 |
 | 心跳超时 | 每 20s ping，连续 3 次 10s 超时 → 主动断开触发重连；有命令执行中时暂停心跳判定 |
 | 电脑 IP 变化 | 每 3 次失败重新 UDP 广播，按 `agent_id` 认回同一台电脑 |
-| 首次配对过 | 用本地 token 直连，**不再弹电脑确认框** |
+| 首次配对过 | 使用已确认的凭据验证重连，**不再弹电脑确认框** |
 | 电脑端进程重启 | token 持久化在 `paired.json`，重连照旧免确认 |
 
 ### 后台不掉线
@@ -558,7 +558,7 @@ lan-cmd/
 
 - `test_client.py`：10/10 通过（发现、握手、执行+退出码、目录、上传/下载/删除、未握手拒绝）
 - `test_reconnect.py`：8 轮 RST 掉线全部重连成功，平均 12ms，服务端持续在线无重启
-- 接收端被 `SIGKILL` 后重启，旧 token 仍免确认直连
+- 接收端被 `SIGKILL` 后重启，使用已确认的凭据自动重连
 - 端口被占用时持续重试，占用解除后自动开始监听
 - 5 个并发连接互不影响，中途关闭 3 个后其余照常工作
 - `SIGTERM` 优雅退出并清理 pid 文件
@@ -587,8 +587,8 @@ lan-cmd/
   局域网流量仍可能被劫持，需要在 VPN 里配置绕过规则。
 - **热点模式下手机走移动数据会失效**：连电脑热点时手机通常没有互联网，属正常现象；
   如果系统自动切回移动数据，会连不上，需要在 Wi-Fi 设置里关掉“自动切换”。
-- **传输未加密**：JSON 明文 + token 明文的 TCP，仅适用于你信任的家庭/办公局域网。
-- **Windows 接收端没有连接授权校验**：仅在信任的局域网使用。配对记录用于客户端保存连接信息，token 不限制访问；兼容参数 `--no-auto-accept` 不会恢复人工确认。
+- **传输未加密**：首次配对凭据和会话内容经明文 TCP 传输。仅在可信局域网使用，不应直接暴露到公网。
+- 重连时通过一次性随机数验证已配对设备。需要撤销访问时，在电脑上停止接收端并运行 `LanCmdCtl.exe --reset-pairing`。
 - 截屏、锁屏、剪贴板、开关机走 Windows API，只在 Windows 接收端生效；
   `sh` 模式是给 Linux/macOS 上跑同一份接收端调试用。
 - 前台服务保活不等于“永不掉线”：系统极端省电、强制停止 App、断网都会断开，
@@ -600,7 +600,7 @@ lan-cmd/
 |---|---|
 | App 一直转圈找不到电脑 | 确认同一 Wi-Fi；关路由器 AP 隔离；防火墙放行 `pythonw.exe` 的 47823/47824；手动输 IP |
 | 显示“已掉线，自动重连中”不动 | 电脑端是否在跑（`status.bat`）；点浮层「立即重连」或测延迟 |
-| 一直“等待电脑确认” | 当前版本不会弹确认框；检查是否仍在运行旧版接收端，以及 TCP 端口、防火墙和网络 |
+| 一直“等待电脑确认” | 检查电脑当前桌面上的配对请求。拒绝或超时后请等 60 秒再试，并确认两端都是 4.4.0 或更新版本 |
 | 连接被拒绝 | 检查接收服务是否启动，以及 IP、端口和防火墙配置 |
 | 命令乱码 | 中文 Windows 的 GBK 已多级解码；仍乱码时切 PowerShell 模式 |
 | 后台常驻通知烦 | `⋮` →「关闭后台常驻」 |

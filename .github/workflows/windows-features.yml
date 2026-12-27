@@ -48,6 +48,8 @@ jobs:
         run: python -m unittest discover -s tools -p test_launcher.py -v
       - name: Isolated Python entry point regression
         run: python -m unittest discover -s tools -p test_agent_startup.py -v
+      - name: Pairing approval and reconnect isolation
+        run: python -m unittest discover -s tools -p test_pairing.py -v
       - name: Build visible panel and native regression harness
         shell: cmd
         run: |

@@ -38,8 +38,8 @@ class TransferIntegrationTest {
         val c = AgentClient("127.0.0.1", TCP_PORT)
         c.connect()
         try {
-            val hs = c.handshake("jvm-transfer", "JUnit", "")
-            assumeTrue("握手应成功", hs.optBoolean("ok"))
+            val hs = c.handshake("jvm-transfer", "JUnit", System.getenv("LANCMD_TEST_PAIR_KEY").orEmpty())
+            assertTrue("握手应成功", hs.optBoolean("ok"))
 
             val dir = System.getProperty("java.io.tmpdir") + "/lancmd-jvm-" + System.nanoTime()
             File(dir).mkdirs()
@@ -126,8 +126,8 @@ class TransferIntegrationTest {
         val c = AgentClient("127.0.0.1", TCP_PORT)
         c.connect()
         try {
-            val hs = c.handshake("jvm-ps", "JUnit", "")
-            assumeTrue(hs.optBoolean("ok"))
+            val hs = c.handshake("jvm-ps", "JUnit", System.getenv("LANCMD_TEST_PAIR_KEY").orEmpty())
+            assertTrue(hs.optBoolean("ok"))
 
             val ps = c.call("ps")
             assertTrue("应返回进程列表: ${ps.optString("error")}", ps.optBoolean("ok"))

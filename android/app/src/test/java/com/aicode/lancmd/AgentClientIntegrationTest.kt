@@ -68,7 +68,7 @@ class AgentClientIntegrationTest {
         assumeTrue("接收端未运行，跳过集成测试", reachable())
         val client = connect()
         try {
-            val hs = client.handshake("jvm-test-client", "JUnit", "")
+            val hs = client.handshake("jvm-test-client", "JUnit", System.getenv("LANCMD_TEST_PAIR_KEY").orEmpty())
             assertTrue("握手应成功", hs.optBoolean("ok"))
             assertTrue("应拿到 token", hs.optString("token").isNotEmpty())
             assertTrue("应返回 agent_id", hs.optString("agent_id").isNotEmpty())
@@ -96,8 +96,8 @@ class AgentClientIntegrationTest {
     fun tokenReconnectsWithoutApproval() = runBlocking {
         assumeTrue("接收端未运行，跳过集成测试", reachable())
         val first = connect()
-        val hs = first.handshake("jvm-reconnect", "JUnit", "")
-        assumeTrue("首次握手需成功", hs.optBoolean("ok"))
+        val hs = first.handshake("jvm-reconnect", "JUnit", System.getenv("LANCMD_TEST_PAIR_KEY").orEmpty())
+        assertTrue("首次握手需成功", hs.optBoolean("ok"))
         val token = hs.optString("token")
         val agentId = hs.optString("agent_id")
         first.close()
@@ -119,8 +119,8 @@ class AgentClientIntegrationTest {
         assumeTrue("接收端未运行，跳过集成测试", reachable())
         val client = connect()
         try {
-            val hs = client.handshake("jvm-ping", "JUnit", "")
-            assumeTrue(hs.optBoolean("ok"))
+            val hs = client.handshake("jvm-ping", "JUnit", System.getenv("LANCMD_TEST_PAIR_KEY").orEmpty())
+            assertTrue(hs.optBoolean("ok"))
             repeat(5) {
                 val r = client.call("ping")
                 assertTrue("心跳应持续成功", r.optBoolean("ok"))

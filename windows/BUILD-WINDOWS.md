@@ -1,4 +1,4 @@
-# Windows 1.7.2 构建
+# Windows 4.4.0 构建
 
 发布 ZIP 为 Windows x64 解压包，适用于 Windows 10/11。目标电脑不需要安装 Python。升级时先执行 `LanCmdCtl.exe --stop`，替换完整目录，再启动；配置继续保存在 `%APPDATA%\LanCmd`。
 
@@ -16,7 +16,7 @@ LanCmd-Windows/
 └── 使用说明.txt
 ```
 
-整个目录需一起保留。接收服务由 `Start.exe` 或 `LanCmdCtl.exe --stop` 停止；当前版本没有本机会话确认窗口，也不设共享时长上限。旧参数 `--no-auto-accept` 不会恢复人工确认。
+整个目录需一起保留。接收服务由 `Start.exe` 或 `LanCmdCtl.exe --stop` 停止；第一次配对及旧版记录需要本机确认。测试使用临时目录下的独立配对记录，重连使用一次性挑战。
 
 ## Linux 交叉编译
 

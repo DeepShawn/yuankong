@@ -9,6 +9,8 @@ import tempfile
 import time
 import unittest
 
+from pairing_fixture import seed, verify_pair
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,6 +41,7 @@ class IsolatedStartupTest(unittest.TestCase):
         config.mkdir()
         (config / "agent.json").write_text(json.dumps(dict(bind="127.0.0.1", port=port,
                                                           discovery_port=0)), encoding="utf-8")
+        key = seed(config, "isolated-startup")
         with (self.root / "output.log").open("wb") as output:
             process = subprocess.Popen(self.command, cwd=ROOT.parent, env=self.env,
                                        stdin=subprocess.DEVNULL, stdout=output, stderr=output)
@@ -59,7 +62,10 @@ class IsolatedStartupTest(unittest.TestCase):
                         stream.write(json.dumps(dict(id=1, cmd=cmd, **fields)).encode() + b"\n")
                         stream.flush()
                         return json.loads(stream.readline())
-                    self.assertTrue(call("hello", client_id="isolated-startup")["ok"])
+                    self.assertEqual(401, call("capabilities")["ecode"])
+                    self.assertEqual(426, call("hello", client_id="isolated-startup")["ecode"])
+                    self.assertEqual(401, call("ping")["ecode"])
+                    verify_pair(call, "isolated-startup", key)
                     capabilities = call("capabilities")
                     self.assertTrue(capabilities["ok"])
                     self.assertIn("storage", capabilities["features"])

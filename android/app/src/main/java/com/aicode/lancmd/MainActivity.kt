@@ -1391,7 +1391,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                 deviceName = label.ifEmpty { "连接中…" }
                 deviceSub = "正在连接 ${s.host}:${s.port}"
                 latencyText = ""
-                showOverlay("正在连接 ${s.name.ifEmpty { s.host }}…", busy = true)
+                showOverlay("正在连接 ${s.name.ifEmpty { s.host }}…\n首次配对请在电脑上核对编号 ${Prefs.clientId(this).takeLast(8)}", busy = true)
             }
             State.WAITING -> {
                 deviceName = if (s.name.isEmpty()) "等待电脑" else s.name

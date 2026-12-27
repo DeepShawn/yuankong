@@ -5,7 +5,7 @@ UDP 47824 做发现，TCP 47823 做命令。帧 = 一行 UTF-8 JSON，以 `\n` �
 
 ## Windows 只读诊断与摄像头提醒
 
-开发版新增以下两个能力。安卓旧版本可以忽略它们。新版手机收到未知命令错误时提示完整更新接收端。
+4.4.0 新增以下两个能力。新版手机收到未知命令错误时提示完整更新接收端。
 
 ### `kernel_stats`
 
@@ -47,8 +47,8 @@ UDP 47824 做发现，TCP 47823 做命令。帧 = 一行 UTF-8 JSON，以 `\n` �
 
 ```json
 {"app":"LANCMD","v":1,"type":"agent","name":"DESKTOP-8K2",
- "host":"DESKTOP-8K2","port":47823,"os":"Windows","ver":"1.5.1",
- "id":"9f3c1a7b2e","auto_accept":true,
+ "host":"DESKTOP-8K2","port":47823,"os":"Windows","ver":"4.4.0",
+ "id":"9f3c1a7b2e","auto_accept":false,
  "ips":["192.168.1.5","192.168.137.1","10.8.0.2"],
  "lan_ips":["192.168.1.5","192.168.137.1"],
  "hotspot_ips":["192.168.137.1"]}
@@ -86,17 +86,18 @@ VMware / VirtualBox / Hyper-V 网卡**不排除**，它们有时确实能到局�
 ## 2. 握手（TCP）
 
 ```json
-{"id":1,"cmd":"hello","v":1,"client":"LanCmd 手机","client_id":"and-<uuid>","token":""}
+{"id":1,"cmd":"hello","v":1,"client":"LanCmd 手机","client_id":"and-<uuid>","pairing":2,"resume":false,"token":""}
 ```
 
 - `client_id` 首次由手机生成并存本地，之后不变。
-- 当前接收端不校验 token 来限制连接；`token` 为空或不符时仍完成握手，并返回已有或新建的配对 token。
-- `auto_accept` 在发现应答中固定为 `true`。`--auto-accept` / `--no-auto-accept` 是被忽略的兼容参数，没有确认窗口或 `approval_timeout`。
+- 4.4.0 接收端要求 `pairing=2`，否则返回 426。首次配对与旧版记录都要经电脑确认，60 秒未确认或拒绝返回 403。只在本机同意后创建新凭据。发现应答中 `auto_accept=false`。
+- 重连时，手机提供 `resume=true` 和空 `token`。接收端对已确认的记录返回 `ok=false`、`ecode=401` 和 `challenge`（32 个随机字节的小写十六进制字符串）。手机在原连接 15 秒内再次发送 `hello`，将 HMAC-SHA256 的小写十六进制结果填入 `proof`。密钥是完整凭据的 ASCII 字节，消息是 `challenge` 字符串的 ASCII 字节。每次挑战仅可使用一次。成功时返回 `fresh=false`，不回传凭据。
+- 配对记录存于电脑的 `paired.json` 和手机的 SharedPreferences 中。首次配对和会话内容均未加密，只在可信局域网内使用。
 
-成功：
+首次配对成功的响应如下。
 
 ```json
-{"id":1,"ok":true,"paired":true,"token":"<32 hex>",
+{"id":1,"ok":true,"paired":true,"token":"lc2-<64 hex>",
  "agent":"DESKTOP-8K2","agent_id":"9f3c1a7b2e","fresh":true}
 ```
 
@@ -119,7 +120,7 @@ VMware / VirtualBox / Hyper-V 网卡**不排除**，它们有时确实能到局�
 监听循环与发现应答继续提供服务（看护线程会在循环意外退出时退避重启）。
 
 之后每条请求都要先握手；未握手的请求返回 `未授权，请先握手`（ecode 401）。
-配对记录存 `paired.json`，手机存 SharedPreferences；当前 token 不构成访问控制。
+清除配对前先停止接收端，以关闭原有连接。
 
 ## 3. 请求/响应
 
