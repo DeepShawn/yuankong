@@ -37,7 +37,52 @@ class PairingTests(unittest.TestCase):
     def proof(key, challenge):
         return hmac.new(key.encode('ascii'), challenge.encode('ascii'), hashlib.sha256).hexdigest()
 
-    def test_legacy_record_cannot_grant_access_or_disclose_token(self):
+    def test_existing_legacy_key_reconnects_without_confirmation_or_record_changes(self):
+        key = '1' * 32
+        previous = {'test-phone': dict(token=key, paired_at=123, name='Saved phone')}
+        agent.save_pairs(previous)
+        record = Path(agent.PAIR_PATH).read_bytes()
+        ask = self.hello(resume=True)
+        self.assertFalse(ask['ok'])
+        self.assertFalse(self.state.authorized)
+        self.assertNotIn('token', ask)
+        result = self.hello(proof=self.proof(key, ask['challenge']))
+        self.assertTrue(result['ok'])
+        self.assertFalse(result['fresh'])
+        self.assertNotIn('token', result)
+        self.assertTrue(self.state.authorized)
+        self.assertEqual(key, self.state.token)
+        self.assertEqual(record, Path(agent.PAIR_PATH).read_bytes())
+        self.confirm.assert_not_called()
+
+    def test_old_phone_with_saved_key_still_connects_and_rejects_missing_or_wrong_key(self):
+        key = '2' * 32
+        agent.save_pairs({'test-phone': dict(token=key)})
+        for token in ('', '3' * 32, None, 5, '字' * 32):
+            with self.assertRaises(agent.RpcError):
+                self.hello(token=token, pairing=None)
+            self.assertFalse(self.state.authorized)
+        result = self.hello(token=key, pairing=None)
+        self.assertTrue(result['ok'])
+        self.assertEqual(key, result['token'])
+        self.assertFalse(result['fresh'])
+        self.assertTrue(self.state.authorized)
+        with self.assertRaises(agent.RpcError):
+            self.hello(token=key, client_id='unknown', pairing=None)
+        self.assertFalse(self.state.authorized)
+        self.confirm.assert_not_called()
+
+    def test_incorrect_legacy_proof_never_prompts_or_discloses_key(self):
+        key = '4' * 32
+        agent.save_pairs({'test-phone': dict(token=key)})
+        ask = self.hello(resume=True)
+        with self.assertRaises(agent.RpcError):
+            self.hello(proof=self.proof('5' * 32, ask['challenge']))
+        self.assertFalse(self.state.authorized)
+        self.assertEqual(key, agent.load_pairs()['test-phone']['token'])
+        self.confirm.assert_not_called()
+
+    def test_invalid_legacy_record_needs_confirmation_and_cannot_disclose_token(self):
         previous = {'test-phone': {'token': 'old'}}
         agent.save_pairs(previous)
         self.confirm.return_value = False
@@ -53,11 +98,10 @@ class PairingTests(unittest.TestCase):
         self.assertEqual(429, retry.exception.code)
         self.confirm.assert_called_once_with('192.0.2.77', 'test-phone')
 
-    def test_approval_rotates_legacy_token_then_resume_is_socket_bound(self):
-        agent.save_pairs({'test-phone': {'token': 'old'}})
-        new = self.hello(token='old')
+    def test_new_phone_approval_then_resume_is_socket_bound(self):
+        new = self.hello()
         self.assertTrue(new['fresh'])
-        self.assertNotEqual('old', new['token'])
+        self.assertTrue(new['token'].startswith('lc2-'))
         self.assertTrue(self.state.authorized)
         second = self.client()
         ask = self.hello(second, resume=True)

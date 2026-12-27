@@ -110,7 +110,7 @@ class AgentClient(val host: String, val port: Int) {
     }
 
     suspend fun handshake(clientId: String, clientName: String, token: String): JSONObject {
-        val resume = token.startsWith("lc2-")
+        val resume = token.matches(Regex("(?:lc2-[0-9a-f]{64}|[0-9a-f]{32})"))
         val p = JSONObject()
             .put("v", PROTO_VERSION)
             .put("client", clientName)
@@ -121,9 +121,13 @@ class AgentClient(val host: String, val port: Int) {
         // A confirmed key never goes back over the network, even if an IP is reused.
         val first = rawCall("hello", p, 90_000)
         if (!first.has("challenge")) {
-            if (resume && first.optBoolean("ok") &&
-                !(first.optBoolean("fresh") && first.optString("token").startsWith("lc2-"))) {
-                throw IOException("配对协议不符，请确认目标电脑并更新接收端")
+            if (resume && first.optBoolean("ok")) {
+                val legacyReceiver = token.matches(Regex("[0-9a-f]{32}")) &&
+                    !first.optBoolean("fresh") && first.optString("token") == token
+                val enrolled = first.optBoolean("fresh") && first.optString("token").startsWith("lc2-")
+                if (!legacyReceiver && !enrolled) {
+                    throw IOException("配对协议不符，请确认目标电脑并更新接收端")
+                }
             }
             return first
         }

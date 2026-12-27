@@ -1452,17 +1452,23 @@ def write_frame(f, obj):
     f.flush()
 
 
-# A pre-4.4 record was created without user consent. Never elevate it to a
-# confirmed pairing, even if the client knows its old token.
+# Existing phones keep their saved keys across upgrades. Possession must still
+# be verified before a connection can use any command.
 _pair_prompt = threading.Lock()
 _next_pair_prompt = 0.0
 
 
-def _approved_key(record):
-    if not isinstance(record, dict) or record.get("approved") is not True:
+def _pairing_key(record):
+    if not isinstance(record, dict):
         return ""
     key = record.get("token")
-    return key if isinstance(key, str) and re.fullmatch(r"lc2-[0-9a-f]{64}", key) else ""
+    if not isinstance(key, str):
+        return ""
+    if record.get("approved") is True and re.fullmatch(r"lc2-[0-9a-f]{64}", key):
+        return key
+    if "approved" not in record and re.fullmatch(r"[0-9a-f]{32}", key):
+        return key
+    return ""
 
 
 def _confirm_pairing(peer, cid):
@@ -1521,13 +1527,19 @@ def _handle_hello(state, req, cfg):
     cid = req.get("client_id")
     if not isinstance(cid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", cid):
         raise RpcError("设备编号无效", 400)
-    if req.get("pairing") != 2:
-        raise RpcError("请将手机端升级至 LanCmd 4.4.0 或更高版本后配对", 426)
     name = str(req.get("client") or "安卓设备")[:64]
     with _pair_lock:
-        key = _approved_key(load_pairs().get(cid))
+        key = _pairing_key(load_pairs().get(cid))
     response = dict(ok=True, paired=True, agent=cfg["name"], agent_id=machine_id())
-    if "proof" in req:
+    if req.get("pairing") != 2:
+        # Older phones send their original key. Support existing records only.
+        supplied = req.get("token")
+        if (req.get("pairing") is not None or not key or not re.fullmatch(r"[0-9a-f]{32}", key)
+                or not isinstance(supplied, str) or not re.fullmatch(r"[0-9a-f]{32}", supplied)
+                or not hmac.compare_digest(key, supplied)):
+            raise RpcError("配对凭据无效，新设备请更新手机端后在电脑确认", 426)
+        response.update(fresh=False, token=key)
+    elif "proof" in req:
         proof = req.get("proof")
         if (not key or not pending or pending[0] != cid or time.monotonic() > pending[2]
                 or not isinstance(proof, str) or not re.fullmatch(r"[0-9a-f]{64}", proof)):
@@ -1909,7 +1921,7 @@ def do_status():
     cfg = load_cfg()
     print("监听: %s:%s  UDP:%s  授权: 电脑确认首次配对"
           % (cfg["bind"], cfg["port"], cfg["discovery_port"]))
-    print("已配对设备: %d" % sum(bool(_approved_key(item)) for item in load_pairs().values()))
+    print("已配对设备: %d" % sum(bool(_pairing_key(item)) for item in load_pairs().values()))
     if running:
         print("已连接客户端: %d" % CLIENT_COUNT)
         print("本次运行: %s" % _human_duration(int(time.time() - START_TS)))

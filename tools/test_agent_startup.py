@@ -42,6 +42,12 @@ class IsolatedStartupTest(unittest.TestCase):
         (config / "agent.json").write_text(json.dumps(dict(bind="127.0.0.1", port=port,
                                                           discovery_port=0)), encoding="utf-8")
         key = seed(config, "isolated-startup")
+        pairs = config / "paired.json"
+        saved = json.loads(pairs.read_text(encoding="utf-8"))
+        legacy = "6" * 32
+        saved["saved-phone"] = dict(token=legacy, paired_at=123)
+        pairs.write_text(json.dumps(saved), encoding="utf-8")
+        original = pairs.read_bytes()
         with (self.root / "output.log").open("wb") as output:
             process = subprocess.Popen(self.command, cwd=ROOT.parent, env=self.env,
                                        stdin=subprocess.DEVNULL, stdout=output, stderr=output)
@@ -73,6 +79,13 @@ class IsolatedStartupTest(unittest.TestCase):
                     self.assertFalse(call("camera_alerts", action="start", device_id="unknown")["ok"])
                     self.assertFalse(call("kernel_stats", action="change")["ok"])
                     self.assertEqual(os.name == "nt", call("kernel_stats")["ok"])
+                    existing = call("hello", client_id="saved-phone", token=legacy)
+                    self.assertTrue(existing["ok"])
+                    self.assertFalse(existing["fresh"])
+                    self.assertTrue(call("ping")["ok"])
+                    verify_pair(call, "saved-phone", legacy)
+                    self.assertTrue(call("ping")["ok"])
+                    self.assertEqual(original, pairs.read_bytes())
             finally:
                 if process.poll() is None:
                     process.terminate()
