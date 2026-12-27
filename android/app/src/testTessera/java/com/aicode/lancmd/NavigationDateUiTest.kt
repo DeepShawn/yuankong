@@ -61,6 +61,25 @@ class NavigationDateUiTest {
         val bitmap=Bitmap.createBitmap(411,height,Bitmap.Config.ARGB_8888);v.draw(Canvas(bitmap))
         File("build/ui-previews/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) };bitmap.recycle()
     }
+    @Test fun multilineDiagnosticsOwnTheirDraftAcrossModeChangesAndRecreation() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            controller.get().commandLine = "ordinary draft"
+            compose.onNodeWithContentDescription("选择命令环境").performClick()
+            compose.onNodeWithText("多行诊断").performClick()
+            compose.onNode(hasSetTextAction()).performTextReplacement("memory\npool\ncounts")
+            controller.recreate()
+            compose.onNodeWithText("查询").assertIsDisplayed()
+            assertEquals("memory\npool\ncounts", controller.get().diagnosticDraft)
+            compose.onNodeWithContentDescription("选择命令环境").performClick()
+            compose.onNodeWithText("CMD").performClick()
+            assertEquals("ordinary draft", controller.get().commandLine)
+            compose.onNodeWithText("发送").assertIsDisplayed()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun homeToolCategoriesAndSearchSurviveRecreationAndBackNavigation() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {

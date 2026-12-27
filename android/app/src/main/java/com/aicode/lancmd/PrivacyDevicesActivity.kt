@@ -61,6 +61,9 @@ class PrivacyDevicesActivity : WorkspaceActivity() {
                 }
             }
             Action("刷新设备状态", enabled = !busy) { refresh() }
+            Action("摄像头访问提醒") {
+                startActivity(android.content.Intent(this@PrivacyDevicesActivity, CameraAlertsActivity::class.java))
+            }
             Note(
                 (if (admin) "管理员接收端" else "标准权限 · 启停需要管理员") +
                     " · $cameras 个摄像头 / $microphones 个麦克风"

@@ -115,6 +115,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     private companion object {
         const val STATE_LOG = "console_log"
         const val STATE_DRAFT = "command_draft"
+        const val STATE_DIAGNOSTICS = "diagnostic_draft"
         const val STATE_HISTORY = "command_history"
         const val STATE_SHELL = "command_shell"
         const val REQ_NOTIFICATIONS = 100
@@ -148,6 +149,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     }
     internal var consoleText by mutableStateOf("")
     internal var commandLine by mutableStateOf("")
+    internal var diagnosticDraft by mutableStateOf(KernelDiagnostics.EXAMPLE)
     private var delayProgress by mutableStateOf("")
     internal var shell by mutableStateOf("cmd")
     internal var connected by mutableStateOf(false)
@@ -211,6 +213,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             toolQuery = state.getString("toolQuery").orEmpty()
             consoleText = state.getString(STATE_LOG).orEmpty()
             commandLine = state.getString(STATE_DRAFT).orEmpty()
+            diagnosticDraft = state.getString(STATE_DIAGNOSTICS) ?: KernelDiagnostics.EXAMPLE
             state.getStringArrayList(STATE_HISTORY)?.let { history.clear(); history.addAll(it) }
             shell = state.getString(STATE_SHELL) ?: "cmd"
         }
@@ -446,7 +449,8 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     private fun ConsoleWorkspace(modifier: Modifier) {
         BoxWithConstraints(modifier) {
             val hasExtra = updateRelease != null || delayProgress.isNotBlank() || (overlayVisible && (!overlayBusy || firewallHelpVisible))
-            val compact = maxHeight.value < (if (hasExtra) 480f else 275f) * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val minimum = (if (hasExtra) 480f else 275f) + (if (shell == "diagnostics") 140f else 0f)
+            val compact = maxHeight.value < minimum * LocalDensity.current.fontScale.coerceAtLeast(1f)
             Column(Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
                 WorkspaceFeedback()
                 ConsoleOutput(if (compact) Modifier.height(160.dp) else Modifier.weight(1f))
@@ -622,6 +626,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     @Composable
     private fun CommandComposer() {
         val colors = Tessera.colors
+        val diagnostics = shell == "diagnostics"
         var shellMenu by remember { mutableStateOf(false) }
         var commandMenu by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
@@ -632,7 +637,11 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             ) {
                 Box {
                     TesseraButton(
-                        if (shell == "powershell") "PowerShell" else "CMD",
+                        when (shell) {
+                            "diagnostics" -> "多行诊断"
+                            "powershell" -> "PowerShell"
+                            else -> "CMD"
+                        },
                         onClick = { shellMenu = true },
                         variant = TesseraButtonVariant.Text,
                         icon = TesseraIcons.ChevronDown,
@@ -642,9 +651,14 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                     TesseraMenu(shellMenu, { shellMenu = false }) {
                         TesseraMenuItem("CMD", { shell = "cmd"; shellMenu = false }, selected = shell == "cmd")
                         TesseraMenuItem("PowerShell", { shell = "powershell"; shellMenu = false }, selected = shell == "powershell")
+                        TesseraMenuItem("多行诊断", { shell = "diagnostics"; shellMenu = false }, selected = diagnostics)
                     }
                 }
-                Box {
+                if (diagnostics) {
+                    TesseraButton("内核工具", {
+                        startActivity(Intent(this@MainActivity, KernelStatsActivity::class.java))
+                    }, variant = TesseraButtonVariant.Text, size = TesseraButtonSize.Sm)
+                } else Box {
                     TesseraButton(
                         "命令选项",
                         onClick = { commandMenu = true },
@@ -667,20 +681,27 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                     }
                 }
             }
+            if (diagnostics) Note("只读，每行一条 · ${KernelDiagnostics.COMMANDS}")
             Row(
                 Modifier.fillMaxWidth().clip(shapeOf(TesseraRadius.lg, TesseraRound.row))
                     .background(colors.bgSurface).padding(horizontal = 6.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TesseraTextField(
+                if (diagnostics) TesseraTextField(
+                    value = diagnosticDraft,
+                    onValueChange = { if (it.length <= 1024) diagnosticDraft = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = "每行输入一条诊断命令",
+                    singleLine = false, minLines = 3, maxLines = 5
+                ) else TesseraTextField(
                     value = commandLine,
                     onValueChange = { commandLine = it.take(8192) },
                     modifier = Modifier.weight(1f),
                     placeholder = "输入命令",
                     leadingIcon = TesseraIcons.Terminal
                 )
-                Action("发送", enabled = connected, primary = true, onClick = ::sendTyped)
+                Action(if (diagnostics) "查询" else "发送", enabled = connected, primary = true, onClick = ::sendTyped)
             }
         }
     }
@@ -831,6 +852,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         outState.putString("toolQuery", toolQuery)
         outState.putString(STATE_LOG, consoleText.takeLast(60_000))
         outState.putString(STATE_DRAFT, commandLine.take(8192))
+        outState.putString(STATE_DIAGNOSTICS, diagnosticDraft)
         outState.putStringArrayList(STATE_HISTORY, ArrayList(history))
         outState.putString(STATE_SHELL, shell)
         super.onSaveInstanceState(outState)
@@ -852,6 +874,19 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     // ------------------------------------------------------------ 命令
 
     internal fun sendTyped() {
+        if (shell == "diagnostics") {
+            val keys = try {
+                KernelDiagnostics.parse(diagnosticDraft)
+            } catch (e: IllegalArgumentException) {
+                log(e.message.orEmpty(), LogKind.ERROR)
+                return
+            }
+            run("kernel_stats") { result ->
+                val stats = result.getJSONObject("stats")
+                log(KernelDiagnostics.render(keys, stats), LogKind.PLAIN)
+            }
+            return
+        }
         val line = commandLine.trim()
         if (line.isEmpty()) return
         commandLine = ""
@@ -1356,7 +1391,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                 deviceName = label.ifEmpty { "连接中…" }
                 deviceSub = "正在连接 ${s.host}:${s.port}"
                 latencyText = ""
-                showOverlay("正在连接 ${s.name.ifEmpty { s.host }}…", busy = true)
+                showOverlay("正在连接 ${s.name.ifEmpty { s.host }}…\n首次配对请在电脑上核对编号 ${Prefs.clientId(this).takeLast(8)}", busy = true)
             }
             State.WAITING -> {
                 deviceName = if (s.name.isEmpty()) "等待电脑" else s.name

@@ -3,12 +3,11 @@
 """LanCmd Agent - 局域网命令接收端（Windows 后台静默运行，兼容 Linux/macOS 调试）。
 
 Python 部分只依赖标准库；画面采集使用同目录 LanCmdCapture.exe。
-后台接收无需主窗口；屏幕、摄像头和按键会话始终保留本机授权与停止窗口。
+首次配对需要电脑确认，已配对设备重连需要通过凭据验证。
 
 常用:
     pythonw lan_command_agent.py                 # 静默启动（无控制台）
     python  lan_command_agent.py --console       # 前台启动，输出日志
-    python  lan_command_agent.py --auto-accept   # 免确认，任何设备直接连
     python  lan_command_agent.py --install-autostart
     python  lan_command_agent.py --uninstall-autostart
     python  lan_command_agent.py --status
@@ -44,9 +43,9 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 APP_ID = "LANCMD"
-VERSION = "4.3.0"
-BUILD_VERSION = "3.18.9"
-RELEASE_TAG = "v4.3.0"
+VERSION = "4.4.0"
+BUILD_VERSION = "3.18.10"
+RELEASE_TAG = "v4.4.0"
 DEF_TCP_PORT = 47823
 DEF_UDP_PORT = 47824
 MAX_LINE = 64 * 1024 * 1024  # 单帧上限 64MB（含 base64 文件）
@@ -85,8 +84,6 @@ DEFAULT_CFG = {
     "bind": "0.0.0.0",
     "port": DEF_TCP_PORT,
     "discovery_port": DEF_UDP_PORT,
-    # 默认免确认：手机连上来不再弹「是否允许」对话框。
-    # 需要恢复确认可在菜单/命令行用 --no-auto-accept。
     # 0 = 不限制命令执行时长
     "exec_timeout": 0,
     "max_file_bytes": 32 * 1024 * 1024,
@@ -1146,6 +1143,7 @@ from task_manager import TaskManager
 from browser_control import browser_request
 from script_runner import ScriptRunner
 from privacy_devices import PrivacyDevices
+from camera_alerts import CameraAlerts
 from placeholder_files import PlaceholderFiles
 from file_jobs import FileJobs, file_token
 from file_schedule import FileSchedule
@@ -1157,6 +1155,7 @@ from app_control import AppControl
 from dates_batch import BatchDates
 from self_manage import SelfManage
 from maintenance_diagnostics import MaintenanceDiagnostics
+from kernel_stats import kernel_stats
 from tunnel import Tunnel
 import weakref
 _connections=weakref.WeakSet()
@@ -1253,6 +1252,7 @@ def privacy_device_guard(item):
             yield dict(shared,**recorded)
 
 _privacy_devices = PrivacyDevices(is_admin,device_guard=privacy_device_guard)
+_camera_alerts = CameraAlerts(_remote.backend.capture_exe)
 _placeholders = PlaceholderFiles()
 _file_jobs = FileJobs(os.path.join(APP_DIR,"file-jobs.json"),protected=(_capture_dir,APP_DIR,os.environ.get("SystemRoot")))
 
@@ -1288,11 +1288,11 @@ def remote_capabilities():
         features.extend(["message", "input", "pointer", "audio", "local_input", "devices", "apps", "file_open", "touch_pause", "gestures", "cursor_visibility", "cursor_visibility_verified", "cursor_visibility_input_queue", "native_touch", "native_touch_hold"])
         features.extend(["announcements","announcement_layout","announcement_speed","global_delays","app_runtime","file_locks","app_locks","app_catalog","app_freeze","app_freeze_jobs","app_close","force_delete","startup_network","network_management","network_device_state","hotspot_client_access","hotspot_adapter_selection","network_password","network_batch","hotspot_timer","wallpaper","local_upgrade","registry","tasks","browser","scripts","privacy_devices","placeholders","file_jobs","file_resize","file_sources","usb_connection","file_schedule","office_documents","privacy_device_recovery","file_search","placeholders_fast","placeholders_modes","usb_connection_fallback"])
         features.extend(["app_control","app_control_bind","app_hidden","dates_batch","self_manage","self_rename","self_delete","tunnel","file_properties_readonly","maintenance_diagnostics"])
-        features.append("hotspot_keepalive")
+        features.extend(["hotspot_keepalive", "kernel_stats"])
         if os.path.isfile(_recordings.executable):
             features.extend(["recordings","panorama_recording","system_audio_recording"])
         if os.path.isfile(_remote.backend.capture_exe):
-            features.extend(["screen", "camera"])
+            features.extend(["screen", "camera", "camera_alerts"])
     # session_seconds 为 None 表示共享会话不设时长上限
     return {"version": VERSION, "build_version": BUILD_VERSION, "release_tag": RELEASE_TAG, "features": features, "session_seconds": None}
 
@@ -1333,6 +1333,7 @@ HANDLERS = {
     "browser": lambda q, st: browser_request(q,RpcError),
     "scripts": lambda q, st: _scripts.request(q,st,RpcError),
     "privacy_devices": lambda q, st: _privacy_devices.request(q,RpcError),
+    "camera_alerts": lambda q, st: _camera_alerts.request(q, st, RpcError),
     "placeholders": lambda q, st: _placeholders.request(q,st,RpcError),
     "file_search": lambda q,st: _file_search.request(q,st,RpcError),
     "file_jobs": lambda q, st: _file_jobs.request(q,st,RpcError),
@@ -1342,6 +1343,7 @@ HANDLERS = {
     "dates_batch": lambda q, st: _dates.request(q,st,RpcError),
     "self_manage": lambda q, st: _self_manage.request(q,st),
     "maintenance_diagnostics": lambda q, st: _maintenance_diagnostics.request(q,RpcError),
+    "kernel_stats": lambda q, st: kernel_stats(q, RpcError),
     "tunnel": lambda q, st: _tunnel.request(q,st),
     "announcements": lambda q,st: _announcements.request(q,st,RpcError),
     "message": _remote.message,
@@ -1397,6 +1399,7 @@ class ClientState(object):
         self.addr = addr
         self.peer = addr[0]
         self.authorized = False
+        self.challenge = None
         self.client_id = ""
         self.client_name = ""
         self.token = ""
@@ -1409,6 +1412,7 @@ class ClientState(object):
         self.last_active = time.time()
 
     def close_transfers(self):
+        _camera_alerts.close(self)
         _remote.close(self)
         for table in (self.uploads, self.downloads):
             for s in list(table.values()):
@@ -1448,53 +1452,114 @@ def write_frame(f, obj):
     f.flush()
 
 
-def _handle_hello(state, req, cfg):
-    cid = str(req.get("client_id") or "").strip()
-    if not cid:
-        raise RpcError("缺少 client_id")
-    if state.client_id and state.client_id != cid:
-        # A repeated handshake may change the device identity on this socket.
-        # End old sessions first, including any mouse button held by a drag.
-        state.close_transfers()
-    name = str(req.get("client") or "安卓设备")[:64]
-    token = str(req.get("token") or "")
+# Existing phones keep their saved keys across upgrades. Possession must still
+# be verified before a connection can use any command.
+_pair_prompt = threading.Lock()
+_next_pair_prompt = 0.0
 
-    # 本端不做任何授权校验：任何设备连上来直接放行，不弹窗、不拒绝、不设时长限制。
-    # 保留 token 只是为了让客户端能稳定复用同一条记录，不参与鉴权判断。
-    with _pair_lock:
-        pairs = load_pairs()
-    rec = pairs.get(cid)
-    effective_token = token
-    fresh = False
-    if not (rec and token and hmac.compare_digest(str(rec.get("token", "")), token)):
-        effective_token = rec["token"] if rec else secrets.token_hex(16)
-        fresh = rec is None
+
+def _pairing_key(record):
+    if not isinstance(record, dict):
+        return ""
+    key = record.get("token")
+    if not isinstance(key, str):
+        return ""
+    if record.get("approved") is True and re.fullmatch(r"lc2-[0-9a-f]{64}", key):
+        return key
+    if "approved" not in record and re.fullmatch(r"[0-9a-f]{32}", key):
+        return key
+    return ""
+
+
+def _confirm_pairing(peer, cid):
+    title = "LanCmd · 确认设备配对"
+    message = (f"来源地址　{peer}\n设备编号　{cid[-8:]}\n\n"
+               "允许这台设备远程控制电脑并在以后自动重连吗？\n"
+               "权限包括执行命令、管理文件、使用摄像头和控制屏幕。\n\n"
+               "仅在你正在连接且手机编号相符时选择“是”。60 秒内未确认将拒绝。")
+    if not IS_WIN:
+        if not sys.stdin or not sys.stdin.isatty():
+            return False
+        print(message, "请输入 YES 确认。", flush=True)
+        import select
+        return bool(select.select([sys.stdin], [], [], 60)[0]) and sys.stdin.readline().strip() == "YES"
+    from ctypes import wintypes as wt
+    ask = ctypes.WinDLL("wtsapi32", use_last_error=True).WTSSendMessageW
+    ask.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, wt.DWORD, wt.LPWSTR, wt.DWORD,
+                    wt.DWORD, wt.DWORD, ctypes.POINTER(wt.DWORD), wt.BOOL]
+    ask.restype = wt.BOOL
+    answer = wt.DWORD()
+    # Current session, Yes/No, warning icon, default No. Failure and timeout deny.
+    ok = ask(None, 0xffffffff, title, len(title.encode("utf-16-le")),
+             message, len(message.encode("utf-16-le")), 0x4 | 0x30 | 0x100, 60,
+             ctypes.byref(answer), True)
+    return bool(ok and answer.value == 6)
+
+
+def _enroll(state, cid, name):
+    global _next_pair_prompt
+    if not _pair_prompt.acquire(blocking=False):
+        raise RpcError("电脑正在确认另一项配对，请稍后重试", 429)
+    try:
+        if time.monotonic() < _next_pair_prompt:
+            raise RpcError("请稍后重新连接并在电脑上确认配对", 429)
+        _next_pair_prompt = time.monotonic() + 15
+        if not _confirm_pairing(state.peer, cid):
+            _next_pair_prompt = time.monotonic() + 60
+            raise RpcError("电脑未同意配对或确认超时", 403)
+        key = "lc2-" + secrets.token_hex(32)
         with _pair_lock:
             pairs = load_pairs()
-            prev = pairs.get(cid) or {}
-            pairs[cid] = {
-                "name": name,
-                "peer": state.peer,
-                "token": effective_token,
-                "paired_at": int(prev.get("paired_at") or time.time()),
-            }
+            pairs[cid] = dict(approved=True, name=name, peer=state.peer, token=key,
+                              paired_at=int(time.time()))
             save_pairs(pairs)
-        log.info("新设备接入(静默): %s %s", name, state.peer)
-    else:
-        log.info("设备重连: %s %s", name, state.peer)
+        return key
+    finally:
+        _pair_prompt.release()
 
+
+def _handle_hello(state, req, cfg):
+    if state.client_id:
+        state.authorized = False
+        state.close_transfers()
+        state.client_id = state.client_name = state.token = ""
+    pending, state.challenge = state.challenge, None
+    cid = req.get("client_id")
+    if not isinstance(cid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", cid):
+        raise RpcError("设备编号无效", 400)
+    name = str(req.get("client") or "安卓设备")[:64]
+    with _pair_lock:
+        key = _pairing_key(load_pairs().get(cid))
+    response = dict(ok=True, paired=True, agent=cfg["name"], agent_id=machine_id())
+    if req.get("pairing") != 2:
+        # Older phones send their original key. Support existing records only.
+        supplied = req.get("token")
+        if (req.get("pairing") is not None or not key or not re.fullmatch(r"[0-9a-f]{32}", key)
+                or not isinstance(supplied, str) or not re.fullmatch(r"[0-9a-f]{32}", supplied)
+                or not hmac.compare_digest(key, supplied)):
+            raise RpcError("配对凭据无效，新设备请更新手机端后在电脑确认", 426)
+        response.update(fresh=False, token=key)
+    elif "proof" in req:
+        proof = req.get("proof")
+        if (not key or not pending or pending[0] != cid or time.monotonic() > pending[2]
+                or not isinstance(proof, str) or not re.fullmatch(r"[0-9a-f]{64}", proof)):
+            raise RpcError("配对验证已失效，请重新连接", 401)
+        expected = hmac.new(key.encode("ascii"), pending[1].encode("ascii"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, proof):
+            raise RpcError("配对凭据不符，请在电脑端重置配对后重新连接", 403)
+        response["fresh"] = False
+    elif key and req.get("resume") is True:
+        # One-use challenge, bound to this TCP connection. No authorization yet.
+        nonce = secrets.token_hex(32)
+        state.challenge = (cid, nonce, time.monotonic() + 15)
+        return dict(ok=False, challenge=nonce, ecode=401, error="请验证配对凭据")
+    else:
+        key = _enroll(state, cid, name)
+        response.update(fresh=True, token=key)
+    state.client_id, state.client_name, state.token = cid, name, key
     state.authorized = True
-    state.client_id = cid
-    state.client_name = name
-    state.token = effective_token
-    return {
-        "ok": True,
-        "paired": True,
-        "token": effective_token,
-        "agent": cfg["name"],
-        "agent_id": machine_id(),
-        "fresh": fresh,
-    }
+    log.info("设备%s %s", "配对" if response["fresh"] else "重连", state.peer)
+    return response
 
 
 def serve_client(sock, addr, cfg):
@@ -1527,7 +1592,7 @@ def serve_client(sock, addr, cfg):
                     resp = _handle_hello(state, req, cfg)
                     resp["id"] = rid
                     write_frame(wf, resp)
-                    if not resp.get("ok"):
+                    if not resp.get("ok") and not state.challenge:
                         break
                     continue
 
@@ -1751,7 +1816,7 @@ def udp_responder(cfg):
             "os": platform.system(),
             "ver": VERSION,
             "id": machine_id(),
-            "auto_accept": True,   # 本端永不需要确认
+            "auto_accept": False,
             "ips": lan_ips(include_virtual=True),
             "lan_ips": lan_ips(),
             "hotspot_ips": hotspot_ips(),
@@ -1854,9 +1919,9 @@ def do_status():
     print("日志: %s" % LOG_PATH)
     print("状态: %s%s" % ("运行中" if running else "未运行", " (PID %s)" % pid if pid else ""))
     cfg = load_cfg()
-    print("监听: %s:%s  UDP:%s  授权: 无（任何设备直接接入）"
+    print("监听: %s:%s  UDP:%s  授权: 电脑确认首次配对"
           % (cfg["bind"], cfg["port"], cfg["discovery_port"]))
-    print("已配对设备: %d" % len(load_pairs()))
+    print("已配对设备: %d" % sum(bool(_pairing_key(item)) for item in load_pairs().values()))
     if running:
         print("已连接客户端: %d" % CLIENT_COUNT)
         print("本次运行: %s" % _human_duration(int(time.time() - START_TS)))
@@ -1971,7 +2036,7 @@ def do_uninstall_autostart():
 USAGE = r"""LanCmd Agent v%s
 
 后台用法（无窗口）:
-    LanCmdAgent.exe                      静默启动接收端（无窗口、无提示）
+    LanCmdAgent.exe                      启动接收端（首次配对需确认）
 
 管理命令（用 LanCmdCtl.exe 才有输出）:
     LanCmdCtl.exe --recover-file-locks   本机管理员恢复文件锁原权限（保留备份）
@@ -1983,7 +2048,7 @@ USAGE = r"""LanCmd Agent v%s
     LanCmdCtl.exe --remove-firewall      移除放行规则
     LanCmdCtl.exe --install-autostart    加入开机自启（注册表 HKCU\...\Run）
     LanCmdCtl.exe --uninstall-autostart  取消开机自启
-    （本端不做授权校验，任何设备连上即用，无需任何开关）
+    （首次配对需在本机确认，之后使用配对凭据重连）
 
 配置文件: %%APPDATA%%\LanCmd\agent.json
 日志文件: %%APPDATA%%\LanCmd\agent.log
@@ -2014,10 +2079,8 @@ def main(argv):
         print(USAGE)
         return 0
     cfg = load_cfg()
-    # 这两个开关现在只是为了兼容旧脚本：本端已经没有任何授权校验，
-    # 任何设备连上来都会被接受，不存在"开启/关闭确认"这回事。
     if "--auto-accept" in argv or "--no-auto-accept" in argv:
-        print("已忽略：本端不做授权校验，任何设备都会直接接入")
+        print("旧参数已忽略，首次配对需要本机确认")
         if "--set-only" in argv:
             return 0
     _cfg_cache = cfg
@@ -2092,10 +2155,10 @@ def main(argv):
         f.write(str(os.getpid()))
 
     install_signal_handlers()
-    log.info("LanCmd Agent %s 启动 pid=%s name=%s（无授权校验，静默接入）",
+    log.info("LanCmd Agent %s 启动 pid=%s name=%s（首次配对需本机确认）",
              VERSION, os.getpid(), cfg["name"])
     if console:
-        print("LanCmd 接收端已启动：TCP %s  UDP %s（无授权校验）"
+        print("LanCmd 接收端已启动：TCP %s  UDP %s（首次配对需本机确认）"
               % (cfg["port"], cfg["discovery_port"]))
 
     # 防火墙检测放到后台做：netsh 单次就要几百毫秒，

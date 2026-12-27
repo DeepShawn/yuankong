@@ -134,6 +134,8 @@ static std::string quoted(const wchar_t *text) {
     return result + "\"";
 }
 
+#include "camera_activity.h"
+
 static Pixels camera(UINT index) {
     Cameras cameras;
     if (index >= cameras.count) throw HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
@@ -205,7 +207,11 @@ int main(int argc, char **argv) {
         if (argc == 2 && std::strcmp(argv[1], "screen") == 0) jpeg(screen());
         else {
             check(MFStartup(MF_VERSION, MFSTARTUP_FULL)); media = true;
-            if (argc == 2 && std::strcmp(argv[1], "list") == 0) {
+            if (argc == 2 && std::strcmp(argv[1], "watch-list") == 0) {
+                camera_activity::list();
+            } else if (argc == 4 && std::strcmp(argv[1], "watch") == 0) {
+                camera_activity::watch(argv[2], argv[3]);
+            } else if (argc == 2 && std::strcmp(argv[1], "list") == 0) {
                 Cameras cameras; std::printf("[");
                 for (UINT32 i = 0; i < cameras.count; ++i) {
                     WCHAR *name = nullptr; UINT32 size = 0;

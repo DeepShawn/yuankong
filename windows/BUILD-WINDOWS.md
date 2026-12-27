@@ -1,4 +1,4 @@
-# Windows 1.7.2 构建
+# Windows 4.4.0 构建
 
 发布 ZIP 为 Windows x64 解压包，适用于 Windows 10/11。目标电脑不需要安装 Python。升级时先执行 `LanCmdCtl.exe --stop`，替换完整目录，再启动；配置继续保存在 `%APPDATA%\LanCmd`。
 
@@ -16,7 +16,7 @@ LanCmd-Windows/
 └── 使用说明.txt
 ```
 
-整个目录需一起保留。接收服务由 `Start.exe` 或 `LanCmdCtl.exe --stop` 停止；当前版本没有本机会话确认窗口，也不设共享时长上限。旧参数 `--no-auto-accept` 不会恢复人工确认。
+整个目录需一起保留。接收服务由 `Start.exe` 或 `LanCmdCtl.exe --stop` 停止；新设备第一次配对需要本机确认，已有记录继续使用。测试使用临时目录下的独立配对记录，重连使用一次性挑战。
 
 ## Linux 交叉编译
 
@@ -40,6 +40,10 @@ PyInstaller 产物需连同 `LanCmdCapture.exe` 分发。它与主发布 ZIP 使
 1.8.0 还需在同目录保留 `system_controls.py`、`input_guard.py` 和 `device_management.py`。Windows ZIP 与 PyInstaller 均包含这些依赖。设备管理测试：`python -m unittest discover -s tools -p test_device_management.py -v`；原生检查只读取宿主设备与策略，不在 CI 机器上锁定真实设备。
 
 ## 验证
+
+摄像头访问提醒由 `capture.cpp` 引入 `camera_activity.h`，运行时查找系统的 Media Foundation 传感器接口。编译时保留该头文件，打包时包含 `camera_alerts.py`、`kernel_stats.py` 和重新编译的 `LanCmdCapture.exe`。在 Windows 上运行 `python -m unittest discover -s tools -p test_camera_and_kernel.py -v` 可检查实际计数器和视频设备枚举。测试不会启用摄像头。
+
+真机检查时，先在手机发送测试通知，再选择摄像头 A，在电脑拒绝一次。重新申请并确认后，单独打开摄像头 B 应无提醒。打开 A、保持使用、关闭再打开，应分别收到两次提醒。最后在电脑关闭提醒窗口，确认手机停止监测。
 
 ```bash
 python3 -m unittest discover -s tools -p test_remote_features.py -v

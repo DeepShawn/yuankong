@@ -123,8 +123,8 @@ class PointerTest(unittest.TestCase):
         state.client_id = "before"
         sid = self.remote.session({"scope": "input"}, state)["sid"]
         self.remote.pointer({"sid": sid, "action": "down", "x": 0.5, "y": 0.5}, state)
-        with mock.patch.object(agent, "load_pairs", return_value={}), mock.patch.object(agent, "save_pairs"):
-            agent._handle_hello(state, {"client_id": "after"}, {"name": "test"})
+        with mock.patch.object(agent, "load_pairs", return_value={}), mock.patch.object(agent, "_enroll", return_value="test"):
+            agent._handle_hello(state, {"client_id": "after", "pairing": 2}, {"name": "test"})
         self.assertEqual("after", state.client_id)
         self.assertFalse(state.remote_sessions)
         self.assertEqual(["left"], self.backend.released)

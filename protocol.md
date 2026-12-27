@@ -3,6 +3,38 @@
 UDP 47824 做发现，TCP 47823 做命令。帧 = 一行 UTF-8 JSON，以 `\n` 结尾，单帧上限 64MB
 （文件用 base64 内联，接收端默认限制 32MB 明文）。
 
+## Windows 只读诊断与摄像头提醒
+
+4.4.0 新增以下两个能力。新版手机收到未知命令错误时提示完整更新接收端。
+
+### `kernel_stats`
+
+请求仅含 `id` 和 `cmd`。成功返回 `stats`，包含 Windows 内核版本 `version`、电脑本地时间 `local_time`（ISO 8601，精确到秒）、运行秒数 `uptime_s`、进程数 `processes`、线程数 `threads`、句柄数 `handles`，以及下列字节计数。
+
+| 字段 | 含义 |
+| --- | --- |
+| `page_bytes` | 页大小 |
+| `physical_bytes`、`available_bytes`、`cache_bytes` | 物理内存总量、可用量、系统缓存 |
+| `kernel_bytes`、`paged_bytes`、`nonpaged_bytes` | 内核内存总量、分页池、非分页池 |
+| `commit_bytes`、`limit_bytes`、`peak_bytes` | 当前提交量、提交上限、峰值 |
+
+安卓多行诊断在本地解析和排版，每次查询只发一个 `kernel_stats` 请求。该接口拒绝附加参数。
+
+### `camera_alerts`
+
+安卓以独立连接完成 `hello`，并在主连接失效时停止订阅。提醒状态仅属于发起请求的 TCP 连接，其他连接即使使用同一 `client_id` 也无法读取或停止。一个接收端同时只接受一个提醒，Windows 每 15 秒最多弹出一次确认框。
+
+| `action` | 行为 |
+| --- | --- |
+| `list` | 返回 `items`，每项有 `name` 和 `device_id`。标识为 Media Foundation 设备符号链接经 casefold 后的 UTF-8 SHA-256 十六进制值。 |
+| `start` | 必填 `device_id`。重新枚举和匹配设备，向电脑用户请求确认。60 秒未确认则取消。 |
+| `status` | 读取本次提醒状态并续期。安卓每 1.5 秒读取一次。电脑上超过 45 秒未收到保活信号会停止。 |
+| `stop` | 释放本连接持有的提醒，返回 `status=stopped`。断开此连接也会释放。 |
+
+`start` 和 `status` 返回 `status`。有会话时还包含 `device_id`、`active` 和 `sequence`。状态为 `pending` 时等待电脑确认，`watching` 时才报告视频流状态。每次从空闲转为使用，`sequence` 增加 1。首次报告已经在用时也计 1。安卓比较计数，仅对新增使用弹出通知，同一轮询间隔内多次开启会合并显示。结束状态包括 `denied`、`missing`、`unsupported`、`error` 和 `stopped`。
+
+监听使用 [IMFSensorActivityMonitor](https://learn.microsoft.com/windows/win32/api/mfidl/nn-mfidl-imfsensoractivitymonitor)，只查询指定的设备。系统没有上报该设备的回调不改变状态。不传输进程信息或音视频，也不创建摄像头共享会话。提醒授权不改变现有协议的连接权限，通信仍需可信网络。
+
 ## 1. 发现（UDP）
 
 手机向每个网卡的广播地址（含 255.255.255.255）发：
@@ -15,8 +47,8 @@ UDP 47824 做发现，TCP 47823 做命令。帧 = 一行 UTF-8 JSON，以 `\n` �
 
 ```json
 {"app":"LANCMD","v":1,"type":"agent","name":"DESKTOP-8K2",
- "host":"DESKTOP-8K2","port":47823,"os":"Windows","ver":"1.5.1",
- "id":"9f3c1a7b2e","auto_accept":true,
+ "host":"DESKTOP-8K2","port":47823,"os":"Windows","ver":"4.4.0",
+ "id":"9f3c1a7b2e","auto_accept":false,
  "ips":["192.168.1.5","192.168.137.1","10.8.0.2"],
  "lan_ips":["192.168.1.5","192.168.137.1"],
  "hotspot_ips":["192.168.137.1"]}
@@ -54,17 +86,19 @@ VMware / VirtualBox / Hyper-V 网卡**不排除**，它们有时确实能到局�
 ## 2. 握手（TCP）
 
 ```json
-{"id":1,"cmd":"hello","v":1,"client":"LanCmd 手机","client_id":"and-<uuid>","token":""}
+{"id":1,"cmd":"hello","v":1,"client":"LanCmd 手机","client_id":"and-<uuid>","pairing":2,"resume":false,"token":""}
 ```
 
 - `client_id` 首次由手机生成并存本地，之后不变。
-- 当前接收端不校验 token 来限制连接；`token` 为空或不符时仍完成握手，并返回已有或新建的配对 token。
-- `auto_accept` 在发现应答中固定为 `true`。`--auto-accept` / `--no-auto-accept` 是被忽略的兼容参数，没有确认窗口或 `approval_timeout`。
+- 4.4.0 接收端保留现有配对记录，无需升级后再次确认。新版手机使用 `pairing=2` 验证原凭据。新设备首次配对在电脑确认，60 秒未确认或拒绝返回 403。发现应答中 `auto_accept=false`。
+- 重连时，手机提供 `resume=true` 和空 `token`。接收端对已确认的记录返回 `ok=false`、`ecode=401` 和 `challenge`（32 个随机字节的小写十六进制字符串）。手机在原连接 15 秒内再次发送 `hello`，将 HMAC-SHA256 的小写十六进制结果填入 `proof`。密钥是完整凭据的 ASCII 字节，消息是 `challenge` 字符串的 ASCII 字节。每次挑战仅可使用一次。成功时返回 `fresh=false`，不回传凭据。
+- 旧手机没有 `pairing` 字段时，只接受 `client_id` 和原有 32 位十六进制 `token` 均匹配现有记录的握手。空值或错误凭据返回 426，拒绝新建记录。新版手机对原有凭据也使用一次性挑战。
+- 配对记录存于电脑的 `paired.json` 和手机的 SharedPreferences 中。首次配对和会话内容均未加密，只在可信局域网内使用。
 
-成功：
+首次配对成功的响应如下。
 
 ```json
-{"id":1,"ok":true,"paired":true,"token":"<32 hex>",
+{"id":1,"ok":true,"paired":true,"token":"lc2-<64 hex>",
  "agent":"DESKTOP-8K2","agent_id":"9f3c1a7b2e","fresh":true}
 ```
 
@@ -87,7 +121,7 @@ VMware / VirtualBox / Hyper-V 网卡**不排除**，它们有时确实能到局�
 监听循环与发现应答继续提供服务（看护线程会在循环意外退出时退避重启）。
 
 之后每条请求都要先握手；未握手的请求返回 `未授权，请先握手`（ecode 401）。
-配对记录存 `paired.json`，手机存 SharedPreferences；当前 token 不构成访问控制。
+清除配对前先停止接收端，以关闭原有连接。
 
 ## 3. 请求/响应
 

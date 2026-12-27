@@ -18,6 +18,8 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * 一条 TCP 长连接，行分隔 JSON 帧。call 自动在 IO 线程发送，可从界面协程调用。
@@ -108,13 +110,37 @@ class AgentClient(val host: String, val port: Int) {
     }
 
     suspend fun handshake(clientId: String, clientName: String, token: String): JSONObject {
+        val resume = token.matches(Regex("(?:lc2-[0-9a-f]{64}|[0-9a-f]{32})"))
         val p = JSONObject()
             .put("v", PROTO_VERSION)
             .put("client", clientName)
             .put("client_id", clientId)
-            .put("token", token)
-        // 首次配对时等待电脑端点击确认，超时给足
-        return call("hello", p, 90_000)
+            .put("pairing", 2)
+            .put("resume", resume)
+            .put("token", if (resume) "" else token)
+        // A confirmed key never goes back over the network, even if an IP is reused.
+        val first = rawCall("hello", p, 90_000)
+        if (!first.has("challenge")) {
+            if (resume && first.optBoolean("ok")) {
+                val legacyReceiver = token.matches(Regex("[0-9a-f]{32}")) &&
+                    !first.optBoolean("fresh") && first.optString("token") == token
+                val enrolled = first.optBoolean("fresh") && first.optString("token").startsWith("lc2-")
+                if (!legacyReceiver && !enrolled) {
+                    throw IOException("配对协议不符，请确认目标电脑并更新接收端")
+                }
+            }
+            return first
+        }
+        val nonce = first.getString("challenge")
+        if (!resume || first.optInt("ecode") != 401 || !nonce.matches(Regex("[0-9a-f]{64}"))) {
+            throw IOException("电脑返回的配对请求无效")
+        }
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(token.toByteArray(Charsets.US_ASCII), "HmacSHA256"))
+        val proof = mac.doFinal(nonce.toByteArray(Charsets.US_ASCII)).joinToString("") { "%02x".format(it) }
+        val result = rawCall("hello", p.put("proof", proof), 15_000)
+        if (result.optBoolean("ok")) result.put("token", token)
+        return result
     }
 
     suspend fun call(cmd:String,params:JSONObject=JSONObject(),timeoutMs:Long=30_000):JSONObject {

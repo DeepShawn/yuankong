@@ -17,6 +17,7 @@ from unittest import mock
 import uuid
 import zipfile
 from cursor_window_fixture import CursorWindow
+from pairing_fixture import seed, verify_pair
 
 
 class PackagedStartupTest(unittest.TestCase):
@@ -87,6 +88,7 @@ class PackagedStartupTest(unittest.TestCase):
             self.port = reservation.getsockname()[1]
         (config / "agent.json").write_text(json.dumps(dict(bind="127.0.0.1", port=self.port,
                                                           discovery_port=0)), encoding="utf-8")
+        self.key = seed(config, "shipped-startup")
         self.env = dict(os.environ, APPDATA=str(self.state))
 
     def assert_connected(self):
@@ -102,14 +104,19 @@ class PackagedStartupTest(unittest.TestCase):
                     self.assertEqual(_expect_ok,response["ok"],response)
                     self.assertEqual(request_id,response['id'],'Worker IPC IDs must never replace phone RPC IDs')
                     return response
-                call("hello", client_id="shipped-startup", client="Package regression")
+                call("ping", _expect_ok=False)
+                verify_pair(lambda cmd, **args: call(cmd, _expect_ok="proof" in args, **args),
+                            "shipped-startup", self.key)
                 capabilities = call("capabilities")
                 self.assertEqual(self.display_version, capabilities["version"])
                 self.assertEqual(self.version, capabilities['build_version'])
                 for feature in ("storage", "local_upgrade", "app_freeze", "file_search", "force_delete", "startup_network", "network_management", "network_device_state", "hotspot_client_access", "hotspot_adapter_selection", "network_password", "network_batch", "hotspot_timer", "panorama_recording", "system_audio_recording", "app_runtime", "file_locks", "file_resize", "file_sources", "announcements", "announcement_layout", "global_delays", "cursor_visibility_verified", "cursor_visibility_input_queue", "native_touch", "native_touch_hold"):
                     self.assertIn(feature, capabilities["features"])
-                for feature in ('file_properties_readonly','maintenance_diagnostics'):
+                for feature in ('file_properties_readonly','maintenance_diagnostics','camera_alerts','kernel_stats'):
                     self.assertIn(feature,capabilities['features'])
+                self.assertGreater(call('kernel_stats')['stats']['physical_bytes'], 0)
+                self.assertEqual('stopped', call('camera_alerts', action='status')['status'])
+                self.assertIsInstance(call('camera_alerts', action='list')['items'], list)
                 document=self.folder/('readonly-'+uuid.uuid4().hex+'.txt')
                 document.write_bytes(b'ordinary document')
                 modified=document.stat().st_mtime_ns

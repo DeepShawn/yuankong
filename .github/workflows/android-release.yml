@@ -67,6 +67,8 @@ jobs:
           export XDG_CONFIG_HOME="$RUNNER_TEMP/lancmd-test-config"
           mkdir -p "$XDG_CONFIG_HOME/lancmd"
           printf '%s\n' '{"bind":"127.0.0.1"}' > "$XDG_CONFIG_HOME/lancmd/agent.json"
+          LANCMD_TEST_PAIR_KEY=$(python3 tools/pairing_fixture.py "$XDG_CONFIG_HOME/lancmd")
+          export LANCMD_TEST_PAIR_KEY
           python3 windows/lan_command_agent.py --console > "$RUNNER_TEMP/lancmd-test-agent.log" 2>&1 &
           agent_pid=$!
           trap 'kill "$agent_pid" 2>/dev/null || true' EXIT
