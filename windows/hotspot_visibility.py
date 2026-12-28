@@ -30,6 +30,32 @@ SIMPLIFY_NAME = "SimplifyQuickSettings"
 WINDOWS_11 = 22000
 WINDOWS_11_22H2 = 22621
 
+# The 20 quick actions Windows 10 21H2/22H2 ships with, as stored under
+# Control Panel\Quick Actions\Pinned. The tethering entry is the mobile hotspot.
+WINDOWS_10_DEFAULT_PINS = (
+    ("0", "SystemSettings_ShellMode_Toggle"),
+    ("1", "QuickActions_Launcher_AvailableNetworks"),
+    ("2", "SystemSettings_Launcher_QuickNote"),
+    ("3", "QuickActions_Launcher_AllSettings"),
+    ("4", "SystemSettings_Radio_IsAirplaneModeEnabled"),
+    ("5", "SystemSettings_Privacy_LocationEnabledUser"),
+    ("6", "SystemSettings_Notifications_DoNotDisturb_Toggle"),
+    ("7", "SystemSettings_Display_Brightness"),
+    ("8", "SystemSettings_Device_BluetoothQuickAction"),
+    ("9", "SystemSettings_Connections_Add_VPN"),
+    ("10", "SystemSettings_BatterySaver_LandingPage_OverrideControl"),
+    ("11", "QuickActions_Launcher_DisplayTopology"),
+    ("12", "QuickActions_Launcher_DeviceDiscovery"),
+    ("13", "QuickActions_Launcher_DeviceControl"),
+    ("14", "SystemSettings_Display_IsRotationLockedQuickAction"),
+    ("15", "SystemSettings_Display_QuickAction_ColorProfile"),
+    ("16", "SystemSettings_Network_MB_QuickAction"),
+    ("17", "SystemSettings_Network_Tethering_QuickAction"),
+    ("18", "SystemSettings_Display_BlueLight_ManualToggleQuickAction"),
+    ("19", "QuickActions_Launcher_ScreenClipping"),
+)
+HOTSPOT_PINS = ("tethering", "hotspot")
+
 NOT_SUPPORTED = "当前 Windows 不支持隐藏移动热点入口"
 
 
@@ -45,6 +71,21 @@ def _admin():
         return False
     import ctypes
     return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
+def _refresh_explorer():
+    # Quick action edits are read when Explorer starts; restart the shell so the
+    # change applies without signing out. Returns False outside Windows.
+    if os.name != "nt":
+        return False
+    import subprocess
+    try:
+        subprocess.run(["taskkill", "/f", "/im", "explorer.exe"], capture_output=True,
+                       creationflags=subprocess.CREATE_NO_WINDOW, timeout=15)
+        subprocess.Popen(["explorer.exe"], creationflags=subprocess.CREATE_NO_WINDOW)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 class Registry:
@@ -215,24 +256,33 @@ class HotspotVisibility:
     def _quick(self):
         return self.registry.exists("user", QUICK_PATH, QUICK_ACTION)
 
-    def _pinned(self):
+    def _pinned_items(self):
+        """All Pinned values, or None when the key cannot be read."""
         items = self.registry.values("user", PINNED_PATH)
         if items is None:
             return None
-        return [(name, value) for name, value, _ in items
-                if isinstance(value, str) and ("tethering" in value.lower() or "hotspot" in value.lower())]
+        return [(name, value) for name, value, kind in items if kind == "string"]
+
+    def _pinned(self):
+        items = self._pinned_items()
+        if items is None:
+            return None
+        return [(name, value) for name, value in items
+                if value.lower().find(HOTSPOT_PINS[0]) >= 0 or value.lower().find(HOTSPOT_PINS[1]) >= 0]
 
     def _quick_state(self):
         """Return (hidden, unpinned, simplified, pinned-hotspot-list)."""
         unpinned = self._quick()
         simplified = self._simplified()
+        pinned_all = self._pinned_items()
         pinned = self._pinned()
         if self.build() >= WINDOWS_11:
             hidden = unpinned or simplified
-        elif pinned is None:
+        elif pinned_all is None:
             hidden = unpinned
         else:
-            hidden = not pinned
+            # Windows 10 with an empty Pinned list still shows its defaults.
+            hidden = pinned_all != [] and not pinned
         return hidden, unpinned, simplified, pinned
 
     def _simplified(self):
@@ -261,6 +311,16 @@ class HotspotVisibility:
                     pass
             if changed:
                 record["pinned"] = [list(item) for item in pinned]
+        elif self._pinned_items() == [] and not record.get("pinned_defaults") and self.build() < WINDOWS_11:
+            for name, value in WINDOWS_10_DEFAULT_PINS:
+                if any(token in value.lower() for token in HOTSPOT_PINS):
+                    continue
+                try:
+                    self.registry.write("user", PINNED_PATH, name, value, "string")
+                    changed = True
+                except OSError:
+                    pass
+            record["pinned_defaults"] = True
         if self._supports_simplify() and not self._simplified():
             try:
                 self.registry.write("machine", SIMPLIFY_PATH, SIMPLIFY_NAME, 1, "dword")
@@ -352,10 +412,27 @@ class HotspotVisibility:
                 record["pinned"] = [list(item) for item in pinned]
                 self._store(record)
                 changed = True
+            elif enabled and self._pinned_items() == [] and self.build() < WINDOWS_11 \
+                    and not record.get("pinned_defaults"):
+                for name, value in WINDOWS_10_DEFAULT_PINS:
+                    if any(token in value.lower() for token in HOTSPOT_PINS):
+                        continue
+                    self.registry.write("user", PINNED_PATH, name, value, "string")
+                record["pinned_defaults"] = True
+                self._store(record)
+                changed = True
             elif not enabled and record.get("pinned"):
                 for name, value in record.get("pinned", []):
                     self.registry.write("user", PINNED_PATH, name, value, "string")
                 record["pinned"] = []
+                self._store(record)
+                changed = True
+            elif not enabled and record.get("pinned_defaults"):
+                for name, value in WINDOWS_10_DEFAULT_PINS:
+                    if any(token in value.lower() for token in HOTSPOT_PINS):
+                        continue
+                    self.registry.delete("user", PINNED_PATH, name)
+                record["pinned_defaults"] = False
                 self._store(record)
                 changed = True
             if enabled and self._supports_simplify() and not self._simplified():
@@ -378,6 +455,8 @@ class HotspotVisibility:
             extra = ""
             if enabled and simplified and record.get("simplify") is True:
                 extra = "已同时启用 Windows 简化快速设置（快速设置只保留 Wi-Fi、蓝牙、辅助功能和 VPN 按钮）"
+            if changed and _refresh_explorer():
+                extra = (extra + "；" if extra else "") + "已重启资源管理器刷新快速操作"
             confirmed = hidden == enabled and quick == enabled
             if confirmed:
                 message = ("已隐藏 Windows 移动热点入口：" + describe(hidden, quick) +

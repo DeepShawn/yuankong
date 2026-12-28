@@ -1,5 +1,11 @@
 # 更新记录
 
+## 4.5.4
+
+- 修复 Windows 10 默认快捷操作仍显示移动热点按钮：`Control Panel\Quick Actions\Pinned` 为空（使用系统默认快捷操作）时，隐藏会写入 Windows 10 默认的 19 项并去掉 `SystemSettings_Network_Tethering_QuickAction`，恢复时清空；已有安装打开网络管理页刷新时自动完成。
+- 隐藏或恢复快捷操作后自动重启资源管理器，使改动立即生效。
+- Android 安装版本号为 87，Windows 显示版本为 4.5.4，本地升级序列为 3.18.15。
+
 ## 4.5.3
 
 - 修复 Windows 10 上「快速操作」里仍显示移动热点按钮：隐藏时从 `Control Panel\Quick Actions\Pinned` 删除 `SystemSettings_Network_Tethering_QuickAction` 并记录，恢复时写回；已有安装刷新后自动补删。

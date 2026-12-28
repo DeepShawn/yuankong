@@ -23,6 +23,7 @@ class FakeRegistry:
 
     def __init__(self):
         self.data = {}
+        self.paths = set()
 
     def read(self, hive, path, name):
         value, kind = self.data.get((hive, path, name), (None, None))
@@ -32,12 +33,14 @@ class FakeRegistry:
         return (hive, path, name) in self.data
 
     def values(self, hive, path):
-        items = [(name, value, kind) for (h, p, name), (value, kind) in self.data.items()
-                 if h == hive and p == path]
-        return items or None
+        if (hive, path) not in self.paths:
+            return None
+        return [(name, value, kind) for (h, p, name), (value, kind) in self.data.items()
+                if h == hive and p == path]
 
     def write(self, hive, path, name, value, kind):
         self.data[(hive, path, name)] = (value, kind)
+        self.paths.add((hive, path))
 
     def delete(self, hive, path, name):
         self.data.pop((hive, path, name), None)
@@ -262,6 +265,31 @@ class Windows10PinnedTest(unittest.TestCase):
         status = self.view.status()
         self.assertTrue(status['quick_action_hidden'])
         self.assertNotIn(self.TETHER, self.pinned().values())
+
+
+class Windows10DefaultPinsTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.registry = FakeRegistry()
+        self.registry.paths.add(('user', PINNED_PATH))  # key exists, no values yet
+        self.view = HotspotVisibility(Path(folder.name) / 'hotspot-visibility.json',
+                                      registry=self.registry, admin=lambda: True, build=lambda: 19045)
+
+    def test_empty_pinned_list_means_defaults_still_show_the_button(self):
+        self.assertFalse(self.view.status()['quick_action_hidden'])
+
+    def test_hide_writes_default_pins_without_tethering_and_restores(self):
+        result = self.view.set_hidden(True)
+        self.assertTrue(result['confirmed'])
+        self.assertTrue(result['quick_action_hidden'])
+        items = self.registry.values('user', PINNED_PATH)
+        self.assertEqual(19, len(items))
+        self.assertNotIn('17', {name for name, _, _ in items})
+        result = self.view.set_hidden(False)
+        self.assertTrue(result['confirmed'])
+        self.assertEqual([], self.registry.values('user', PINNED_PATH))
+        self.assertFalse(self.view.status()['quick_action_hidden'])
 
 
 class PolicyValueTest(unittest.TestCase):
