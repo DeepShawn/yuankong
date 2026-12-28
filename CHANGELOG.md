@@ -1,5 +1,10 @@
 # 更新记录
 
+## 4.5.3
+
+- 修复 Windows 10 上「快速操作」里仍显示移动热点按钮：隐藏时从 `Control Panel\Quick Actions\Pinned` 删除 `SystemSettings_Network_Tethering_QuickAction` 并记录，恢复时写回；已有安装刷新后自动补删。
+- Android 安装版本号为 86，Windows 显示版本为 4.5.3，本地升级序列为 3.18.14。
+
 ## 4.5.2
 
 - 修复 Windows 10 上「隐藏 Windows 移动热点入口」的设置页仍可见：同时写入计算机与当前用户策略，并按文档格式使用 `Hide:`。

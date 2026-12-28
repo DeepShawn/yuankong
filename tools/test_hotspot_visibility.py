@@ -8,7 +8,7 @@ import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'windows'))
-from hotspot_visibility import (HotspotVisibility, POLICY_NAME, POLICY_PATH, QUICK_ACTION,
+from hotspot_visibility import (HotspotVisibility, PINNED_PATH, POLICY_NAME, POLICY_PATH, QUICK_ACTION,
                                 QUICK_PATH, SIMPLIFY_NAME, SIMPLIFY_PATH, page_hidden,
                                 policy_value)
 from network_management import NetworkAuthorization, NetworkManagement, WindowsNetwork, validate
@@ -30,6 +30,11 @@ class FakeRegistry:
 
     def exists(self, hive, path, name):
         return (hive, path, name) in self.data
+
+    def values(self, hive, path):
+        items = [(name, value, kind) for (h, p, name), (value, kind) in self.data.items()
+                 if h == hive and p == path]
+        return items or None
 
     def write(self, hive, path, name, value, kind):
         self.data[(hive, path, name)] = (value, kind)
@@ -210,6 +215,53 @@ class SimplifyQuickSettingsTest(unittest.TestCase):
         self.assertFalse(result['confirmed'])
         self.assertEqual((1, 'dword'), self.simplify())
         self.assertIn('其他策略', result['notice'])
+
+
+class Windows10PinnedTest(unittest.TestCase):
+    TETHER = 'SystemSettings_Network_Tethering_QuickAction'
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.registry = FakeRegistry()
+        self.registry.write('user', PINNED_PATH, '1', 'QuickActions_Launcher_AvailableNetworks', 'string')
+        self.registry.write('user', PINNED_PATH, '17', self.TETHER, 'string')
+        self.view = HotspotVisibility(Path(folder.name) / 'hotspot-visibility.json',
+                                      registry=self.registry, admin=lambda: True, build=lambda: 19045)
+
+    def pinned(self):
+        items = self.registry.values('user', PINNED_PATH) or []
+        return {name: value for name, value, _ in items}
+
+    def test_status_reports_the_visible_tethering_button(self):
+        status = self.view.status()
+        self.assertFalse(status['quick_action_hidden'])
+        self.assertIn(self.TETHER, self.pinned().values())
+
+    def test_hide_removes_only_the_tethering_entry_and_restores_it(self):
+        result = self.view.set_hidden(True)
+        self.assertTrue(result['confirmed'])
+        self.assertTrue(result['quick_action_hidden'])
+        self.assertNotIn(self.TETHER, self.pinned().values())
+        self.assertEqual('QuickActions_Launcher_AvailableNetworks', self.pinned()['1'])
+        result = self.view.set_hidden(False)
+        self.assertTrue(result['confirmed'])
+        self.assertEqual(self.TETHER, self.pinned()['17'])
+        self.assertFalse(self.view.status()['quick_action_hidden'])
+
+    def test_unpinned_record_alone_does_not_count_as_hidden_on_windows_10(self):
+        self.registry.write('user', QUICK_PATH, QUICK_ACTION, b'', 'none')
+        self.assertFalse(self.view.status()['quick_action_hidden'])
+        result = self.view.set_hidden(True)
+        self.assertTrue(result['quick_action_hidden'])
+        self.assertNotIn(self.TETHER, self.pinned().values())
+
+    def test_upgrade_heals_the_pinned_entry_when_lancmd_owns_the_hide(self):
+        self.registry.write('user', POLICY_PATH, POLICY_NAME, 'Hide:network-mobilehotspot', 'string')
+        (Path(self.view.path).write_text('{"quick_action": true}'))
+        status = self.view.status()
+        self.assertTrue(status['quick_action_hidden'])
+        self.assertNotIn(self.TETHER, self.pinned().values())
 
 
 class PolicyValueTest(unittest.TestCase):

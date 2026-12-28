@@ -24,8 +24,10 @@ QUICK_ACTION = "Microsoft.QuickAction.MobileHotspot"
 POLICY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
 POLICY_NAME = "SettingsPageVisibility"
 QUICK_PATH = r"Control Panel\Quick Actions\Control Center\Unpinned"
+PINNED_PATH = r"Control Panel\Quick Actions\Pinned"
 SIMPLIFY_PATH = r"Software\Policies\Microsoft\Windows\Explorer"
 SIMPLIFY_NAME = "SimplifyQuickSettings"
+WINDOWS_11 = 22000
 WINDOWS_11_22H2 = 22621
 
 NOT_SUPPORTED = "当前 Windows 不支持隐藏移动热点入口"
@@ -78,6 +80,24 @@ class Registry:
         types = {"string": winreg.REG_SZ, "dword": winreg.REG_DWORD, "none": winreg.REG_NONE}
         with winreg.CreateKeyEx(self._hive(hive), path, 0, winreg.KEY_SET_VALUE) as key:
             winreg.SetValueEx(key, name, 0, types[kind], value)
+
+    def values(self, hive, path):
+        import winreg
+        try:
+            with winreg.OpenKey(self._hive(hive), path, 0, winreg.KEY_QUERY_VALUE) as key:
+                items = []
+                index = 0
+                while True:
+                    try:
+                        name, value, kind = winreg.EnumValue(key, index)
+                    except OSError:
+                        break
+                    named = "string" if kind == winreg.REG_SZ else "dword" if kind == winreg.REG_DWORD else "other"
+                    items.append((name, value, named))
+                    index += 1
+                return items
+        except FileNotFoundError:
+            return None
 
     def delete(self, hive, path, name):
         import winreg
@@ -195,6 +215,26 @@ class HotspotVisibility:
     def _quick(self):
         return self.registry.exists("user", QUICK_PATH, QUICK_ACTION)
 
+    def _pinned(self):
+        items = self.registry.values("user", PINNED_PATH)
+        if items is None:
+            return None
+        return [(name, value) for name, value, _ in items
+                if isinstance(value, str) and ("tethering" in value.lower() or "hotspot" in value.lower())]
+
+    def _quick_state(self):
+        """Return (hidden, unpinned, simplified, pinned-hotspot-list)."""
+        unpinned = self._quick()
+        simplified = self._simplified()
+        pinned = self._pinned()
+        if self.build() >= WINDOWS_11:
+            hidden = unpinned or simplified
+        elif pinned is None:
+            hidden = unpinned
+        else:
+            hidden = not pinned
+        return hidden, unpinned, simplified, pinned
+
     def _simplified(self):
         value, kind = self.registry.read("machine", SIMPLIFY_PATH, SIMPLIFY_NAME)
         return kind == "dword" and value == 1
@@ -203,17 +243,36 @@ class HotspotVisibility:
         return self.build() >= WINDOWS_11_22H2
 
     def _heal(self, hidden):
-        # Upgrades from 4.5.0 only wrote the unpinned record. Finish a hide that
-        # LanCmd owns once the Windows 11 simplified layout is available.
-        if hidden and self._supports_simplify() and not self._simplified():
-            record = self._record()
-            if record.get("quick_action") is True:
+        # Upgrades from 4.5.0/4.5.1 only wrote the Unpinned record. Finish a hide
+        # that LanCmd owns: Windows 10 also displays entries from the Pinned list.
+        if not hidden:
+            return
+        record = self._record()
+        if record.get("quick_action") is not True:
+            return
+        changed = False
+        pinned = self._pinned()
+        if pinned:
+            for name, value in pinned:
                 try:
-                    self.registry.write("machine", SIMPLIFY_PATH, SIMPLIFY_NAME, 1, "dword")
-                    record["simplify"] = True
-                    self._store(record)
+                    self.registry.delete("user", PINNED_PATH, name)
+                    changed = True
                 except OSError:
                     pass
+            if changed:
+                record["pinned"] = [list(item) for item in pinned]
+        if self._supports_simplify() and not self._simplified():
+            try:
+                self.registry.write("machine", SIMPLIFY_PATH, SIMPLIFY_NAME, 1, "dword")
+                record["simplify"] = True
+                changed = True
+            except OSError:
+                pass
+        if changed:
+            try:
+                self._store(record)
+            except OSError:
+                pass
 
     def _normalize(self, scopes):
         # 4.5.0/4.5.1 wrote only HKLM with a lowercase prefix. Once a hide is on,
@@ -238,8 +297,7 @@ class HotspotVisibility:
                     self._normalize(scopes)
                     text, hidden, scopes = self._read()
                 self._heal(hidden)
-                quick = self._quick()
-                simplified = self._simplified()
+                hidden_quick, quick, simplified, pinned = self._quick_state()
             except (OSError, ValueError) as exc:
                 return dict(supported=False, hidden=False, quick_action_hidden=False,
                             quick_action_unpinned=False, quick_settings_simplified=False,
@@ -247,7 +305,6 @@ class HotspotVisibility:
             notice = ""
             if any(value.lower().startswith("showonly:") for value, _ in scopes.values()):
                 notice = "移动热点页面由 showonly 策略控制" + ("（已隐藏）" if hidden else "（当前可见）")
-            hidden_quick = quick or simplified
             message = describe(hidden, hidden_quick)
             if simplified:
                 message += "（快速设置已简化）"
@@ -288,6 +345,19 @@ class HotspotVisibility:
                 record["quick_action"] = False
                 self._store(record)
                 changed = True
+            pinned = self._pinned()
+            if enabled and pinned:
+                for name, value in pinned:
+                    self.registry.delete("user", PINNED_PATH, name)
+                record["pinned"] = [list(item) for item in pinned]
+                self._store(record)
+                changed = True
+            elif not enabled and record.get("pinned"):
+                for name, value in record.get("pinned", []):
+                    self.registry.write("user", PINNED_PATH, name, value, "string")
+                record["pinned"] = []
+                self._store(record)
+                changed = True
             if enabled and self._supports_simplify() and not self._simplified():
                 self.registry.write("machine", SIMPLIFY_PATH, SIMPLIFY_NAME, 1, "dword")
                 record["simplify"] = True
@@ -299,9 +369,7 @@ class HotspotVisibility:
                 self._store(record)
                 changed = True
             text, hidden, _ = self._read()
-            unpinned = self._quick()
-            simplified = self._simplified()
-            quick = unpinned or simplified
+            quick, unpinned, simplified, pinned = self._quick_state()
             if not enabled and quick:
                 if unpinned and record.get("quick_action") is not True:
                     notice = "快捷设置入口原本已隐藏（非 LanCmd 设置），未自动恢复"
@@ -323,4 +391,5 @@ class HotspotVisibility:
                            describe(hidden, quick) + ("；" + notice if notice else ""))
             return dict(confirmed=confirmed, hidden=hidden, quick_action_hidden=quick,
                         quick_action_unpinned=unpinned, quick_settings_simplified=simplified,
-                        page_value=text, changed=changed, notice=notice, message=message)
+                        pinned_hotspot=bool(pinned), page_value=text, changed=changed,
+                        notice=notice, message=message)
