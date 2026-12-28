@@ -126,14 +126,14 @@ class AgentClient(val host: String, val port: Int) {
                     !first.optBoolean("fresh") && first.optString("token") == token
                 val enrolled = first.optBoolean("fresh") && first.optString("token").startsWith("lc2-")
                 if (!legacyReceiver && !enrolled) {
-                    throw IOException("配对协议不符，请确认目标电脑并更新接收端")
+                    throw IOException("握手协议不符，请确认目标电脑并更新接收端")
                 }
             }
             return first
         }
         val nonce = first.getString("challenge")
         if (!resume || first.optInt("ecode") != 401 || !nonce.matches(Regex("[0-9a-f]{64}"))) {
-            throw IOException("电脑返回的配对请求无效")
+            throw IOException("电脑返回的握手请求无效")
         }
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(token.toByteArray(Charsets.US_ASCII), "HmacSHA256"))

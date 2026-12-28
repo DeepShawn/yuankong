@@ -22,6 +22,7 @@ from native_wifi import NativeWifi, profile_xml
 from privacy_devices import PrivacyHardware
 from device_property_change import change_state
 from hotspot_access import HotspotAccess,address as client_address
+from hotspot_visibility import HotspotVisibility
 from local_upgrade import ordinary
 
 NETWORK_CLASSES=frozenset({'4d36e972-e325-11ce-bfc1-08002be10318','e0cbf06c-cd8b-4647-bb8a-263b43f0f974'})
@@ -32,7 +33,7 @@ class NetworkHardware(PrivacyHardware):
 NETWORK_CHANGE_LOCK=threading.RLock()
 AREAS=('hotspot','wifi','bluetooth','adapters')
 OPERATIONS={
-    'hotspot':{'start','stop','restart','configure','device','client_access','hotspot_interface','device_batch','client_access_batch','restart_after','cancel_restart','set_keepalive'},
+    'hotspot':{'start','stop','restart','configure','device','client_access','hotspot_interface','device_batch','client_access_batch','restart_after','cancel_restart','set_keepalive','hide_entry'},
     'wifi':{'connect','disconnect','forget','radio','device','device_batch'},
     'bluetooth':{'pair','unpair','radio','device','device_batch'},
     'adapters':{'enable','disable','dns','renew','device','device_batch','adapter_batch'},
@@ -75,6 +76,10 @@ def validate(area,operation,params):
     elif operation=='set_keepalive':
         enabled=params.get('enabled')
         if type(enabled) is not bool:raise ValueError('请明确选择开启或关闭热点保活')
+        p=dict(enabled=enabled)
+    elif operation=='hide_entry':
+        enabled=params.get('enabled')
+        if type(enabled) is not bool:raise ValueError('请明确选择隐藏或恢复移动热点入口')
         p=dict(enabled=enabled)
     elif operation in ('device_batch','adapter_batch','client_access_batch'):
         field='addresses' if operation=='client_access_batch' else 'adapters' if operation=='adapter_batch' else 'instances'
@@ -125,6 +130,8 @@ def validate(area,operation,params):
 class WindowsNetwork:
     def __init__(self,access_path=None):
         self.wifi=None;self.hw=None;self.access=HotspotAccess(access_path);self.access_thread=None;self.access_lock=threading.Lock()
+        self.visibility=HotspotVisibility((Path(access_path).with_name('hotspot-visibility.json') if access_path
+            else Path('hotspot-visibility.json')),admin=ctypes_admin)
         if self.access.blocked:self.watch_access()
 
     def watch_access(self):
@@ -201,7 +208,10 @@ class WindowsNetwork:
             else:result=self.run(dict(area=area,operation='status'))
         except (OSError,RuntimeError) as exc:
             result=dict(supported=False,error=str(exc))
-        if area=='hotspot':result=self.access.sync(result)
+        if area=='hotspot':
+            try:result['entry']=self.visibility.status()
+            except Exception as exc:result['entry']=dict(supported=False,hidden=False,quick_action_hidden=False,page_value='',notice=str(exc),message='')
+            result=self.access.sync(result)
         try:result['hardware']=[d for d in self.hardware() if d['kind']==('bluetooth' if area=='bluetooth' else 'net')]
         except (OSError,RuntimeError) as exc:result['hardware_error']=str(exc)
         return result
@@ -210,6 +220,8 @@ class WindowsNetwork:
         return self.run(dict(area='hotspot',operation='recover_if_off'))
 
     def perform(self,area,operation,params,challenge):
+        if area=='hotspot' and operation=='hide_entry':
+            return self.visibility.set_hidden(params['enabled'])
         if operation in ('device_batch','adapter_batch'):
             if not ctypes_admin():raise ValueError('批量启停需要管理员接收端；未自动提权')
             devices=self.hardware() if operation=='device_batch' else self.run(dict(area='adapters',operation='status')).get('adapters',[])

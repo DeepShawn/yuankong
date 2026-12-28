@@ -42,7 +42,7 @@ def main():
         ok = ok and bool(cond)
         print("[%s] %s %s" % ("PASS" if cond else "FAIL", name, extra))
 
-    # 首次配对，拿 token
+    # 首次连接登记，拿 token
     c = Client(host)
     hs = c.call("hello", v=1, client="ReconnectProbe", client_id="reconnect-probe", token="")
     check("首次配对", hs.get("ok") and hs.get("token"), "fresh=%s" % hs.get("fresh"))

@@ -5,7 +5,7 @@ import com.tesseraui.foundation.TesseraShape
 
 data class Target(val host: String, val port: Int, val name: String, val agentId: String)
 
-/** 设备标识、上次连接的电脑与配对凭据。持久化后重连无需任何确认。 */
+/** 设备标识、上次连接的电脑与连接凭据。首次连接自动登记，之后凭据验证重连。 */
 object Prefs {
 
     private const val FILE = "lancmd"

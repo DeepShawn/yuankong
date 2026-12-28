@@ -1,7 +1,9 @@
 # LanCmd — 局域网命令控制（安卓 → Windows）
 
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
-电脑端由本机启动、停止接收服务；手机端开机即自动发现、**首次配对需电脑确认**、**掉线自动重连**。
+电脑端由本机启动、停止接收服务；手机端开机即自动发现、**连接时自动登记凭据**、**掉线自动重连**。
+
+**4.5.0** · 去除配对确认要求：新设备连接时自动登记凭据。安卓「网络管理 → 热点」新增「隐藏 Windows 移动热点入口」，隐藏系统设置页和快速设置入口，LanCmd 仍可控制热点启停。[查看升级说明](docs/releases/v4.5.0.md)
 
 **4.4.0** · [摄像头访问提醒、Windows 内核工具与多行诊断](#摄像头访问提醒与内核工具)。已有设备沿用保存的凭据自动重连，无需重新配对。新设备首次配对时在电脑确认。使用新功能需更新双端。[查看升级说明](docs/releases/v4.4.0.md)
 
@@ -81,10 +83,10 @@
 
 1.9.0：触屏输入暂停、桌面程序管理、文件打开/解压/预览、顺序延迟命令列表，以及全屏等比显示和虚拟键盘更新。
 
-- [下载 TesseraUI 4.4.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.4.0/LanCmd-4.4.0.apk)
-- [下载 LiquidUI 4.4.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.4.0/LanCmd-LiquidUI-4.4.0.apk)
-- [下载 Windows 4.4.0 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.4.0/LanCmd-Windows-4.4.0.zip)
-- [下载 4.4.0 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.4.0/SHA256SUMS-4.4.0.txt)
+- [下载 TesseraUI 4.5.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.0/LanCmd-4.5.0.apk)
+- [下载 LiquidUI 4.5.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.0/LanCmd-LiquidUI-4.5.0.apk)
+- [下载 Windows 4.5.0 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.5.0/LanCmd-Windows-4.5.0.zip)
+- [下载 4.5.0 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.5.0/SHA256SUMS-4.5.0.txt)
 
 从 4.3.0 起，每个 Release 同时提供 TesseraUI 版 `LanCmd-<版本>.apk` 和 LiquidUI 版 `LanCmd-LiquidUI-<版本>.apk`。TesseraUI 版可覆盖安装现有 LanCmd。两版可同时安装，各自保存连接、设置和历史，并在应用内更新到对应版本。LiquidUI 版的首页导航、连接卡片与工具库使用 [DeepShawn/LiquidUI](https://github.com/DeepShawn/LiquidUI)，命令输入、共享画面和各项功能页由安卓原生组件承载。
 
@@ -96,8 +98,8 @@
 - 修复 `overwrite=false` 上传时的同名文件竞争覆盖；拒绝非法 base64 和超过声明大小的分块，提交失败会清理会话与临时文件。
 - 修复 Android 未知大小文件上传失败后的缓存残留，缓存复制期间支持取消。
 - 保留屏幕及摄像头 JPEG 预览、桌面消息、组合按键、文字输入和可视化文件管理。
-- 手机对外统一显示「LanCmd 手机」，保留原有配对 ID，不再发送手机型号或机名。
-- 接收端要求新设备在电脑确认后才能使用。摄像头访问提醒还需要电脑单独同意。停止接收服务可终止连接。
+- 手机对外统一显示「LanCmd 手机」，保留原有设备 ID，不再发送手机型号或机名。
+- 新设备首次连接自动登记连接凭据，不在电脑弹出确认窗口。摄像头访问提醒还需要电脑单独同意。停止接收服务可终止连接。
 - Android 3.5.3 沿用 1.4.10 及之后版本签名，可覆盖安装；1.4.9 用户需要先卸载再安装。
 
 ```
@@ -161,14 +163,14 @@ ver
 通过 `Start.exe` 或 `LanCmdCtl.exe --stop` 可停止接收服务。画面与按键会话没有额外的本机确认窗口。
 配置与日志在 `%APPDATA%\LanCmd\`（`agent.json`、`agent.log`、`paired.json`）。
 
-连接时在手机查看设备编号，在电脑核对地址和编号。60 秒内选择“是”才会配对。首次配对会授予远程执行命令、管理文件、使用摄像头和控制屏幕等权限。仅同意自己发起的请求。配对后可自动重连。旧参数 `--auto-accept` / `--no-auto-accept` 不影响授权。
+手机首次连接新电脑时自动登记连接凭据，电脑端不再弹出配对确认窗口；后续重连使用保存的凭据验证。连接后手机可执行命令、管理文件、使用摄像头和控制屏幕。旧参数 `--auto-accept` / `--no-auto-accept` 不影响连接行为。
 
 ### 2. 手机端（Android 7.0+，arm64-v8a）
 
-从上方链接下载 `LanCmd-4.4.0.apk` 后安装：
+从上方链接下载 `LanCmd-4.5.0.apk` 后安装：
 
 ```bash
-adb install -r LanCmd-4.4.0.apk
+adb install -r LanCmd-4.5.0.apk
 ```
 
 打开 App 自动扫描并连上唯一的那台电脑；有多台时弹列表让你选。
@@ -196,9 +198,9 @@ adb install -r LanCmd-4.4.0.apk
 
 **① 状态卡**
 - 左侧圆点：绿=已连接，黄=重连中，灰=断开
-- 主机名 + `IP:端口` + 是否免确认直连
+- 主机名 + `IP:端口`
 - 右侧胶囊显示实时延迟（≤80ms 变绿），点一下立即测一次
-- 右上 `⋮` 菜单：立即重连 / 手动输入 IP / 断开 / 清除配对 / 清空日志 / 关闭后台常驻 / 关于
+- 右上 `⋮` 菜单：立即重连 / 手动输入 IP / 断开 / 清除连接记录 / 清空日志 / 关闭后台常驻 / 关于
 
 **② 快捷操作**（两行 8 个，Material 3 卡片网格）
 屏幕 · 摄像头 · 按键 · 消息 · 存储 · 进程 · 剪贴板 · 信息
@@ -240,8 +242,9 @@ adb install -r LanCmd-4.4.0.apk
 | 网络恢复（切 Wi-Fi、重连热点） | `ConnectivityManager` 回调，跳过倒计时立刻重试 |
 | 心跳超时 | 每 20s ping，连续 3 次 10s 超时 → 主动断开触发重连；有命令执行中时暂停心跳判定 |
 | 电脑 IP 变化 | 每 3 次失败重新 UDP 广播，按 `agent_id` 认回同一台电脑 |
-| 首次配对过 | 使用保存的凭据验证重连，**不再弹电脑确认框** |
-| 电脑端进程重启 | token 持久化在 `paired.json`，重连照旧免确认 |
+| 新设备首次连接 | 自动登记连接凭据，**不再弹电脑确认框** |
+| 已登记设备重连 | 使用保存的凭据验证，无需确认 |
+| 电脑端进程重启 | token 持久化在 `paired.json`，重连照旧无需确认 |
 
 ### 后台不掉线
 
@@ -272,6 +275,10 @@ TCP 连接同样会绑定到物理网络，避免握手包被送进 VPN 隧道�
 ### 电脑开热点、手机连热点
 
 在安卓「网络管理 → 热点」完成验证后，可以开启「保持热点开启」。Windows 接收端每 10 分钟检查一次，发现热点已关闭就尝试恢复。设置默认关闭，保存后手机断开连接也继续检查。已有「关闭并定时开启」任务时，按该任务的时间开启。
+
+### 隐藏 Windows 移动热点入口
+
+在安卓「网络管理 → 热点」完成验证后，打开「隐藏 Windows 移动热点入口」。Windows 设置中的移动热点页面通过系统设置页面可见性策略隐藏，快速设置中的热点开关也会取消固定。更改写入 Windows 注册表，重启后保持；LanCmd 使用独立的系统热点接口，启停、保活和定时开启都不受影响。已由其他策略（如 `showonly:`）控制时不会修改现有策略。桌面和快速设置需要重新登录或重启资源管理器后刷新；部分 Windows 版本会忽略快捷设置的取消固定记录。
 
 这个场景有两个坑，都处理了。**注意第一个必须手动做一次。**
 
@@ -512,7 +519,7 @@ lan-cmd/
 │   │   ├── LanCmdService.kt       前台常驻服务，防后台冻结
 │   │   ├── MainActivity.kt        控制台界面与全部功能面板
 │   │   ├── ProcessDialog.kt       进程管理 GUI（搜索/排序/多选/结束）
-│   │   ├── Prefs.kt               设备 ID、上次电脑、配对凭据、上传目录
+│   │   ├── Prefs.kt               设备 ID、上次电脑、连接凭据、上传目录
 │   │   └── net/
 │   │       ├── ConnectionManager.kt  连接状态机：发现→握手→心跳→退避重连
 │   │       ├── FileTransfer.kt       分块上传下载 + 进度与取消
@@ -587,8 +594,8 @@ lan-cmd/
   局域网流量仍可能被劫持，需要在 VPN 里配置绕过规则。
 - **热点模式下手机走移动数据会失效**：连电脑热点时手机通常没有互联网，属正常现象；
   如果系统自动切回移动数据，会连不上，需要在 Wi-Fi 设置里关掉“自动切换”。
-- **传输未加密**：首次配对凭据和会话内容经明文 TCP 传输。仅在可信局域网使用，不应直接暴露到公网。
-- 重连时通过一次性随机数验证已配对设备。需要撤销访问时，在电脑上停止接收端并运行 `LanCmdCtl.exe --reset-pairing`。
+- **传输未加密**：连接凭据和会话内容经明文 TCP 传输。仅在可信局域网使用，不应直接暴露到公网。
+- 重连时通过一次性随机数验证已登记设备。需要撤销访问时，在电脑上停止接收端并运行 `LanCmdCtl.exe --reset-pairing`。
 - 截屏、锁屏、剪贴板、开关机走 Windows API，只在 Windows 接收端生效；
   `sh` 模式是给 Linux/macOS 上跑同一份接收端调试用。
 - 前台服务保活不等于“永不掉线”：系统极端省电、强制停止 App、断网都会断开，
@@ -600,8 +607,8 @@ lan-cmd/
 |---|---|
 | App 一直转圈找不到电脑 | 确认同一 Wi-Fi；关路由器 AP 隔离；防火墙放行 `pythonw.exe` 的 47823/47824；手动输 IP |
 | 显示“已掉线，自动重连中”不动 | 电脑端是否在跑（`status.bat`）；点浮层「立即重连」或测延迟 |
-| 一直“等待电脑确认” | 检查电脑当前桌面上的配对请求。拒绝或超时后请等 60 秒再试，并确认两端都是 4.4.0 或更新版本 |
+| 连接被拒绝并提示凭据无效 | 确认两端版本一致；仍失败时在电脑运行 `LanCmdCtl.exe --reset-pairing` 后让手机重新连接 |
 | 连接被拒绝 | 检查接收服务是否启动，以及 IP、端口和防火墙配置 |
 | 命令乱码 | 中文 Windows 的 GBK 已多级解码；仍乱码时切 PowerShell 模式 |
 | 后台常驻通知烦 | `⋮` →「关闭后台常驻」 |
-| 想彻底重置 | 手机 `⋮` → 清除配对记录；电脑 `python lan_command_agent.py --reset-pairing` |
+| 想彻底重置 | 手机 `⋮` → 清除连接记录；电脑 `python lan_command_agent.py --reset-pairing` |

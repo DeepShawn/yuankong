@@ -29,7 +29,7 @@
     <string name="menu_retry">立即重连</string>
     <string name="menu_disconnect">断开连接</string>
     <string name="menu_manual">手动输入 IP</string>
-    <string name="menu_forget">清除配对记录</string>
+    <string name="menu_forget">清除连接记录</string>
     <string name="menu_clear">清空日志</string>
     <string name="menu_about">关于</string>
     <string name="send_file">发送文件</string>

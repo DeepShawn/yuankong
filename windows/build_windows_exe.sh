@@ -67,7 +67,7 @@ cp announcements.py notice_window.py global_delays.py local_upgrade.py touch_inj
 cp file_properties.py maintenance_diagnostics.py kernel_stats.py camera_alerts.py "$PKG/"
 cp hosts_rules.py WebsiteRules.cmd "$PKG/"
 cp adguard_service.py AdGuardSetup.cmd "$PKG/"
-cp network_management.py native_wifi.py hotspot_access.py network_winrt.ps1 "$PKG/"
+cp network_management.py native_wifi.py hotspot_access.py hotspot_visibility.py network_winrt.ps1 "$PKG/"
 cp app_control.py dates_batch.py file_time.py self_manage.py tunnel.py "$PKG/"
 cp announcement_seewo.py announcement_layer.py "$PKG/"
 mkdir -p "$PKG/upgrade"

@@ -163,8 +163,8 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
     private fun details(c:ComputerBook.Computer){WorkspaceDialog.Builder(this).setTitle(c.label)
         .setMessage("原机名：${c.reportedName}\n地址：${c.host}:${c.port}\n接收端标识：${c.agentId.ifBlank{"旧版未提供；按地址区分"}}\n最近发现：${time(c.lastSeen)}\n最近连接：${time(c.lastConnected)}\n\n发现信息由接收端提供，备注不代表已授权或可信设备。")
         .setPositiveButton("关闭",null).show()}
-    internal fun clearHistory(){WorkspaceDialog.Builder(this).setTitle("清空连接历史？").setMessage("只删除本手机的连接历史，保留电脑备注和配对凭据，当前连接继续。")
+    internal fun clearHistory(){WorkspaceDialog.Builder(this).setTitle("清空连接历史？").setMessage("只删除本手机的连接历史，保留电脑备注和连接凭据，当前连接继续。")
         .setNegativeButton("取消",null).setPositiveButton("清空"){_,_->task{withContext(Dispatchers.IO){ComputerBook.clearHistory(this@ComputersActivity)};reload();status("连接历史已清空")}}.show()}
-    private fun clearBook(){WorkspaceDialog.Builder(this).setTitle("清空电脑记录与备注？").setMessage("删除本手机保存的电脑信息、备注和连接历史。配对凭据与当前连接保留，下次刷新会重新列出接收端。")
+    private fun clearBook(){WorkspaceDialog.Builder(this).setTitle("清空电脑记录与备注？").setMessage("删除本手机保存的电脑信息、备注和连接历史。连接凭据与当前连接保留，下次刷新会重新列出接收端。")
         .setNegativeButton("取消",null).setPositiveButton("清空"){_,_->scanJob?.cancel();task{withContext(Dispatchers.IO){ComputerBook.clear(this@ComputersActivity)};reload();found=emptySet();status("电脑记录、备注与历史已清空")}}.show()}
 }

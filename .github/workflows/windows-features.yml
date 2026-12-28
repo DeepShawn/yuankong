@@ -129,6 +129,8 @@ jobs:
         run: python -m unittest discover -s tools -p test_startup_network.py -v
       - name: Network jobs, credentials, native WLAN and WinRT pairing bridge
         run: python -m unittest discover -s tools -p test_network_management.py -v
+      - name: Hidden system hotspot entries and reversible policies
+        run: python -m unittest discover -s tools -p test_hotspot_visibility.py -v
       - name: Scoped hotspot MAC access and native WFP filter lifecycle
         run: python -m unittest discover -s tools -p test_hotspot_access.py -v
       - name: Remote maintenance, batch dates, app control and tunnel settings

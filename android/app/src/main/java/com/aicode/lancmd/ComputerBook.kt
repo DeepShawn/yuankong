@@ -52,7 +52,7 @@ object ComputerBook {
                 it.computerKey.all{c->c in "0123456789abcdef"} && it.host.isNotBlank() && it.host.length<=253 &&
                 it.port in 1..65535 && it.started>0 && (it.ended==0L || it.ended>=it.started)})
             return Snapshot(computers,history)
-        } catch(e:Exception){throw IllegalStateException("本地电脑记录无法读取，可在此页清空记录；配对凭据不受影响",e)}
+        } catch(e:Exception){throw IllegalStateException("本地电脑记录无法读取，可在此页清空记录；连接凭据不受影响",e)}
     }
     private fun save(ctx:Context,s:Snapshot) {
         val computers=s.computers.sortedWith(compareByDescending<Computer>{it.lastConnected}.thenByDescending{it.alias.isNotBlank()}.thenByDescending{it.lastSeen}).take(MAX_COMPUTERS)

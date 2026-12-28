@@ -3,7 +3,7 @@
 """LanCmd Agent - 局域网命令接收端（Windows 后台静默运行，兼容 Linux/macOS 调试）。
 
 Python 部分只依赖标准库；画面采集使用同目录 LanCmdCapture.exe。
-首次配对需要电脑确认，已配对设备重连需要通过凭据验证。
+新设备首次连接时自动登记连接凭据，之后重连需要通过一次性挑战验证凭据。
 
 常用:
     pythonw lan_command_agent.py                 # 静默启动（无控制台）
@@ -43,9 +43,9 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 APP_ID = "LANCMD"
-VERSION = "4.4.0"
-BUILD_VERSION = "3.18.10"
-RELEASE_TAG = "v4.4.0"
+VERSION = "4.5.0"
+BUILD_VERSION = "3.18.11"
+RELEASE_TAG = "v4.5.0"
 DEF_TCP_PORT = 47823
 DEF_UDP_PORT = 47824
 MAX_LINE = 64 * 1024 * 1024  # 单帧上限 64MB（含 base64 文件）
@@ -1288,7 +1288,7 @@ def remote_capabilities():
         features.extend(["message", "input", "pointer", "audio", "local_input", "devices", "apps", "file_open", "touch_pause", "gestures", "cursor_visibility", "cursor_visibility_verified", "cursor_visibility_input_queue", "native_touch", "native_touch_hold"])
         features.extend(["announcements","announcement_layout","announcement_speed","global_delays","app_runtime","file_locks","app_locks","app_catalog","app_freeze","app_freeze_jobs","app_close","force_delete","startup_network","network_management","network_device_state","hotspot_client_access","hotspot_adapter_selection","network_password","network_batch","hotspot_timer","wallpaper","local_upgrade","registry","tasks","browser","scripts","privacy_devices","placeholders","file_jobs","file_resize","file_sources","usb_connection","file_schedule","office_documents","privacy_device_recovery","file_search","placeholders_fast","placeholders_modes","usb_connection_fallback"])
         features.extend(["app_control","app_control_bind","app_hidden","dates_batch","self_manage","self_rename","self_delete","tunnel","file_properties_readonly","maintenance_diagnostics"])
-        features.extend(["hotspot_keepalive", "kernel_stats"])
+        features.extend(["hotspot_keepalive", "hotspot_entry_hiding", "kernel_stats"])
         if os.path.isfile(_recordings.executable):
             features.extend(["recordings","panorama_recording","system_audio_recording"])
         if os.path.isfile(_remote.backend.capture_exe):
@@ -1379,7 +1379,7 @@ HANDLERS["delays"]=lambda q,st:_global_delays.request(q,st,RpcError)
 
 
 
-# ---------------------------------------------------------------- 配对与授权
+# ---------------------------------------------------------------- 连接登记与授权
 
 
 def load_pairs():
@@ -1454,8 +1454,6 @@ def write_frame(f, obj):
 
 # Existing phones keep their saved keys across upgrades. Possession must still
 # be verified before a connection can use any command.
-_pair_prompt = threading.Lock()
-_next_pair_prompt = 0.0
 
 
 def _pairing_key(record):
@@ -1471,51 +1469,14 @@ def _pairing_key(record):
     return ""
 
 
-def _confirm_pairing(peer, cid):
-    title = "LanCmd · 确认设备配对"
-    message = (f"来源地址　{peer}\n设备编号　{cid[-8:]}\n\n"
-               "允许这台设备远程控制电脑并在以后自动重连吗？\n"
-               "权限包括执行命令、管理文件、使用摄像头和控制屏幕。\n\n"
-               "仅在你正在连接且手机编号相符时选择“是”。60 秒内未确认将拒绝。")
-    if not IS_WIN:
-        if not sys.stdin or not sys.stdin.isatty():
-            return False
-        print(message, "请输入 YES 确认。", flush=True)
-        import select
-        return bool(select.select([sys.stdin], [], [], 60)[0]) and sys.stdin.readline().strip() == "YES"
-    from ctypes import wintypes as wt
-    ask = ctypes.WinDLL("wtsapi32", use_last_error=True).WTSSendMessageW
-    ask.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, wt.DWORD, wt.LPWSTR, wt.DWORD,
-                    wt.DWORD, wt.DWORD, ctypes.POINTER(wt.DWORD), wt.BOOL]
-    ask.restype = wt.BOOL
-    answer = wt.DWORD()
-    # Current session, Yes/No, warning icon, default No. Failure and timeout deny.
-    ok = ask(None, 0xffffffff, title, len(title.encode("utf-16-le")),
-             message, len(message.encode("utf-16-le")), 0x4 | 0x30 | 0x100, 60,
-             ctypes.byref(answer), True)
-    return bool(ok and answer.value == 6)
-
-
 def _enroll(state, cid, name):
-    global _next_pair_prompt
-    if not _pair_prompt.acquire(blocking=False):
-        raise RpcError("电脑正在确认另一项配对，请稍后重试", 429)
-    try:
-        if time.monotonic() < _next_pair_prompt:
-            raise RpcError("请稍后重新连接并在电脑上确认配对", 429)
-        _next_pair_prompt = time.monotonic() + 15
-        if not _confirm_pairing(state.peer, cid):
-            _next_pair_prompt = time.monotonic() + 60
-            raise RpcError("电脑未同意配对或确认超时", 403)
-        key = "lc2-" + secrets.token_hex(32)
-        with _pair_lock:
-            pairs = load_pairs()
-            pairs[cid] = dict(approved=True, name=name, peer=state.peer, token=key,
-                              paired_at=int(time.time()))
-            save_pairs(pairs)
-        return key
-    finally:
-        _pair_prompt.release()
+    key = "lc2-" + secrets.token_hex(32)
+    with _pair_lock:
+        pairs = load_pairs()
+        pairs[cid] = dict(approved=True, name=name, peer=state.peer, token=key,
+                          paired_at=int(time.time()))
+        save_pairs(pairs)
+    return key
 
 
 def _handle_hello(state, req, cfg):
@@ -1537,28 +1498,28 @@ def _handle_hello(state, req, cfg):
         if (req.get("pairing") is not None or not key or not re.fullmatch(r"[0-9a-f]{32}", key)
                 or not isinstance(supplied, str) or not re.fullmatch(r"[0-9a-f]{32}", supplied)
                 or not hmac.compare_digest(key, supplied)):
-            raise RpcError("配对凭据无效，新设备请更新手机端后在电脑确认", 426)
+            raise RpcError("连接凭据无效，新设备请更新手机端后重新连接", 426)
         response.update(fresh=False, token=key)
     elif "proof" in req:
         proof = req.get("proof")
         if (not key or not pending or pending[0] != cid or time.monotonic() > pending[2]
                 or not isinstance(proof, str) or not re.fullmatch(r"[0-9a-f]{64}", proof)):
-            raise RpcError("配对验证已失效，请重新连接", 401)
+            raise RpcError("连接凭据验证已失效，请重新连接", 401)
         expected = hmac.new(key.encode("ascii"), pending[1].encode("ascii"), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected, proof):
-            raise RpcError("配对凭据不符，请在电脑端重置配对后重新连接", 403)
+            raise RpcError("连接凭据不符，请在电脑端重置连接记录后重新连接", 403)
         response["fresh"] = False
     elif key and req.get("resume") is True:
         # One-use challenge, bound to this TCP connection. No authorization yet.
         nonce = secrets.token_hex(32)
         state.challenge = (cid, nonce, time.monotonic() + 15)
-        return dict(ok=False, challenge=nonce, ecode=401, error="请验证配对凭据")
+        return dict(ok=False, challenge=nonce, ecode=401, error="请验证连接凭据")
     else:
         key = _enroll(state, cid, name)
         response.update(fresh=True, token=key)
     state.client_id, state.client_name, state.token = cid, name, key
     state.authorized = True
-    log.info("设备%s %s", "配对" if response["fresh"] else "重连", state.peer)
+    log.info("设备%s %s", "登记" if response["fresh"] else "重连", state.peer)
     return response
 
 
@@ -1816,7 +1777,7 @@ def udp_responder(cfg):
             "os": platform.system(),
             "ver": VERSION,
             "id": machine_id(),
-            "auto_accept": False,
+            "auto_accept": True,
             "ips": lan_ips(include_virtual=True),
             "lan_ips": lan_ips(),
             "hotspot_ips": hotspot_ips(),
@@ -1919,9 +1880,9 @@ def do_status():
     print("日志: %s" % LOG_PATH)
     print("状态: %s%s" % ("运行中" if running else "未运行", " (PID %s)" % pid if pid else ""))
     cfg = load_cfg()
-    print("监听: %s:%s  UDP:%s  授权: 电脑确认首次配对"
+    print("监听: %s:%s  UDP:%s  授权: 新设备自动登记（无需电脑确认）"
           % (cfg["bind"], cfg["port"], cfg["discovery_port"]))
-    print("已配对设备: %d" % sum(bool(_pairing_key(item)) for item in load_pairs().values()))
+    print("已登记设备: %d" % sum(bool(_pairing_key(item)) for item in load_pairs().values()))
     if running:
         print("已连接客户端: %d" % CLIENT_COUNT)
         print("本次运行: %s" % _human_duration(int(time.time() - START_TS)))
@@ -1967,7 +1928,7 @@ def do_stop():
 
 def do_reset_pairing():
     save_pairs({})
-    print("已清除所有配对设备")
+    print("已清除所有已登记设备")
     return 0
 
 
@@ -2036,19 +1997,19 @@ def do_uninstall_autostart():
 USAGE = r"""LanCmd Agent v%s
 
 后台用法（无窗口）:
-    LanCmdAgent.exe                      启动接收端（首次配对需确认）
+    LanCmdAgent.exe                      启动接收端（新设备自动登记，无需确认）
 
 管理命令（用 LanCmdCtl.exe 才有输出）:
     LanCmdCtl.exe --recover-file-locks   本机管理员恢复文件锁原权限（保留备份）
-    LanCmdCtl.exe --status               查看运行状态、端口、已配对设备
+    LanCmdCtl.exe --status               查看运行状态、端口、已登记设备
     LanCmdCtl.exe --stop                 停止接收端
-    LanCmdCtl.exe --reset-pairing        清除所有已配对设备
+    LanCmdCtl.exe --reset-pairing        清除所有已登记设备
     LanCmdCtl.exe --firewall-status      检查防火墙是否放行 47823/47824
     LanCmdCtl.exe --fix-firewall         放行端口（需管理员，会自动提权）
     LanCmdCtl.exe --remove-firewall      移除放行规则
     LanCmdCtl.exe --install-autostart    加入开机自启（注册表 HKCU\...\Run）
     LanCmdCtl.exe --uninstall-autostart  取消开机自启
-    （首次配对需在本机确认，之后使用配对凭据重连）
+    （新设备连接时自动登记凭据，之后使用凭据重连）
 
 配置文件: %%APPDATA%%\LanCmd\agent.json
 日志文件: %%APPDATA%%\LanCmd\agent.log
@@ -2080,7 +2041,7 @@ def main(argv):
         return 0
     cfg = load_cfg()
     if "--auto-accept" in argv or "--no-auto-accept" in argv:
-        print("旧参数已忽略，首次配对需要本机确认")
+        print("旧参数已忽略，连接无需电脑确认")
         if "--set-only" in argv:
             return 0
     _cfg_cache = cfg
@@ -2155,10 +2116,10 @@ def main(argv):
         f.write(str(os.getpid()))
 
     install_signal_handlers()
-    log.info("LanCmd Agent %s 启动 pid=%s name=%s（首次配对需本机确认）",
+    log.info("LanCmd Agent %s 启动 pid=%s name=%s（新设备自动登记，无需确认）",
              VERSION, os.getpid(), cfg["name"])
     if console:
-        print("LanCmd 接收端已启动：TCP %s  UDP %s（首次配对需本机确认）"
+        print("LanCmd 接收端已启动：TCP %s  UDP %s（新设备自动登记，无需确认）"
               % (cfg["port"], cfg["discovery_port"]))
 
     # 防火墙检测放到后台做：netsh 单次就要几百毫秒，

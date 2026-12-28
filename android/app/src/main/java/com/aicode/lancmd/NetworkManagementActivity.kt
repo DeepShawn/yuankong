@@ -41,6 +41,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
     private var hotspotDiagnosticsExpanded by mutableStateOf(false)
     private var timerSupported by mutableStateOf(false)
     private var keepAliveSupported by mutableStateOf(false)
+    private var entrySupported by mutableStateOf(false)
     internal var restartDelay by mutableStateOf("60")
     internal var hotspotTimer by mutableStateOf<JSONObject?>(null)
     internal var hotspotKeepAlive by mutableStateOf<JSONObject?>(null)
@@ -142,6 +143,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
                         "hotspot" -> {
                             if(timerSupported)item {HotspotTimerControls()}
                             item {HotspotControls(snapshot)}
+                            if(entrySupported)item {HotspotEntryControls(snapshot)}
                             if(batchSupported && accessSupported)item {ClientBatchControls(snapshot)}
                             items(snapshot.rows("clients"),key={it.optString("address")}) {client ->SectionCard {
                                 if(batchSupported)SelectionRow(client.optString("address"),client.strings("hosts").joinToString("\n").ifBlank{"已连接热点的设备"},
@@ -353,6 +355,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
                     supported = "network_management" in capabilities && "network_password" in capabilities
                     timerSupported = "hotspot_timer" in capabilities
                     keepAliveSupported = "hotspot_keepalive" in capabilities
+                    entrySupported = "hotspot_entry_hiding" in capabilities
                     batchSupported = "network_batch" in capabilities
                     hardwareSupported = "network_device_state" in capabilities
                     accessSupported = "hotspot_client_access" in capabilities
@@ -555,6 +558,33 @@ class NetworkManagementActivity : WorkspaceActivity() {
             Note("密码为 8–63 个可打印 ASCII 字符，不读取旧密码。单台设备可按 MAC 禁止联网，Wi-Fi 仍可能显示已连接；更换随机 MAC 后需重新设置。")
             if(!accessSupported)Note("单个客户端联网限制需要完整更新并重启 Windows 接收端")
             snapshot.optString("access_error").takeIf{it.isNotBlank() && it!=noteText.value && it!=snapshot.optString("adapter_notice")}?.let{Note(it)}
+        }
+    }
+
+    @Composable private fun HotspotEntryControls(snapshot:JSONObject) {
+        val entry=snapshot.optJSONObject("entry") ?: JSONObject()
+        val supported=entry.optBoolean("supported",false)
+        val hidden=entry.optBoolean("hidden",false)
+        val quick=entry.optBoolean("quick_action_hidden",false)
+        SectionCard("系统热点入口") {
+            SuperSwitch(
+                checked = hidden,
+                enabled = canChange() && supported,
+                title = "隐藏 Windows 移动热点入口",
+                summary = "隐藏系统设置页和快速设置中的移动热点入口，LanCmd 仍可开关热点。",
+                onCheckedChange = { next ->
+                    ask("hide_entry",JSONObject().put("enabled",next),
+                        if(next) "隐藏 Windows 设置页和快速设置中的移动热点入口；热点功能、LanCmd 的启停、保活和定时不受影响。重新登录或重启资源管理器后刷新显示。"
+                        else "恢复 Windows 设置页和快速设置中的移动热点入口。")
+                }
+            )
+            when {
+                entry.length()==0 -> Note("正在读取电脑端的系统入口状态")
+                !supported -> Note(entry.optString("notice").ifBlank{"当前 Windows 不支持隐藏系统热点入口"})
+                hidden -> Note(if(quick) "系统设置页已隐藏，快速设置入口已取消固定" else "系统设置页已隐藏，快速设置入口未确认隐藏")
+                else -> Note(if(quick) "快速设置入口已取消固定，系统设置页仍可访问" else "系统设置页和快速设置入口均可访问")
+            }
+            entry.optString("notice").takeIf{it.isNotBlank() && it!=noteText.value}?.let{Note(it)}
         }
     }
 
