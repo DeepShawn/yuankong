@@ -1,7 +1,7 @@
 {
-  "tag": "v4.5.4",
-  "display_version": "4.5.4",
-  "windows_build_version": "3.18.15",
-  "android_version_code": 87,
+  "tag": "v4.5.5",
+  "display_version": "4.5.5",
+  "windows_build_version": "3.18.16",
+  "android_version_code": 88,
   "android_uis": ["tessera", "liquid"]
 }

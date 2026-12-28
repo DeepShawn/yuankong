@@ -283,13 +283,26 @@ class Windows10DefaultPinsTest(unittest.TestCase):
         result = self.view.set_hidden(True)
         self.assertTrue(result['confirmed'])
         self.assertTrue(result['quick_action_hidden'])
-        items = self.registry.values('user', PINNED_PATH)
-        self.assertEqual(19, len(items))
-        self.assertNotIn('17', {name for name, _, _ in items})
+        items = {name: value for name, value, _ in self.registry.values('user', PINNED_PATH)}
+        self.assertEqual({
+            '0': 'QuickActions_Launcher_AvailableNetworks',
+            '1': 'SystemSettings_Radio_IsAirplaneModeEnabled',
+        }, items)
         result = self.view.set_hidden(False)
         self.assertTrue(result['confirmed'])
         self.assertEqual([], self.registry.values('user', PINNED_PATH))
         self.assertFalse(self.view.status()['quick_action_hidden'])
+
+    def test_upgrade_replaces_the_older_full_default_list(self):
+        self.registry.write('user', PINNED_PATH, '0', 'SystemSettings_ShellMode_Toggle', 'string')
+        self.registry.write('user', PINNED_PATH, '2', 'SystemSettings_Launcher_QuickNote', 'string')
+        self.registry.write('user', POLICY_PATH, POLICY_NAME, 'Hide:network-mobilehotspot', 'string')
+        Path(self.view.path).write_text('{"quick_action": true, "pinned_defaults": true}')
+        status = self.view.status()
+        self.assertTrue(status['quick_action_hidden'])
+        items = {name: value for name, value, _ in self.registry.values('user', PINNED_PATH)}
+        self.assertEqual({'0': 'QuickActions_Launcher_AvailableNetworks',
+                          '1': 'SystemSettings_Radio_IsAirplaneModeEnabled'}, items)
 
 
 class PolicyValueTest(unittest.TestCase):

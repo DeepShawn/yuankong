@@ -3,6 +3,8 @@
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
 电脑端由本机启动、停止接收服务；手机端开机即自动发现、**连接时自动登记凭据**、**掉线自动重连**。
 
+**4.5.5** · Windows 10「快速操作」隐藏改为写入「网络 + 飞行模式」两项固定列表（不含移动热点），恢复时清空回到系统默认；升级后刷新会自动重写 4.5.4 写入的 19 项列表并重启资源管理器。[查看升级说明](docs/releases/v4.5.5.md)
+
 **4.5.4** · Windows 10「快速操作」的固定列表为空（系统默认）时，隐藏会写入默认列表并去掉移动热点项，恢复时还原；改动后自动重启资源管理器让快捷操作立即刷新。[查看升级说明](docs/releases/v4.5.4.md)
 
 **4.5.3** · 「隐藏 Windows 移动热点入口」在 Windows 10 上同时从「快速操作」固定列表移除移动热点按钮，修复快捷操作里仍显示；已有安装刷新后自动补删。[查看升级说明](docs/releases/v4.5.3.md)
@@ -91,10 +93,10 @@
 
 1.9.0：触屏输入暂停、桌面程序管理、文件打开/解压/预览、顺序延迟命令列表，以及全屏等比显示和虚拟键盘更新。
 
-- [下载 TesseraUI 4.5.4 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.4/LanCmd-4.5.4.apk)
-- [下载 LiquidUI 4.5.4 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.4/LanCmd-LiquidUI-4.5.4.apk)
-- [下载 Windows 4.5.4 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.5.4/LanCmd-Windows-4.5.4.zip)
-- [下载 4.5.4 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.5.4/SHA256SUMS-4.5.4.txt)
+- [下载 TesseraUI 4.5.5 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.5/LanCmd-4.5.5.apk)
+- [下载 LiquidUI 4.5.5 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.5/LanCmd-LiquidUI-4.5.5.apk)
+- [下载 Windows 4.5.5 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.5.5/LanCmd-Windows-4.5.5.zip)
+- [下载 4.5.5 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.5.5/SHA256SUMS-4.5.5.txt)
 
 从 4.3.0 起，每个 Release 同时提供 TesseraUI 版 `LanCmd-<版本>.apk` 和 LiquidUI 版 `LanCmd-LiquidUI-<版本>.apk`。TesseraUI 版可覆盖安装现有 LanCmd。两版可同时安装，各自保存连接、设置和历史，并在应用内更新到对应版本。LiquidUI 版的首页导航、连接卡片与工具库使用 [DeepShawn/LiquidUI](https://github.com/DeepShawn/LiquidUI)，命令输入、共享画面和各项功能页由安卓原生组件承载。
 
@@ -286,7 +288,7 @@ TCP 连接同样会绑定到物理网络，避免握手包被送进 VPN 隧道�
 
 ### 隐藏 Windows 移动热点入口
 
-在安卓「网络管理 → 热点」完成验证后，打开「隐藏 Windows 移动热点入口」。Windows 设置中的移动热点页面通过系统设置页面可见性策略隐藏（同时写入计算机和当前用户策略，字符串按文档格式 `Hide:`）；快速操作中的热点开关：Windows 10 从「快速操作」固定列表（`Control Panel\Quick Actions\Pinned`，`SystemSettings_Network_Tethering_QuickAction`）移除并在恢复时写回；若该列表为空（系统默认快捷操作），会写入 Windows 10 默认的 19 项（不含移动热点）并在恢复时清空；改动后自动重启资源管理器刷新；Windows 11 21H2 和 23H2 通过取消固定隐藏；Windows 11 22H2 及以上同时启用系统自带的“简化快速设置”策略，快速设置只保留 Wi‑Fi、蓝牙、辅助功能和 VPN 按钮。更改写入 Windows 注册表，重启后保持；LanCmd 使用独立的系统热点接口，启停、保活和定时开启都不受影响。已由其他策略（如 `showonly:`）控制时不会修改现有策略。桌面和快速设置需要重新登录或重启资源管理器后刷新。
+在安卓「网络管理 → 热点」完成验证后，打开「隐藏 Windows 移动热点入口」。Windows 设置中的移动热点页面通过系统设置页面可见性策略隐藏（同时写入计算机和当前用户策略，字符串按文档格式 `Hide:`）；快速操作中的热点开关：Windows 10 从「快速操作」固定列表（`Control Panel\Quick Actions\Pinned`，`SystemSettings_Network_Tethering_QuickAction`）移除并在恢复时写回；若该列表为空（系统默认快捷操作），会写入「网络 + 飞行模式」两项固定列表（`QuickActions_Launcher_AvailableNetworks`、`SystemSettings_Radio_IsAirplaneModeEnabled`，不含移动热点）并在恢复时清空；改动后自动重启资源管理器刷新；Windows 11 21H2 和 23H2 通过取消固定隐藏；Windows 11 22H2 及以上同时启用系统自带的“简化快速设置”策略，快速设置只保留 Wi‑Fi、蓝牙、辅助功能和 VPN 按钮。更改写入 Windows 注册表，重启后保持；LanCmd 使用独立的系统热点接口，启停、保活和定时开启都不受影响。已由其他策略（如 `showonly:`）控制时不会修改现有策略。桌面和快速设置需要重新登录或重启资源管理器后刷新。
 
 这个场景有两个坑，都处理了。**注意第一个必须手动做一次。**
 

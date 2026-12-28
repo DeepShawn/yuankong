@@ -1,5 +1,11 @@
 # 更新记录
 
+## 4.5.5
+
+- Windows 10「快速操作」隐藏改为写入「网络 + 飞行模式」两项固定列表（`QuickActions_Launcher_AvailableNetworks`、`SystemSettings_Radio_IsAirplaneModeEnabled`），不再写入 19 项旧默认列表；恢复时清空回到系统默认。
+- 4.5.4 已写入 19 项旧默认列表的电脑，打开网络管理页刷新时自动重写为两项并重启资源管理器。
+- Android 安装版本号为 88，Windows 显示版本为 4.5.5，本地升级序列为 3.18.16。
+
 ## 4.5.4
 
 - 修复 Windows 10 默认快捷操作仍显示移动热点按钮：`Control Panel\Quick Actions\Pinned` 为空（使用系统默认快捷操作）时，隐藏会写入 Windows 10 默认的 19 项并去掉 `SystemSettings_Network_Tethering_QuickAction`，恢复时清空；已有安装打开网络管理页刷新时自动完成。

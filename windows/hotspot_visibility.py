@@ -30,30 +30,14 @@ SIMPLIFY_NAME = "SimplifyQuickSettings"
 WINDOWS_11 = 22000
 WINDOWS_11_22H2 = 22621
 
-# The 20 quick actions Windows 10 21H2/22H2 ships with, as stored under
-# Control Panel\Quick Actions\Pinned. The tethering entry is the mobile hotspot.
-WINDOWS_10_DEFAULT_PINS = (
-    ("0", "SystemSettings_ShellMode_Toggle"),
-    ("1", "QuickActions_Launcher_AvailableNetworks"),
-    ("2", "SystemSettings_Launcher_QuickNote"),
-    ("3", "QuickActions_Launcher_AllSettings"),
-    ("4", "SystemSettings_Radio_IsAirplaneModeEnabled"),
-    ("5", "SystemSettings_Privacy_LocationEnabledUser"),
-    ("6", "SystemSettings_Notifications_DoNotDisturb_Toggle"),
-    ("7", "SystemSettings_Display_Brightness"),
-    ("8", "SystemSettings_Device_BluetoothQuickAction"),
-    ("9", "SystemSettings_Connections_Add_VPN"),
-    ("10", "SystemSettings_BatterySaver_LandingPage_OverrideControl"),
-    ("11", "QuickActions_Launcher_DisplayTopology"),
-    ("12", "QuickActions_Launcher_DeviceDiscovery"),
-    ("13", "QuickActions_Launcher_DeviceControl"),
-    ("14", "SystemSettings_Display_IsRotationLockedQuickAction"),
-    ("15", "SystemSettings_Display_QuickAction_ColorProfile"),
-    ("16", "SystemSettings_Network_MB_QuickAction"),
-    ("17", "SystemSettings_Network_Tethering_QuickAction"),
-    ("18", "SystemSettings_Display_BlueLight_ManualToggleQuickAction"),
-    ("19", "QuickActions_Launcher_ScreenClipping"),
+# When the Pinned list is empty Windows 10 shows built-in default quick actions.
+# Writing it explicitly without the tethering entry keeps the network and
+# airplane buttons and hides the mobile hotspot button.
+WINDOWS_10_PINS = (
+    ("0", "QuickActions_Launcher_AvailableNetworks"),
+    ("1", "SystemSettings_Radio_IsAirplaneModeEnabled"),
 )
+WINDOWS_10_SLOTS = tuple(str(index) for index in range(20))
 HOTSPOT_PINS = ("tethering", "hotspot")
 
 NOT_SUPPORTED = "当前 Windows 不支持隐藏移动热点入口"
@@ -292,14 +276,26 @@ class HotspotVisibility:
     def _supports_simplify(self):
         return self.build() >= WINDOWS_11_22H2
 
+    def _pins_match(self):
+        items = dict(self._pinned_items() or [])
+        return items == dict(WINDOWS_10_PINS)
+
+    def _write_pins(self, record):
+        for name in WINDOWS_10_SLOTS:
+            self.registry.delete("user", PINNED_PATH, name)
+        for name, value in WINDOWS_10_PINS:
+            self.registry.write("user", PINNED_PATH, name, value, "string")
+        record["pinned_defaults"] = True
+        self._store(record)
+
     def _heal(self, hidden):
         # Upgrades from 4.5.0/4.5.1 only wrote the Unpinned record. Finish a hide
         # that LanCmd owns: Windows 10 also displays entries from the Pinned list.
         if not hidden:
-            return
+            return False
         record = self._record()
         if record.get("quick_action") is not True:
-            return
+            return False
         changed = False
         pinned = self._pinned()
         if pinned:
@@ -311,16 +307,13 @@ class HotspotVisibility:
                     pass
             if changed:
                 record["pinned"] = [list(item) for item in pinned]
-        elif self._pinned_items() == [] and not record.get("pinned_defaults") and self.build() < WINDOWS_11:
-            for name, value in WINDOWS_10_DEFAULT_PINS:
-                if any(token in value.lower() for token in HOTSPOT_PINS):
-                    continue
-                try:
-                    self.registry.write("user", PINNED_PATH, name, value, "string")
-                    changed = True
-                except OSError:
-                    pass
-            record["pinned_defaults"] = True
+        elif self.build() < WINDOWS_11 and not self._pins_match() and (
+                self._pinned_items() == [] or record.get("pinned_defaults")):
+            try:
+                self._write_pins(record)
+                changed = True
+            except OSError:
+                pass
         if self._supports_simplify() and not self._simplified():
             try:
                 self.registry.write("machine", SIMPLIFY_PATH, SIMPLIFY_NAME, 1, "dword")
@@ -333,6 +326,7 @@ class HotspotVisibility:
                 self._store(record)
             except OSError:
                 pass
+        return changed
 
     def _normalize(self, scopes):
         # 4.5.0/4.5.1 wrote only HKLM with a lowercase prefix. Once a hide is on,
@@ -356,7 +350,8 @@ class HotspotVisibility:
                 if hidden:
                     self._normalize(scopes)
                     text, hidden, scopes = self._read()
-                self._heal(hidden)
+                if self._heal(hidden):
+                    _refresh_explorer()
                 hidden_quick, quick, simplified, pinned = self._quick_state()
             except (OSError, ValueError) as exc:
                 return dict(supported=False, hidden=False, quick_action_hidden=False,
@@ -412,14 +407,9 @@ class HotspotVisibility:
                 record["pinned"] = [list(item) for item in pinned]
                 self._store(record)
                 changed = True
-            elif enabled and self._pinned_items() == [] and self.build() < WINDOWS_11 \
-                    and not record.get("pinned_defaults"):
-                for name, value in WINDOWS_10_DEFAULT_PINS:
-                    if any(token in value.lower() for token in HOTSPOT_PINS):
-                        continue
-                    self.registry.write("user", PINNED_PATH, name, value, "string")
-                record["pinned_defaults"] = True
-                self._store(record)
+            elif enabled and self.build() < WINDOWS_11 and not self._pins_match() and (
+                    self._pinned_items() == [] or record.get("pinned_defaults")):
+                self._write_pins(record)
                 changed = True
             elif not enabled and record.get("pinned"):
                 for name, value in record.get("pinned", []):
@@ -428,9 +418,7 @@ class HotspotVisibility:
                 self._store(record)
                 changed = True
             elif not enabled and record.get("pinned_defaults"):
-                for name, value in WINDOWS_10_DEFAULT_PINS:
-                    if any(token in value.lower() for token in HOTSPOT_PINS):
-                        continue
+                for name in WINDOWS_10_SLOTS:
                     self.registry.delete("user", PINNED_PATH, name)
                 record["pinned_defaults"] = False
                 self._store(record)
