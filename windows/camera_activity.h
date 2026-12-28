@@ -105,9 +105,9 @@ static void list() {
     std::printf("]\n");
 }
 
-// Both dialogs pump this thread's timer. Losing the parent or the phone's
-// heartbeat closes even a pending consent request, including on agent crash.
-static ULONGLONG lastPulse, deadline;
+// The notice dialog pumps this thread's timer. Losing the parent or the
+// phone's heartbeat closes it, including on agent crash.
+static ULONGLONG lastPulse;
 static BOOL CALLBACK closeDialog(HWND window, LPARAM) {
     wchar_t className[32] = {};
     GetClassNameW(window, className, 32);
@@ -126,7 +126,7 @@ static void CALLBACK checkParent(HWND, UINT, UINT_PTR, DWORD) {
         if (alive) lastPulse = GetTickCount64();
     }
     auto now = GetTickCount64();
-    if (!alive || now - lastPulse > 45000 || (deadline && now >= deadline)) {
+    if (!alive || now - lastPulse > 45000) {
         // GetActiveWindow may be null while the user is in another app.
         EnumThreadWindows(GetCurrentThreadId(), closeDialog, 0);
     }
@@ -159,19 +159,8 @@ static void watch(const char *peer, const char *shortId) {
     std::wstring tag(shortId, shortId + std::strlen(shortId));
     std::wstring details = L"摄像头　" + name + L" · " + tag + L"\n请求来源　" + address;
     lastPulse = GetTickCount64();
-    deadline = lastPulse + 60000;
     auto timer = SetTimer(nullptr, 0, 500, checkParent);
     if (!timer) throw E_FAIL;
-    const auto prompt = details + L"\n\n允许在这台摄像头开始传输视频时通知该手机吗？"
-        L"\n只发送使用状态，不采集画面。仅本次连接有效，60 秒内未确认将取消。";
-    if (MessageBoxW(nullptr, prompt.c_str(), L"LanCmd · 摄像头访问提醒",
-                    MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND) != IDYES ||
-        GetTickCount64() >= deadline) {
-        KillTimer(nullptr, timer);
-        emit("denied");
-        return;
-    }
-    deadline = 0;
     Com<IMFSensorActivitiesReportCallback> listener;
     *listener.put() = new Callback(link);
     Com<IMFSensorActivityMonitor> monitor;

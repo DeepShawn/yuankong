@@ -1,13 +1,14 @@
 """Hide the Windows mobile hotspot entry points without disabling the hotspot.
 
 The Settings app page ``network-mobilehotspot`` follows the documented
-SettingsPageVisibility policy. The Quick Actions toggle is the user's
-``Microsoft.QuickAction.MobileHotspot`` entry, which Explorer stores in its
-per-user Unpinned list when the user unpins it.
+SettingsPageVisibility policy. The Quick Settings toggle is the user's
+``Microsoft.QuickAction.MobileHotspot`` entry, stored in the per-user Unpinned
+list, and Windows 11 22H2+ also honours the SimplifyQuickSettings policy, which
+reduces Quick Settings to Wi-Fi, Bluetooth, Accessibility and VPN buttons.
 
 LanCmd starts and stops the hotspot through NetworkOperatorTetheringManager,
-which uses neither entry point, so LanCmd keeps full control while both UI
-entries are hidden. Every change is written to the registry and is reversible.
+which uses none of those entry points, so LanCmd keeps full control while the
+UI entries are hidden. Every change is written to the registry and is reversible.
 """
 import json
 import os
@@ -23,8 +24,18 @@ QUICK_ACTION = "Microsoft.QuickAction.MobileHotspot"
 POLICY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
 POLICY_NAME = "SettingsPageVisibility"
 QUICK_PATH = r"Control Panel\Quick Actions\Control Center\Unpinned"
+SIMPLIFY_PATH = r"Software\Policies\Microsoft\Windows\Explorer"
+SIMPLIFY_NAME = "SimplifyQuickSettings"
+WINDOWS_11_22H2 = 22621
 
 NOT_SUPPORTED = "当前 Windows 不支持隐藏移动热点入口"
+
+
+def _build():
+    if os.name != "nt":
+        return 0
+    import sys
+    return getattr(sys.getwindowsversion(), "build", 0)
 
 
 def _admin():
@@ -46,13 +57,25 @@ class Registry:
         try:
             with winreg.OpenKey(self._hive(hive), path, 0, winreg.KEY_QUERY_VALUE) as key:
                 value, kind = winreg.QueryValueEx(key, name)
-            return value, "string" if kind == winreg.REG_SZ else "other"
+            named = "string" if kind == winreg.REG_SZ else "dword" if kind == winreg.REG_DWORD else "other"
+            return value, named
         except FileNotFoundError:
             return None, None
 
+    def exists(self, hive, path, name):
+        # QueryValueEx returns None for an existing REG_NONE value with no data,
+        # which is exactly how Explorer stores an unpinned Quick Settings item.
+        import winreg
+        try:
+            with winreg.OpenKey(self._hive(hive), path, 0, winreg.KEY_QUERY_VALUE) as key:
+                winreg.QueryValueEx(key, name)
+            return True
+        except FileNotFoundError:
+            return False
+
     def write(self, hive, path, name, value, kind):
         import winreg
-        types = {"string": winreg.REG_SZ, "none": winreg.REG_NONE}
+        types = {"string": winreg.REG_SZ, "dword": winreg.REG_DWORD, "none": winreg.REG_NONE}
         with winreg.CreateKeyEx(self._hive(hive), path, 0, winreg.KEY_SET_VALUE) as key:
             winreg.SetValueEx(key, name, 0, types[kind], value)
 
@@ -112,17 +135,18 @@ def describe(hidden, quick):
     if hidden:
         return "系统设置页已隐藏，快速设置入口仍显示"
     if quick:
-        return "快速设置入口已取消固定，系统设置页仍可访问"
+        return "快速设置入口已隐藏，系统设置页仍可访问"
     return "系统设置页与快速设置入口均可见"
 
 
 class HotspotVisibility:
     """Persist the hidden/visible state of the two system hotspot entries."""
 
-    def __init__(self, path, registry=None, admin=None):
+    def __init__(self, path, registry=None, admin=None, build=None):
         self.path = Path(path)
         self.registry = registry or Registry()
         self.admin = admin or _admin
+        self.build = build or _build
         self.lock = threading.RLock()
 
     def _record(self):
@@ -163,24 +187,50 @@ class HotspotVisibility:
         return text, page_hidden(text)
 
     def _quick(self):
-        value, _ = self.registry.read("user", QUICK_PATH, QUICK_ACTION)
-        return value is not None
+        return self.registry.exists("user", QUICK_PATH, QUICK_ACTION)
+
+    def _simplified(self):
+        value, kind = self.registry.read("machine", SIMPLIFY_PATH, SIMPLIFY_NAME)
+        return kind == "dword" and value == 1
+
+    def _supports_simplify(self):
+        return self.build() >= WINDOWS_11_22H2
+
+    def _heal(self, hidden):
+        # Upgrades from 4.5.0 only wrote the unpinned record. Finish a hide that
+        # LanCmd owns once the Windows 11 simplified layout is available.
+        if hidden and self._supports_simplify() and not self._simplified():
+            record = self._record()
+            if record.get("quick_action") is True:
+                try:
+                    self.registry.write("machine", SIMPLIFY_PATH, SIMPLIFY_NAME, 1, "dword")
+                    record["simplify"] = True
+                    self._store(record)
+                except OSError:
+                    pass
 
     def status(self):
         with self.lock:
             try:
                 text, hidden = self._read()
+                self._heal(hidden)
                 quick = self._quick()
+                simplified = self._simplified()
             except (OSError, ValueError) as exc:
                 return dict(supported=False, hidden=False, quick_action_hidden=False,
+                            quick_action_unpinned=False, quick_settings_simplified=False,
                             page_value="", notice=str(exc) or NOT_SUPPORTED, message="")
             notice = ""
             if text.lower().startswith("showonly:"):
                 notice = "移动热点页面由 showonly 策略控制" + ("（已隐藏）" if hidden else "（当前可见）")
-            message = describe(hidden, quick)
-            if hidden or quick:
+            hidden_quick = quick or simplified
+            message = describe(hidden, hidden_quick)
+            if simplified:
+                message += "（快速设置已简化）"
+            if hidden or hidden_quick:
                 message += "；LanCmd 仍可正常开关热点"
-            return dict(supported=True, hidden=hidden, quick_action_hidden=quick,
+            return dict(supported=True, hidden=hidden, quick_action_hidden=hidden_quick,
+                        quick_action_unpinned=quick, quick_settings_simplified=simplified,
                         page_value=text, notice=notice, message=message)
 
     def set_hidden(self, enabled):
@@ -209,19 +259,39 @@ class HotspotVisibility:
                 record["quick_action"] = False
                 self._store(record)
                 changed = True
+            if enabled and self._supports_simplify() and not self._simplified():
+                self.registry.write("machine", SIMPLIFY_PATH, SIMPLIFY_NAME, 1, "dword")
+                record["simplify"] = True
+                self._store(record)
+                changed = True
+            elif not enabled and self._simplified() and record.get("simplify") is True:
+                self.registry.delete("machine", SIMPLIFY_PATH, SIMPLIFY_NAME)
+                record["simplify"] = False
+                self._store(record)
+                changed = True
             text, hidden = self._read()
-            quick = self._quick()
-            if not enabled and quick and record.get("quick_action") is not True:
-                notice = "快捷设置入口原本已取消固定，非 LanCmd 设置，未自动恢复"
+            unpinned = self._quick()
+            simplified = self._simplified()
+            quick = unpinned or simplified
+            if not enabled and quick:
+                if unpinned and record.get("quick_action") is not True:
+                    notice = "快捷设置入口原本已隐藏（非 LanCmd 设置），未自动恢复"
+                if simplified and record.get("simplify") is not True:
+                    notice = "快速设置已由其他策略简化，未自动恢复"
+            extra = ""
+            if enabled and simplified and record.get("simplify") is True:
+                extra = "已同时启用 Windows 简化快速设置（快速设置只保留 Wi-Fi、蓝牙、辅助功能和 VPN 按钮）"
             confirmed = hidden == enabled and quick == enabled
             if confirmed:
                 message = ("已隐藏 Windows 移动热点入口：" + describe(hidden, quick) +
                            "；LanCmd 仍可正常开关热点。桌面与快速设置需重新登录或重启资源管理器后刷新"
                            if enabled else "已恢复 Windows 移动热点入口：" + describe(hidden, quick))
-                if notice:
-                    message += "。" + notice
+                for note in (extra, notice):
+                    if note:
+                        message += "。" + note
             else:
                 message = ("未能完全" + ("隐藏" if enabled else "恢复") + "移动热点入口：" +
                            describe(hidden, quick) + ("；" + notice if notice else ""))
             return dict(confirmed=confirmed, hidden=hidden, quick_action_hidden=quick,
+                        quick_action_unpinned=unpinned, quick_settings_simplified=simplified,
                         page_value=text, changed=changed, notice=notice, message=message)

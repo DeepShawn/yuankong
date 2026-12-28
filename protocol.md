@@ -22,16 +22,16 @@ UDP 47824 做发现，TCP 47823 做命令。帧 = 一行 UTF-8 JSON，以 `\n` �
 
 ### `camera_alerts`
 
-安卓以独立连接完成 `hello`，并在主连接失效时停止订阅。提醒状态仅属于发起请求的 TCP 连接，其他连接即使使用同一 `client_id` 也无法读取或停止。一个接收端同时只接受一个提醒，Windows 每 15 秒最多弹出一次确认框。
+安卓以独立连接完成 `hello`，并在主连接失效时停止订阅。提醒状态仅属于发起请求的 TCP 连接，其他连接即使使用同一 `client_id` 也无法读取或停止。一个接收端同时只接受一个提醒，开始监测时不要求电脑确认。
 
 | `action` | 行为 |
 | --- | --- |
 | `list` | 返回 `items`，每项有 `name` 和 `device_id`。标识为 Media Foundation 设备符号链接经 casefold 后的 UTF-8 SHA-256 十六进制值。 |
-| `start` | 必填 `device_id`。重新枚举和匹配设备，向电脑用户请求确认。60 秒未确认则取消。 |
+| `start` | 必填 `device_id`。重新枚举和匹配设备后直接开始监测；电脑端只弹出可关闭的提醒窗口，不作为启动条件。 |
 | `status` | 读取本次提醒状态并续期。安卓每 1.5 秒读取一次。电脑上超过 45 秒未收到保活信号会停止。 |
 | `stop` | 释放本连接持有的提醒，返回 `status=stopped`。断开此连接也会释放。 |
 
-`start` 和 `status` 返回 `status`。有会话时还包含 `device_id`、`active` 和 `sequence`。状态为 `pending` 时等待电脑确认，`watching` 时才报告视频流状态。每次从空闲转为使用，`sequence` 增加 1。首次报告已经在用时也计 1。安卓比较计数，仅对新增使用弹出通知，同一轮询间隔内多次开启会合并显示。结束状态包括 `denied`、`missing`、`unsupported`、`error` 和 `stopped`。
+`start` 和 `status` 返回 `status`。有会话时还包含 `device_id`、`active` 和 `sequence`。状态为 `pending` 时正在启动监测，`watching` 时才报告视频流状态。每次从空闲转为使用，`sequence` 增加 1。首次报告已经在用时也计 1。安卓比较计数，仅对新增使用弹出通知，同一轮询间隔内多次开启会合并显示。结束状态包括 `missing`、`unsupported`、`error` 和 `stopped`（`denied` 仅作旧版兼容）。
 
 监听使用 [IMFSensorActivityMonitor](https://learn.microsoft.com/windows/win32/api/mfidl/nn-mfidl-imfsensoractivitymonitor)，只查询指定的设备。系统没有上报该设备的回调不改变状态。不传输进程信息或音视频，也不创建摄像头共享会话。提醒授权不改变现有协议的连接权限，通信仍需可信网络。
 

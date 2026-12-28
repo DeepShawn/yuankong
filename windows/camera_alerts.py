@@ -89,7 +89,6 @@ class CameraAlerts:
     def __init__(self, executable):
         self.executable = executable
         self.slot = threading.Lock()
-        self.next_prompt = 0.0
 
     def inventory(self):
         if os.name != "nt" or not os.path.isfile(self.executable):
@@ -147,17 +146,14 @@ class CameraAlerts:
             if not isinstance(ident, str) or len(ident) != 64:
                 raise ValueError("请选择一台摄像头")
             if not self.slot.acquire(blocking=False):
-                raise ValueError("此电脑已有提醒或确认请求，请先在电脑端停止")
+                raise ValueError("此电脑已有摄像头提醒，请先在手机停止")
             try:
-                if time.monotonic() < self.next_prompt:
-                    raise ValueError("请稍后重试，电脑端每 15 秒仅允许一次确认请求")
                 source = self.inventory().get(ident)
                 if source is None:
                     raise ValueError("此摄像头已断开，请刷新设备列表")
                 peer = str(ipaddress.ip_address(state.peer))
                 watch = Watch(ident)
                 state.camera_watch = watch
-                self.next_prompt = time.monotonic() + 15
                 threading.Thread(target=self._monitor, args=(watch, peer, source[1]),
                                  name="camera-alerts", daemon=True).start()
             except Exception:

@@ -9,7 +9,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'windows'))
 from hotspot_visibility import (HotspotVisibility, POLICY_NAME, POLICY_PATH, QUICK_ACTION,
-                                QUICK_PATH, page_hidden, policy_value)
+                                QUICK_PATH, SIMPLIFY_NAME, SIMPLIFY_PATH, page_hidden,
+                                policy_value)
 from network_management import NetworkAuthorization, NetworkManagement, WindowsNetwork, validate
 
 
@@ -18,11 +19,17 @@ class Error(Exception):
 
 
 class FakeRegistry:
+    """Mimics winreg: an empty REG_NONE reads back as (None, ...) but still exists."""
+
     def __init__(self):
         self.data = {}
 
     def read(self, hive, path, name):
-        return self.data.get((hive, path, name), (None, None))
+        value, kind = self.data.get((hive, path, name), (None, None))
+        return (None, "other") if kind == "none" else (value, kind)
+
+    def exists(self, hive, path, name):
+        return (hive, path, name) in self.data
 
     def write(self, hive, path, name, value, kind):
         self.data[(hive, path, name)] = (value, kind)
@@ -38,13 +45,14 @@ class HotspotVisibilityTest(unittest.TestCase):
         self.folder = Path(folder.name)
         self.registry = FakeRegistry()
         self.view = HotspotVisibility(self.folder / 'hotspot-visibility.json',
-                                      registry=self.registry, admin=lambda: True)
+                                      registry=self.registry, admin=lambda: True,
+                                      build=lambda: 19045)
 
     def policy(self):
         return self.registry.read('machine', POLICY_PATH, POLICY_NAME)[0]
 
     def unpinned(self):
-        return self.registry.read('user', QUICK_PATH, QUICK_ACTION)[0] is not None
+        return self.registry.exists('user', QUICK_PATH, QUICK_ACTION)
 
     def test_hide_appends_to_existing_policy_and_restores_only_its_page(self):
         self.registry.write('machine', POLICY_PATH, POLICY_NAME, 'hide:network-proxy', 'string')
@@ -83,6 +91,7 @@ class HotspotVisibilityTest(unittest.TestCase):
 
     def test_quick_action_unpinned_elsewhere_is_never_restored_by_lancmd(self):
         self.registry.write('user', QUICK_PATH, QUICK_ACTION, b'', 'none')
+        self.assertTrue(self.view.status()['quick_action_hidden'])
         result = self.view.set_hidden(True)
         self.assertTrue(result['confirmed'])
         self.assertTrue(result['quick_action_hidden'])
@@ -97,8 +106,9 @@ class HotspotVisibilityTest(unittest.TestCase):
         self.registry.write('user', QUICK_PATH, 'Microsoft.QuickAction.WiFi', b'', 'none')
         self.view.set_hidden(True)
         self.view.set_hidden(False)
+        self.assertTrue(self.registry.exists('user', QUICK_PATH, 'Microsoft.QuickAction.WiFi'))
         self.assertEqual((b'', 'none'),
-                         self.registry.read('user', QUICK_PATH, 'Microsoft.QuickAction.WiFi'))
+                         self.registry.data[('user', QUICK_PATH, 'Microsoft.QuickAction.WiFi')])
         self.assertIsNone(self.policy())
 
     def test_admin_and_explicit_boolean_are_required_before_any_change(self):
@@ -132,6 +142,58 @@ class HotspotVisibilityTest(unittest.TestCase):
         status = self.view.status()
         self.assertFalse(status['supported'])
         self.assertIn('registry unavailable', status['notice'])
+
+
+class SimplifyQuickSettingsTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.registry = FakeRegistry()
+        self.view = HotspotVisibility(Path(folder.name) / 'hotspot-visibility.json',
+                                      registry=self.registry, admin=lambda: True,
+                                      build=lambda: 26100)
+
+    def simplify(self):
+        return self.registry.read('machine', SIMPLIFY_PATH, SIMPLIFY_NAME)
+
+    def test_windows_11_enables_and_restores_simplified_quick_settings(self):
+        result = self.view.set_hidden(True)
+        self.assertTrue(result['confirmed'])
+        self.assertTrue(result['quick_settings_simplified'])
+        self.assertEqual((1, 'dword'), self.simplify())
+        self.assertIn('简化快速设置', result['message'])
+        status = self.view.status()
+        self.assertTrue(status['quick_action_hidden'])
+        self.assertTrue(status['quick_settings_simplified'])
+        result = self.view.set_hidden(False)
+        self.assertTrue(result['confirmed'])
+        self.assertEqual((None, None), self.simplify())
+        self.assertFalse(self.view.status()['quick_settings_simplified'])
+
+    def test_windows_10_never_writes_the_windows_11_policy(self):
+        old = HotspotVisibility(self.view.path, registry=self.registry,
+                                admin=lambda: True, build=lambda: 19045)
+        result = old.set_hidden(True)
+        self.assertTrue(result['confirmed'])
+        self.assertEqual((None, None), self.simplify())
+        self.assertTrue(result['quick_action_unpinned'])
+        self.assertFalse(result['quick_settings_simplified'])
+
+    def test_upgraded_install_finishes_hiding_quick_settings(self):
+        old = HotspotVisibility(self.view.path, registry=self.registry,
+                                admin=lambda: True, build=lambda: 19045)
+        old.set_hidden(True)
+        self.assertFalse(old.status()['quick_settings_simplified'])
+        status = self.view.status()
+        self.assertTrue(status['quick_settings_simplified'])
+        self.assertEqual((1, 'dword'), self.simplify())
+
+    def test_policy_created_elsewhere_is_never_removed_on_restore(self):
+        self.registry.write('machine', SIMPLIFY_PATH, SIMPLIFY_NAME, 1, 'dword')
+        result = self.view.set_hidden(False)
+        self.assertFalse(result['confirmed'])
+        self.assertEqual((1, 'dword'), self.simplify())
+        self.assertIn('其他策略', result['notice'])
 
 
 class PolicyValueTest(unittest.TestCase):
@@ -210,7 +272,7 @@ class EntryOperationTest(unittest.TestCase):
         self.assertTrue(result['confirmed'])
         self.assertTrue(result['hidden'])
         self.assertIsNotNone(registry.read('machine', POLICY_PATH, POLICY_NAME)[0])
-        self.assertIsNotNone(registry.read('user', QUICK_PATH, QUICK_ACTION)[0])
+        self.assertTrue(registry.exists('user', QUICK_PATH, QUICK_ACTION))
 
 
 class FakeNetwork:

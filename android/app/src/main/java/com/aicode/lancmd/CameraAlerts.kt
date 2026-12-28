@@ -138,7 +138,7 @@ internal object CameraAlerts {
                     checkOrigin()
                     if (!response.optBoolean("ok")) throw IOException(response.optString("error", "提醒请求失败"))
                     when (response.getString("status")) {
-                        "pending" -> message = "请在 $computer 上核对设备编号，并在 60 秒内确认"
+                        "pending" -> message = "正在启动 $computer 上的摄像头监测…"
                         "watching" -> {
                             val count = events.consume(response)
                             val active = response.optBoolean("active")
@@ -150,7 +150,7 @@ internal object CameraAlerts {
                             }
                         }
                         "stopped" -> { message = "电脑端已停止提醒"; break }
-                        "denied" -> throw IOException("电脑端未同意或确认超时")
+                        "denied" -> throw IOException("电脑端未同意摄像头提醒")
                         "missing" -> throw IOException("摄像头已断开，请重新选择")
                         "unsupported" -> throw IOException("此 Windows 版本不支持摄像头活动监测")
                         else -> throw IOException("监测中断，请检查 Windows 媒体功能和摄像头驱动")

@@ -49,7 +49,7 @@ class CameraAlertsActivity : WorkspaceActivity() {
     private fun Screen() = Page("摄像头访问提醒") {
         val camera = CameraAlerts.selected
         SectionCard("本次连接") {
-            Note("选择摄像头并在电脑上确认。只检测视频流状态，不采集画面。断线或切换电脑后需重新开启。")
+            Note("选择摄像头后开始提醒，无需电脑确认。只检测视频流状态，不采集画面。断线或切换电脑后需重新开启。")
             if (camera != null) InfoItem("已选摄像头", camera.label)
             if (CameraAlerts.message.isNotBlank()) StatusNote(CameraAlerts.message, CameraAlerts.failed)
             if (camera != null) Action("停止提醒", primary = true) { CameraAlerts.stop() }

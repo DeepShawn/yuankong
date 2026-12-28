@@ -566,6 +566,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
         val supported=entry.optBoolean("supported",false)
         val hidden=entry.optBoolean("hidden",false)
         val quick=entry.optBoolean("quick_action_hidden",false)
+        val simplified=entry.optBoolean("quick_settings_simplified",false)
         SectionCard("系统热点入口") {
             SuperSwitch(
                 checked = hidden,
@@ -574,15 +575,15 @@ class NetworkManagementActivity : WorkspaceActivity() {
                 summary = "隐藏系统设置页和快速设置中的移动热点入口，LanCmd 仍可开关热点。",
                 onCheckedChange = { next ->
                     ask("hide_entry",JSONObject().put("enabled",next),
-                        if(next) "隐藏 Windows 设置页和快速设置中的移动热点入口；热点功能、LanCmd 的启停、保活和定时不受影响。重新登录或重启资源管理器后刷新显示。"
+                        if(next) "隐藏 Windows 设置页和快速设置中的移动热点入口；Windows 11 会同时启用简化快速设置（只保留 Wi-Fi、蓝牙、辅助功能和 VPN 按钮）。热点功能、LanCmd 的启停、保活和定时不受影响。重新登录或重启资源管理器后刷新显示。"
                         else "恢复 Windows 设置页和快速设置中的移动热点入口。")
                 }
             )
             when {
                 entry.length()==0 -> Note("正在读取电脑端的系统入口状态")
                 !supported -> Note(entry.optString("notice").ifBlank{"当前 Windows 不支持隐藏系统热点入口"})
-                hidden -> Note(if(quick) "系统设置页已隐藏，快速设置入口已取消固定" else "系统设置页已隐藏，快速设置入口未确认隐藏")
-                else -> Note(if(quick) "快速设置入口已取消固定，系统设置页仍可访问" else "系统设置页和快速设置入口均可访问")
+                hidden -> Note(if(quick) "系统设置页已隐藏，快速设置入口已隐藏" + (if(simplified) "（已简化快速设置）" else "") else "系统设置页已隐藏，快速设置入口未确认隐藏")
+                else -> Note(if(quick) "快速设置入口已隐藏，系统设置页仍可访问" else "系统设置页和快速设置入口均可访问")
             }
             entry.optString("notice").takeIf{it.isNotBlank() && it!=noteText.value}?.let{Note(it)}
         }
