@@ -107,7 +107,7 @@ def policy_value(current, enabled):
     """Return (new value or None to delete, hidden after, notice) for SettingsPageVisibility."""
     text = current.strip() if isinstance(current, str) else ""
     if not text:
-        return ("hide:" + PAGE, True, "") if enabled else (None, False, "")
+        return ("Hide:" + PAGE, True, "") if enabled else (None, False, "")
     lower = text.lower()
     if lower.startswith("hide:"):
         items = _items(text[5:])
@@ -115,9 +115,9 @@ def policy_value(current, enabled):
         if enabled == present:
             return current, present, ""
         if enabled:
-            return "hide:" + ";".join(items + [PAGE]), True, ""
+            return "Hide:" + ";".join(items + [PAGE]), True, ""
         kept = [item for item in items if item.lower() != PAGE]
-        return ("hide:" + ";".join(kept), False, "") if kept else (None, False, "")
+        return ("Hide:" + ";".join(kept), False, "") if kept else (None, False, "")
     if lower.startswith("showonly:"):
         present = PAGE in {item.lower() for item in _items(lower[9:])}
         hidden = not present
@@ -177,14 +177,20 @@ class HotspotVisibility:
                 except OSError:
                     pass
 
-    def _read(self):
-        value, kind = self.registry.read("machine", POLICY_PATH, POLICY_NAME)
+    def _policy(self, scope):
+        value, kind = self.registry.read(scope, POLICY_PATH, POLICY_NAME)
         text = value.strip() if isinstance(value, str) else ""
         if value is not None and kind != "string":
             raise ValueError("SettingsPageVisibility 不是字符串，未修改")
         if text and not text.lower().startswith(("hide:", "showonly:")):
             raise ValueError("现有 SettingsPageVisibility 策略格式无法识别，未修改")
         return text, page_hidden(text)
+
+    def _read(self):
+        machine, machine_hidden = self._policy("machine")
+        user, user_hidden = self._policy("user")
+        text = machine or user
+        return text, machine_hidden or user_hidden, {"machine": (machine, machine_hidden), "user": (user, user_hidden)}
 
     def _quick(self):
         return self.registry.exists("user", QUICK_PATH, QUICK_ACTION)
@@ -209,10 +215,28 @@ class HotspotVisibility:
                 except OSError:
                     pass
 
+    def _normalize(self, scopes):
+        # 4.5.0/4.5.1 wrote only HKLM with a lowercase prefix. Once a hide is on,
+        # make sure both policy scopes use the documented Hide: string.
+        for scope in ("machine", "user"):
+            current, hidden = scopes[scope]
+            if hidden:
+                target = ("Hide:" + current[5:]) if current.lower().startswith("hide:") else current
+            else:
+                target, _, _ = policy_value(current, True)
+            if target != current:
+                try:
+                    self.registry.write(scope, POLICY_PATH, POLICY_NAME, target, "string")
+                except OSError:
+                    pass
+
     def status(self):
         with self.lock:
             try:
-                text, hidden = self._read()
+                text, hidden, scopes = self._read()
+                if hidden:
+                    self._normalize(scopes)
+                    text, hidden, scopes = self._read()
                 self._heal(hidden)
                 quick = self._quick()
                 simplified = self._simplified()
@@ -221,7 +245,7 @@ class HotspotVisibility:
                             quick_action_unpinned=False, quick_settings_simplified=False,
                             page_value="", notice=str(exc) or NOT_SUPPORTED, message="")
             notice = ""
-            if text.lower().startswith("showonly:"):
+            if any(value.lower().startswith("showonly:") for value, _ in scopes.values()):
                 notice = "移动热点页面由 showonly 策略控制" + ("（已隐藏）" if hidden else "（当前可见）")
             hidden_quick = quick or simplified
             message = describe(hidden, hidden_quick)
@@ -239,15 +263,20 @@ class HotspotVisibility:
         if not self.admin():
             raise ValueError("隐藏或恢复系统移动热点入口需要管理员接收端；未自动提权")
         with self.lock:
-            current, _ = self._read()
-            new, _, notice = policy_value(current, enabled)
+            _, _, scopes = self._read()
             changed = False
-            if new != current:
-                if new is None:
-                    self.registry.delete("machine", POLICY_PATH, POLICY_NAME)
-                else:
-                    self.registry.write("machine", POLICY_PATH, POLICY_NAME, new, "string")
-                changed = True
+            notice = ""
+            for scope in ("machine", "user"):
+                current, _ = scopes[scope]
+                new, _, warning = policy_value(current, enabled)
+                if warning:
+                    notice = warning
+                if new != current:
+                    if new is None:
+                        self.registry.delete(scope, POLICY_PATH, POLICY_NAME)
+                    else:
+                        self.registry.write(scope, POLICY_PATH, POLICY_NAME, new, "string")
+                    changed = True
             record = self._record()
             if enabled and not self._quick():
                 self.registry.write("user", QUICK_PATH, QUICK_ACTION, b"", "none")
@@ -269,7 +298,7 @@ class HotspotVisibility:
                 record["simplify"] = False
                 self._store(record)
                 changed = True
-            text, hidden = self._read()
+            text, hidden, _ = self._read()
             unpinned = self._quick()
             simplified = self._simplified()
             quick = unpinned or simplified

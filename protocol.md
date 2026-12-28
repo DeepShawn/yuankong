@@ -27,7 +27,7 @@ UDP 47824 做发现，TCP 47823 做命令。帧 = 一行 UTF-8 JSON，以 `\n` �
 | `action` | 行为 |
 | --- | --- |
 | `list` | 返回 `items`，每项有 `name` 和 `device_id`。标识为 Media Foundation 设备符号链接经 casefold 后的 UTF-8 SHA-256 十六进制值。 |
-| `start` | 必填 `device_id`。重新枚举和匹配设备后直接开始监测；电脑端只弹出可关闭的提醒窗口，不作为启动条件。 |
+| `start` | 必填 `device_id`。重新枚举和匹配设备后直接开始监测，电脑端不弹窗。 |
 | `status` | 读取本次提醒状态并续期。安卓每 1.5 秒读取一次。电脑上超过 45 秒未收到保活信号会停止。 |
 | `stop` | 释放本连接持有的提醒，返回 `status=stopped`。断开此连接也会释放。 |
 

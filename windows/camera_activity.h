@@ -105,34 +105,23 @@ static void list() {
     std::printf("]\n");
 }
 
-// The notice dialog pumps this thread's timer. Losing the parent or the
-// phone's heartbeat closes it, including on agent crash.
-static ULONGLONG lastPulse;
-static BOOL CALLBACK closeDialog(HWND window, LPARAM) {
-    wchar_t className[32] = {};
-    GetClassNameW(window, className, 32);
-    if (lstrcmpW(className, L"#32770") == 0) EndDialog(window, IDCANCEL);
-    return TRUE;
-}
-
-static void CALLBACK checkParent(HWND, UINT, UINT_PTR, DWORD) {
-    HANDLE pipe = GetStdHandle(STD_INPUT_HANDLE);
+// Monitoring runs without any window. The phone's heartbeat keeps it alive;
+// a broken pipe or 45 seconds without a heartbeat ends it.
+static bool heartbeat(HANDLE pipe, ULONGLONG &lastPulse) {
     DWORD available = 0;
-    bool alive = PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) != FALSE;
-    if (alive && available) {
+    if (PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) == FALSE) return false;
+    if (available) {
         char buffer[64];
         DWORD size = 0;
-        alive = ReadFile(pipe, buffer, sizeof(buffer), &size, nullptr) && size;
-        if (alive) lastPulse = GetTickCount64();
+        if (!ReadFile(pipe, buffer, sizeof(buffer), &size, nullptr) || !size) return false;
+        lastPulse = GetTickCount64();
     }
-    auto now = GetTickCount64();
-    if (!alive || now - lastPulse > 45000) {
-        // GetActiveWindow may be null while the user is in another app.
-        EnumThreadWindows(GetCurrentThreadId(), closeDialog, 0);
-    }
+    return GetTickCount64() - lastPulse <= 45000;
 }
 
 static void watch(const char *peer, const char *shortId) {
+    (void)peer;
+    (void)shortId;
     char input[8192] = {};
     if (!std::fgets(input, sizeof(input), stdin) || !std::strchr(input, '\n')) throw E_INVALIDARG;
     input[std::strcspn(input, "\r\n")] = 0;
@@ -149,27 +138,22 @@ static void watch(const char *peer, const char *shortId) {
             break;
         }
     }
+    (void)name;
     if (link.empty()) { emit("missing"); return; }
     HMODULE lib = LoadLibraryExW(L"mfsensorgroup.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     using Factory = HRESULT (WINAPI *)(IMFSensorActivitiesReportCallback*, IMFSensorActivityMonitor**);
     auto create = lib ? reinterpret_cast<Factory>(GetProcAddress(lib, "MFCreateSensorActivityMonitor")) : nullptr;
     if (!create) { emit("unsupported"); return; }
 
-    std::wstring address(peer, peer + std::strlen(peer));
-    std::wstring tag(shortId, shortId + std::strlen(shortId));
-    std::wstring details = L"摄像头　" + name + L" · " + tag + L"\n请求来源　" + address;
-    lastPulse = GetTickCount64();
-    auto timer = SetTimer(nullptr, 0, 500, checkParent);
-    if (!timer) throw E_FAIL;
     Com<IMFSensorActivitiesReportCallback> listener;
     *listener.put() = new Callback(link);
     Com<IMFSensorActivityMonitor> monitor;
     check(create(listener.get(), monitor.put()));
     check(monitor->Start());
     emit("ready");
-    const auto notice = details + L"\n\n正在发送访问提醒。点击“确定”或关闭此窗口即可停止。";
-    MessageBoxW(nullptr, notice.c_str(), L"LanCmd · 摄像头访问提醒已开启", MB_OK | MB_ICONINFORMATION);
-    KillTimer(nullptr, timer);
+    ULONGLONG lastPulse = GetTickCount64();
+    HANDLE pipe = GetStdHandle(STD_INPUT_HANDLE);
+    while (heartbeat(pipe, lastPulse)) Sleep(500);
     monitor->Stop();
     Com<IMFShutdown> shutdown;
     if (SUCCEEDED(monitor->QueryInterface(IID_IMFShutdown, reinterpret_cast<void**>(shutdown.put()))))

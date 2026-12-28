@@ -60,22 +60,38 @@ class HotspotVisibilityTest(unittest.TestCase):
         self.assertTrue(result['confirmed'])
         self.assertTrue(result['hidden'])
         self.assertTrue(result['quick_action_hidden'])
-        self.assertEqual('hide:network-proxy;network-mobilehotspot', self.policy())
+        self.assertEqual('Hide:network-proxy;network-mobilehotspot', self.policy())
         result = self.view.set_hidden(False)
         self.assertTrue(result['confirmed'])
         self.assertFalse(result['hidden'])
-        self.assertEqual('hide:network-proxy', self.policy())
+        self.assertEqual('Hide:network-proxy', self.policy())
         self.assertFalse(self.unpinned())
 
     def test_hide_creates_and_removes_only_its_own_policy_value(self):
         self.view.set_hidden(True)
-        self.assertEqual('hide:network-mobilehotspot', self.policy())
+        self.assertEqual('Hide:network-mobilehotspot', self.policy())
         self.assertTrue(self.unpinned())
         self.assertTrue(json.loads((self.folder / 'hotspot-visibility.json').read_text())['quick_action'])
         self.view.set_hidden(False)
         self.assertIsNone(self.policy())
         self.assertFalse(self.unpinned())
         self.assertFalse(json.loads((self.folder / 'hotspot-visibility.json').read_text())['quick_action'])
+
+    def test_lowercase_hide_from_previous_version_is_normalized_in_both_scopes(self):
+        self.registry.write('machine', POLICY_PATH, POLICY_NAME, 'hide:network-mobilehotspot', 'string')
+        status = self.view.status()
+        self.assertTrue(status['hidden'])
+        self.assertEqual('Hide:network-mobilehotspot',
+                         self.registry.read('machine', POLICY_PATH, POLICY_NAME)[0])
+        self.assertEqual('Hide:network-mobilehotspot',
+                         self.registry.read('user', POLICY_PATH, POLICY_NAME)[0])
+
+    def test_per_user_policy_scope_is_written_and_removed_too(self):
+        self.view.set_hidden(True)
+        self.assertEqual('Hide:network-mobilehotspot',
+                         self.registry.read('user', POLICY_PATH, POLICY_NAME)[0])
+        self.view.set_hidden(False)
+        self.assertIsNone(self.registry.read('user', POLICY_PATH, POLICY_NAME)[0])
 
     def test_showonly_policy_is_reported_and_never_modified(self):
         self.registry.write('machine', POLICY_PATH, POLICY_NAME, 'showonly:display;network-proxy', 'string')
@@ -208,12 +224,12 @@ class PolicyValueTest(unittest.TestCase):
     def test_enable_and_disable_are_inverse_on_extra_pages(self):
         value, hidden, _ = policy_value('hide:network-proxy', True)
         self.assertTrue(hidden)
-        self.assertEqual('hide:network-proxy;network-mobilehotspot', value)
+        self.assertEqual('Hide:network-proxy;network-mobilehotspot', value)
         value, hidden, _ = policy_value(value, False)
         self.assertFalse(hidden)
-        self.assertEqual('hide:network-proxy', value)
+        self.assertEqual('Hide:network-proxy', value)
         self.assertEqual((None, False, ''), policy_value('hide:network-mobilehotspot', False))
-        self.assertEqual(('hide:network-mobilehotspot', True, ''), policy_value(None, True))
+        self.assertEqual(('Hide:network-mobilehotspot', True, ''), policy_value(None, True))
 
 
 class EntryOperationTest(unittest.TestCase):
