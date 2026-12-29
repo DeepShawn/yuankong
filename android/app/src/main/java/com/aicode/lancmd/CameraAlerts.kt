@@ -170,6 +170,7 @@ internal object CameraAlerts {
                         while (true) {
                             coroutineContext.ensureActive()
                             if (!CameraNotification.enabled(app)) throw AlertStop("通知权限已关闭，已停止提醒")
+                            if (sameComputer(agentId, host, port) == null) throw IOException("连接已中断")
                             val response = channel.call("camera_alerts", request, 15_000)
                             if (!response.optBoolean("ok")) throw IOException(response.optString("error", "提醒请求失败"))
                             when (response.getString("status")) {
