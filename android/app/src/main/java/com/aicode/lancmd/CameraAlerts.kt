@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -88,7 +89,9 @@ internal class CameraEvents(private val deviceId: String) {
     }
 }
 
-/** Main-thread state outlives the settings screen, but never follows a reconnect. */
+private class AlertStop(message: String) : IOException(message)
+
+/** Main-thread state outlives the settings screen and survives reconnects. */
 internal object CameraAlerts {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val jobs = mutableMapOf<String, Job>()
@@ -114,54 +117,96 @@ internal object CameraAlerts {
         jobs[camera.id]?.cancel()
     }
 
+    /** Returns the current connection when it still points at the same computer. */
+    private fun sameComputer(agentId: String, host: String, port: Int): AgentClient? {
+        val status = ConnectionManager.snapshot()
+        val current = runCatching { ConnectionManager.sessionClient() }.getOrNull() ?: return null
+        val same = when {
+            agentId.isNotEmpty() && status.agentId.isNotEmpty() -> status.agentId == agentId
+            current.host == host && current.port == port -> true
+            else -> false
+        }
+        return current.takeIf { same }
+    }
+
     fun start(context: Context, origin: AgentClient, camera: AlertCamera) {
         if (selected.any { it.id == camera.id }) return
         val app = context.applicationContext
         val computer = ConnectionManager.snapshot().name.ifBlank { origin.host }
+        val agentId = ConnectionManager.snapshot().agentId
+        val host = origin.host
+        val port = origin.port
         val notifyId = CameraNotification.ID + (camera.id.hashCode() and 0x0FFF)
         selected = selected + camera
         failed = false
         message = "正在连接 $computer…"
+        LanCmdService.updateCameraAlerts(selected.size)
         val job = scope.launch {
-            // A dedicated socket per camera lets alerts arrive independently.
-            val channel = AgentClient(origin.host, origin.port)
-            fun checkOrigin() {
-                check(!origin.closed && ConnectionManager.sessionClient() === origin) {
-                    "电脑连接已改变，提醒已停止。请重新选择摄像头。"
-                }
-            }
+            var previousActive = false
+            var backoff = 1500L
             try {
-                checkOrigin()
-                check(CameraNotification.enabled(app)) { "请允许 LanCmd 发送摄像头通知" }
-                ConnectionManager.connectFeatureClient(channel, origin)
-                val events = CameraEvents(camera.id)
-                var request = JSONObject().put("action", "start").put("device_id", camera.id)
                 while (true) {
-                    checkOrigin()
-                    check(CameraNotification.enabled(app)) { "通知权限已关闭，已停止提醒" }
-                    val response = channel.call("camera_alerts", request, 15_000)
-                    checkOrigin()
-                    if (!response.optBoolean("ok")) throw IOException(response.optString("error", "提醒请求失败"))
-                    when (response.getString("status")) {
-                        "pending" -> message = "正在启动 $computer 上的 ${camera.label} 监测…"
-                        "watching" -> {
-                            val count = events.consume(response)
-                            val active = response.optBoolean("active")
-                            message = "${camera.label} · " + if (active) "$computer · 摄像头正在使用" else "$computer · 正在等待摄像头开启"
-                            if (count > 0) {
-                                val title = if (count > 1) "${camera.name} 已开启 $count 次" else "${camera.name} 已开启"
-                                val detail = "$computer · ${camera.label}" + if (active) "" else " · 使用已结束"
-                                CameraNotification.post(app, title, detail, notifyId)
-                            }
+                    coroutineContext.ensureActive()
+                    if (!CameraNotification.enabled(app)) throw AlertStop("通知权限已关闭，已停止提醒")
+                    val session = sameComputer(agentId, host, port)
+                    if (session == null) {
+                        val snap = ConnectionManager.snapshot()
+                        if (snap.state == ConnectionManager.State.STOPPED) {
+                            throw AlertStop("已断开，提醒已停止")
                         }
-                        "stopped" -> { message = "${camera.label} · 电脑端已停止提醒"; break }
-                        "denied" -> throw IOException("电脑端未同意摄像头提醒")
-                        "missing" -> throw IOException("摄像头已断开，请重新选择")
-                        "unsupported" -> throw IOException("此 Windows 版本不支持摄像头活动监测")
-                        else -> throw IOException("监测中断，请检查 Windows 媒体功能和摄像头驱动")
+                        if (agentId.isNotEmpty() && snap.agentId.isNotEmpty() && snap.agentId != agentId) {
+                            throw AlertStop("电脑连接已改变，提醒已停止。请重新选择摄像头。")
+                        }
+                        message = "${camera.label} · 连接中断，等待重新连接 $computer…"
+                        delay(1500)
+                        continue
                     }
-                    request = JSONObject().put("action", "status")
-                    delay(1500)
+                    val channel = AgentClient(session.host, session.port)
+                    try {
+                        ConnectionManager.connectFeatureClient(channel, session)
+                        val events = CameraEvents(camera.id)
+                        var request = JSONObject().put("action", "start").put("device_id", camera.id)
+                        var firstWatch = true
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            if (!CameraNotification.enabled(app)) throw AlertStop("通知权限已关闭，已停止提醒")
+                            val response = channel.call("camera_alerts", request, 15_000)
+                            if (!response.optBoolean("ok")) throw IOException(response.optString("error", "提醒请求失败"))
+                            when (response.getString("status")) {
+                                "pending" -> message = "正在启动 $computer 上的 ${camera.label} 监测…"
+                                "watching" -> {
+                                    backoff = 1500L
+                                    val count = events.consume(response)
+                                    val active = response.optBoolean("active")
+                                    message = "${camera.label} · " + if (active) "$computer · 摄像头正在使用" else "$computer · 正在等待摄像头开启"
+                                    if (count > 0 && !(firstWatch && previousActive && active)) {
+                                        val title = if (count > 1) "${camera.name} 已开启 $count 次" else "${camera.name} 已开启"
+                                        val detail = "$computer · ${camera.label}" + if (active) "" else " · 使用已结束"
+                                        showCameraAlert(app, title, detail, notifyId)
+                                    }
+                                    previousActive = active
+                                    firstWatch = false
+                                }
+                                "denied" -> throw AlertStop("电脑端未同意摄像头提醒")
+                                "missing" -> throw AlertStop("摄像头已断开，请重新选择")
+                                "unsupported" -> throw AlertStop("此 Windows 版本不支持摄像头活动监测")
+                                "stopped" -> throw IOException("提醒已停止，正在重新开始")
+                                else -> throw IOException("监测中断，请检查 Windows 媒体功能和摄像头驱动")
+                            }
+                            request = JSONObject().put("action", "status")
+                            delay(1500)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: AlertStop) {
+                        throw e
+                    } catch (e: Exception) {
+                        message = "${camera.label} · 连接中断，正在重连…"
+                        delay(backoff)
+                        backoff = minOf(backoff * 2, 8000)
+                    } finally {
+                        channel.close()
+                    }
                 }
             } catch (e: CancellationException) {
                 message = "${camera.label} · 已停止提醒"
@@ -170,10 +215,11 @@ internal object CameraAlerts {
                 failed = true
                 message = "${camera.label} · " + (e.message ?: "提醒已停止，请重新连接")
             } finally {
-                channel.close() // The receiver releases the local watch on EOF.
                 jobs.remove(camera.id)
                 selected = selected.filterNot { it.id == camera.id }
                 app.getSystemService(NotificationManager::class.java).cancel(notifyId)
+                if (selected.isEmpty()) CameraAlertOverlay.dismiss()
+                LanCmdService.updateCameraAlerts(selected.size)
             }
         }
         jobs[camera.id] = job

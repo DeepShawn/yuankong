@@ -29,6 +29,18 @@ class LanCmdService : Service(), ConnectionManager.Listener {
         var isRunning = false
             private set
 
+        @Volatile
+        private var cameraAlerts = 0
+
+        @Volatile
+        private var instance: LanCmdService? = null
+
+        /** 提醒数量显示在前台常驻通知里；服务没跑时由 Application 负责启动。 */
+        fun updateCameraAlerts(count: Int) {
+            cameraAlerts = count
+            instance?.postNotification()
+        }
+
         fun start(ctx: Context) {
             val intent = Intent(ctx, LanCmdService::class.java)
             try {
@@ -59,6 +71,7 @@ class LanCmdService : Service(), ConnectionManager.Listener {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         createChannel()
         ConnectionManager.addListener(this)
         ConnectionManager.start(this)
@@ -83,7 +96,7 @@ class LanCmdService : Service(), ConnectionManager.Listener {
      * Android 14+ 还要求先满足前台服务类型的前置条件，失败都会让进程直接崩溃。
      */
     private fun promoteToForeground(): Boolean = try {
-        startForeground(NOTIF_ID, buildNotification(lastText))
+        startForeground(NOTIF_ID, buildNotification(currentText()))
         true
     } catch (t: Throwable) {
         android.util.Log.w("LanCmd", "startForeground 失败: " + t.javaClass.simpleName)
@@ -108,9 +121,20 @@ class LanCmdService : Service(), ConnectionManager.Listener {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         isRunning = false
         ConnectionManager.removeListener(this)
         super.onDestroy()
+    }
+
+    /** Android 16 起带任务移除后仍尽量重建常驻服务。 */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (!isRunning) return
+        try {
+            startForegroundService(Intent(applicationContext, LanCmdService::class.java))
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onStatus(status: Status) {
@@ -128,10 +152,13 @@ class LanCmdService : Service(), ConnectionManager.Listener {
         if (kind == LogKind.ERROR) postNotification()
     }
 
+    private fun currentText(): String =
+        if (cameraAlerts > 0) "$lastText · 摄像头提醒 $cameraAlerts 台" else lastText
+
     private fun postNotification() {
         try {
             val nm = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            nm.notify(NOTIF_ID, buildNotification(lastText))
+            nm.notify(NOTIF_ID, buildNotification(currentText()))
         } catch (t: Throwable) {
             android.util.Log.w("LanCmd", "通知更新失败: " + t.javaClass.simpleName)
         }

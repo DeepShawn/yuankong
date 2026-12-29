@@ -109,6 +109,14 @@ object Prefs {
         sp(ctx).edit().putLong(KEY_UPDATE_CHECK, System.currentTimeMillis()).apply()
     }
 
+    fun cameraAlertStyle(ctx: Context): CameraAlertStyle =
+        CameraAlertStyle.entries.firstOrNull { it.name == sp(ctx).getString("camera_alert_style", null) }
+            ?: CameraAlertStyle.NOTIFICATION
+
+    fun saveCameraAlertStyle(ctx: Context, style: CameraAlertStyle) {
+        sp(ctx).edit().putString("camera_alert_style", style.name).apply()
+    }
+
     fun forget(ctx: Context) {
         sp(ctx).edit()
             .remove(KEY_TOKENS)

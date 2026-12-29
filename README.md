@@ -3,6 +3,8 @@
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
 电脑端由本机启动、停止接收服务；手机端开机即自动发现、**连接时自动登记凭据**、**掉线自动重连**。
 
+**4.5.7** · 摄像头访问提醒自动重连：连接中断后自动恢复监测，不再一断就停；新增提醒方式（系统通知 / 全屏提醒 / 屏幕中心弹窗，后两类可跨应用悬浮）；前台常驻通知显示提醒状态，新增后台常驻卡片与电池设置入口。[查看升级说明](docs/releases/v4.5.7.md)
+
 **4.5.6** · 摄像头访问提醒支持多台摄像头同时监测（每台独立提醒），多台手机/设备也可以同时监测；不再限制一台电脑只能有一个提醒。[查看升级说明](docs/releases/v4.5.6.md)
 
 **4.5.5** · Windows 10「快速操作」隐藏改为写入「网络 + 飞行模式」两项固定列表（不含移动热点），恢复时清空回到系统默认；升级后刷新会自动重写 4.5.4 写入的 19 项列表并重启资源管理器。[查看升级说明](docs/releases/v4.5.5.md)
@@ -95,10 +97,10 @@
 
 1.9.0：触屏输入暂停、桌面程序管理、文件打开/解压/预览、顺序延迟命令列表，以及全屏等比显示和虚拟键盘更新。
 
-- [下载 TesseraUI 4.5.6 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.6/LanCmd-4.5.6.apk)
-- [下载 LiquidUI 4.5.6 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.6/LanCmd-LiquidUI-4.5.6.apk)
-- [下载 Windows 4.5.6 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.5.6/LanCmd-Windows-4.5.6.zip)
-- [下载 4.5.6 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.5.6/SHA256SUMS-4.5.6.txt)
+- [下载 TesseraUI 4.5.7 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.7/LanCmd-4.5.7.apk)
+- [下载 LiquidUI 4.5.7 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.7/LanCmd-LiquidUI-4.5.7.apk)
+- [下载 Windows 4.5.7 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.5.7/LanCmd-Windows-4.5.7.zip)
+- [下载 4.5.7 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.5.7/SHA256SUMS-4.5.7.txt)
 
 从 4.3.0 起，每个 Release 同时提供 TesseraUI 版 `LanCmd-<版本>.apk` 和 LiquidUI 版 `LanCmd-LiquidUI-<版本>.apk`。TesseraUI 版可覆盖安装现有 LanCmd。两版可同时安装，各自保存连接、设置和历史，并在应用内更新到对应版本。LiquidUI 版的首页导航、连接卡片与工具库使用 [DeepShawn/LiquidUI](https://github.com/DeepShawn/LiquidUI)，命令输入、共享画面和各项功能页由安卓原生组件承载。
 
@@ -130,10 +132,10 @@
 ### 指定摄像头开启时收到手机通知
 
 1. 更新两端，确保 Windows 包含新版 `LanCmdCapture.exe` 和 `camera_alerts.py`。连接电脑，在安卓打开「工具库 → 音视频与录制 → 摄像头访问提醒」。
-2. 允许通知，点「发送测试通知」检查弹窗。若只出现在通知栏，请在「通知设置」中允许悬浮通知，并检查勿扰模式和后台限制。
+2. 允许通知，点「发送测试提醒」检查效果。若只出现在通知栏，请在「通知设置」中允许悬浮通知，并检查勿扰模式和后台限制。在「提醒方式」里可选择：系统通知（默认）、全屏提醒、屏幕中心弹窗；后两种会显示在其他应用上层，需要点「允许显示在其他应用上层」授权。
 3. 点选摄像头后直接开始监测，电脑端不弹窗。同名设备有独立编号。可以继续点选其他摄像头，多台摄像头同时监测（每台一条提醒），其他手机/设备也可以同时监测。
 4. 让电脑上的应用使用所选摄像头。开始传输视频时，手机会显示电脑名和摄像头名。持续使用只提醒一次，停止后再开启会再次提醒。开始监测时已在使用的设备也会提醒一次。
-5. 在手机上点对应摄像头的「停止」或「停止全部提醒」。退出设置页后仍可收到通知，断线、切换电脑或退出接收端会结束本次监测。可同时监测多台摄像头，多台手机也可以同时监测。重连后请重新选择。
+5. 在手机上点对应摄像头的「停止」或「停止全部提醒」。退出设置页后仍可收到通知；连接中断会自动重连继续监测，切换电脑或退出接收端会结束本次监测。可同时监测多台摄像头，多台手机也可以同时监测。重连后无需重新选择。手机后台由前台常驻服务保持，建议在电池设置里把 LanCmd 设为允许后台运行。
 
 该功能订阅 Windows Media Foundation 的设备活动状态，不打开摄像头，也不读取画面或应用名称。支持情况取决于 Windows 版本、媒体功能和摄像头驱动。未通过系统报告视频流的应用或设备可能不会触发通知。手机需要保持与电脑的连接，离线期间没有推送或补发。
 
