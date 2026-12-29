@@ -169,15 +169,16 @@ class CameraAndKernelTest {
             assertFalse(CameraAlerts.failed)
             compose.onNodeWithText(camera.label).performClick()
             controller.pause().stop().destroy()
-            waitFor { notifications.activeNotifications.any { it.id == CameraNotification.ID } }
-            val notice = notifications.activeNotifications.single { it.id == CameraNotification.ID }.notification
+            val noticeId = CameraNotification.ID + (camera.id.hashCode() and 0x0FFF)
+            waitFor { notifications.activeNotifications.any { it.id == noticeId } }
+            val notice = notifications.activeNotifications.single { it.id == noticeId }.notification
             assertEquals(CameraNotification.CHANNEL, notice.channelId)
             assertEquals(NotificationManager.IMPORTANCE_HIGH, notifications.getNotificationChannel(notice.channelId).importance)
             assertTrue(notice.extras.getString(Notification.EXTRA_TEXT)!!.contains(camera.name))
             assertEquals(camera.id, receiver.requests.single { it.optString("action") == "start" }.getString("device_id"))
             assertFalse(receiver.requests.any { it.optString("cmd") in setOf("camera", "screen", "session") })
             ConnectionManager.stop()
-            waitFor { CameraAlerts.selected == null && receiver.featureClosed }
+            waitFor { CameraAlerts.selected.isEmpty() && receiver.featureClosed }
             assertTrue(CameraAlerts.failed)
         }
     }
@@ -186,12 +187,12 @@ class CameraAndKernelTest {
         Receiver(deny = true).use { receiver ->
             shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
             CameraAlerts.start(app, receiver.primary, camera)
-            waitFor { CameraAlerts.selected == null }
+            waitFor { CameraAlerts.selected.isEmpty() }
             assertTrue(CameraAlerts.failed)
             assertTrue(receiver.requests.isEmpty())
             shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
             CameraAlerts.start(app, receiver.primary, camera)
-            waitFor { CameraAlerts.selected == null && receiver.featureClosed }
+            waitFor { CameraAlerts.selected.isEmpty() && receiver.featureClosed }
             assertTrue(CameraAlerts.message.contains("未同意"))
             assertTrue(notifications.activeNotifications.isEmpty())
             assertFalse(receiver.primary.closed)
