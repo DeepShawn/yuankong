@@ -1,5 +1,10 @@
 # 更新记录
 
+## 4.5.6
+
+- 摄像头访问提醒支持多台摄像头同时监测：安卓端可继续选择其他摄像头，每台摄像头独立提醒；Windows 端不再限制整台电脑只能有一个提醒，多台连接/手机可同时监测。
+- Android 安装版本号为 89，Windows 显示版本为 4.5.6，本地升级序列为 3.18.17。
+
 ## 4.5.5
 
 - Windows 10「快速操作」隐藏改为写入「网络 + 飞行模式」两项固定列表（`QuickActions_Launcher_AvailableNetworks`、`SystemSettings_Radio_IsAirplaneModeEnabled`），不再写入 19 项旧默认列表；恢复时清空回到系统默认。

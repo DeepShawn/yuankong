@@ -47,21 +47,27 @@ class CameraAlertsActivity : WorkspaceActivity() {
 
     @Composable
     private fun Screen() = Page("摄像头访问提醒") {
-        val camera = CameraAlerts.selected
+        val picked = CameraAlerts.selected
         SectionCard("本次连接") {
-            Note("选择摄像头后开始提醒，无需电脑确认。只检测视频流状态，不采集画面。断线或切换电脑后需重新开启。")
-            if (camera != null) InfoItem("已选摄像头", camera.label)
+            Note("选择摄像头后开始提醒，无需电脑确认。只检测视频流状态，不采集画面。可以同时监测多台摄像头；断线或切换电脑后需重新开启。")
+            picked.forEach { camera ->
+                InfoItem("已选摄像头", camera.label)
+                Action("停止 ${camera.label}", primary = true) { CameraAlerts.stop(camera) }
+            }
             if (CameraAlerts.message.isNotBlank()) StatusNote(CameraAlerts.message, CameraAlerts.failed)
-            if (camera != null) Action("停止提醒", primary = true) { CameraAlerts.stop() }
+            if (picked.size > 1) Action("停止全部提醒", primary = true) { CameraAlerts.stop() }
         }
-        if (camera == null) SectionCard("选择摄像头") {
+        SectionCard("选择摄像头") {
             cameras.forEach { item ->
-                Action(item.label, enabled = allowed && !busy, primary = true, modifier = Modifier.fillMaxWidth()) {
+                val running = picked.any { it.id == item.id }
+                Action(if (running) "${item.label}（监测中）" else item.label,
+                    enabled = allowed && !busy && !running, primary = !running, modifier = Modifier.fillMaxWidth()) {
                     val client = origin
                     if (client == null) status("请先连接电脑并重新打开此页", true)
                     else CameraAlerts.start(this@CameraAlertsActivity, client, item)
                 }
             }
+            if (cameras.isEmpty()) Note("未找到支持提醒的摄像头")
             Action("刷新列表", enabled = !busy) { refresh() }
         }
         SectionCard("手机通知") {

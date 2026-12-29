@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -80,7 +81,7 @@ class AlertTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.request("start", **params)
             launch.assert_not_called()
-            self.assertFalse(self.alerts.slot.locked())
+            self.assertIsNone(getattr(self.phone, "camera_watch", None))
 
     def test_consent_gate_deduplication_and_very_short_accesses(self):
         watch = Watch(self.first)
@@ -134,16 +135,60 @@ class AlertTests(unittest.TestCase):
                 self.assertEqual(["LanCmdCapture.exe", "watch", self.phone.peer, self.first[:8]], launch.call_args.args[0])
                 self.assertEqual(b"USB#A", child.stdin.getvalue().splitlines()[0])
                 self.assertEqual(1, self.request("status")["sequence"])
-                with self.assertRaises(ValueError):
-                    self.request("start", self.other, device_id=self.second)
             finally:
                 release.set()
-                self.assertTrue(self.alerts.slot.acquire(timeout=3))
-                self.alerts.slot.release()
+                for _ in range(60):
+                    if self.request("status")["status"] == "error":
+                        break
+                    time.sleep(0.05)
             self.assertEqual("error", self.request("status")["status"])
             self.assertTrue(child.stdin.closed)
             again = self.request("start", device_id=self.first)
             self.assertIn(again["status"], ("pending", "watching", "error"))
+
+    def test_two_connections_watch_two_cameras_at_the_same_time(self):
+        self.sources.reverse()
+        release = threading.Event()
+
+        def lines():
+            yield b"ready\n"
+            yield b"active\n"
+            release.wait(3)
+
+        def child_for(link):
+            child = mock.MagicMock()
+            child.__enter__.return_value = child
+            child.stdin = io.BytesIO()
+            child.stdout = lines()
+            return child
+
+        launches = []
+
+        def popen(argv, **kwargs):
+            launches.append((argv, kwargs))
+            return child_for(argv)
+
+        with mock.patch("subprocess.CREATE_NO_WINDOW", 0, create=True), \
+                mock.patch("camera_alerts.subprocess.Popen", side_effect=popen):
+            self.alerts.request(dict(action="start", device_id=self.first), self.phone, ValueError)
+            self.alerts.request(dict(action="start", device_id=self.second), self.other, ValueError)
+            for _ in range(60):
+                if (self.alerts.request(dict(action="status"), self.phone, ValueError)["status"] == "watching"
+                        and self.alerts.request(dict(action="status"), self.other, ValueError)["status"] == "watching"):
+                    break
+                time.sleep(0.05)
+            self.assertEqual(2, len(launches))
+            self.assertEqual(self.first[:8], launches[0][0][3])
+            self.assertEqual(self.second[:8], launches[1][0][3])
+            self.assertEqual("watching", self.alerts.request(dict(action="status"), self.phone, ValueError)["status"])
+            self.assertEqual("watching", self.alerts.request(dict(action="status"), self.other, ValueError)["status"])
+            self.assertEqual(1, self.alerts.request(dict(action="status"), self.phone, ValueError)["sequence"])
+            self.assertEqual(1, self.alerts.request(dict(action="status"), self.other, ValueError)["sequence"])
+            with self.assertRaises(ValueError):
+                self.alerts.request(dict(action="start", device_id=self.second), self.phone, ValueError)
+            release.set()
+            self.alerts.close(self.phone)
+            self.alerts.close(self.other)
 
     def test_declined_or_unsupported_watch_never_becomes_active(self):
         for reason in ("denied", "missing", "unsupported", "error"):

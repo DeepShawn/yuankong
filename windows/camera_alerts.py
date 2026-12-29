@@ -1,4 +1,5 @@
-"""Opt-in camera usage alerts. Each watch belongs to exactly one TCP connection."""
+"""Opt-in camera usage alerts. Each watch belongs to one TCP connection; several
+connections (and several cameras) can be watched at the same time."""
 import hashlib
 import ipaddress
 import json
@@ -75,7 +76,7 @@ class Watch:
                     pass
         if child:
             # EOF normally closes the native dialog within 500 ms. A stalled
-            # driver must not leave a monitor or hold the single watch slot.
+            # driver must not leave a monitor behind.
             try:
                 child.wait(timeout=2)
             except subprocess.TimeoutExpired:
@@ -88,7 +89,6 @@ class Watch:
 class CameraAlerts:
     def __init__(self, executable):
         self.executable = executable
-        self.slot = threading.Lock()
 
     def inventory(self):
         if os.name != "nt" or not os.path.isfile(self.executable):
@@ -120,8 +120,6 @@ class CameraAlerts:
                     watch.close()
         except (OSError, ValueError, subprocess.SubprocessError):
             watch.update("error")
-        finally:
-            self.slot.release()
 
     def request(self, query, state, error):
         action = query.get("action", "list")
@@ -145,20 +143,19 @@ class CameraAlerts:
             ident = query.get("device_id")
             if not isinstance(ident, str) or len(ident) != 64:
                 raise ValueError("请选择一台摄像头")
-            if not self.slot.acquire(blocking=False):
-                raise ValueError("此电脑已有摄像头提醒，请先在手机停止")
-            try:
-                source = self.inventory().get(ident)
-                if source is None:
-                    raise ValueError("此摄像头已断开，请刷新设备列表")
-                peer = str(ipaddress.ip_address(state.peer))
-                watch = Watch(ident)
-                state.camera_watch = watch
-                threading.Thread(target=self._monitor, args=(watch, peer, source[1]),
-                                 name="camera-alerts", daemon=True).start()
-            except Exception:
-                self.slot.release()
-                raise
+            existing = getattr(state, "camera_watch", None)
+            if existing is not None and existing.phase in ("pending", "watching"):
+                if existing.device_id == ident:
+                    return existing.status()
+                raise ValueError("当前连接已监测另一台摄像头，请先停止")
+            source = self.inventory().get(ident)
+            if source is None:
+                raise ValueError("此摄像头已断开，请刷新设备列表")
+            peer = str(ipaddress.ip_address(state.peer))
+            watch = Watch(ident)
+            state.camera_watch = watch
+            threading.Thread(target=self._monitor, args=(watch, peer, source[1]),
+                             name="camera-alerts", daemon=True).start()
             return watch.status()
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
             raise error(str(exc)) from exc
