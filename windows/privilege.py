@@ -3,7 +3,7 @@
 The receiver normally runs as the logged-in user. High-risk actions (forcing a
 USB storage disconnect, disabling cameras/microphones, ending SYSTEM processes)
 need an elevated receiver. Windows requires a UAC consent on the computer for
-that, so the phone can only trigger the existing Start.exe elevation flow.
+that, so the phone never triggers elevation and the computer stays silent.
 """
 import ctypes
 import os
@@ -72,26 +72,11 @@ def enable_debug_privilege():
         return False
 
 
-def shell_runas(program, parameters, directory):
-    """Start a program with the UAC 'run as administrator' verb."""
-    if os.name != "nt":
-        return 0
-    try:
-        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
-        shell32.ShellExecuteW.restype = ctypes.c_void_p
-        shell32.ShellExecuteW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p,
-                                          ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_int]
-        return int(shell32.ShellExecuteW(None, "runas", program, parameters, directory, 1) or 0)
-    except Exception:
-        return 0
-
-
 class Privilege:
-    def __init__(self, admin, program_dir, app_dir, shell=None, system=None, debug=None):
+    def __init__(self, admin, program_dir, app_dir, system=None, debug=None):
         self.admin = admin
         self.program_dir = program_dir
         self.app_dir = app_dir
-        self.shell = shell or shell_runas
         self.system = system or is_system
         self.debug = debug or enable_debug_privilege
         self._debug_on = False
@@ -125,13 +110,6 @@ class Privilege:
         if self.admin():
             return {"admin": True, "requested": False,
                     "message": "接收端已是管理员权限，无需再次授权"}
-        start = os.path.join(self.program_dir, "Start.exe")
-        if not os.path.isfile(start):
-            raise error("找不到 Start.exe，请使用完整接收端目录并更新到新版")
-        appdata = os.environ.get("APPDATA") or self.app_dir
-        params = '--restart-admin --profile-appdata "%s"' % appdata
-        rc = self.shell(start, params, self.program_dir)
-        if rc <= 32:
-            raise error("无法打开管理员授权（错误 %d）。请在电脑打开 Start.exe 点击「管理员启动 / 重启」" % rc)
-        return {"admin": False, "requested": True,
-                "message": "已在电脑弹出管理员授权（UAC）。请在电脑上点「是」；批准后接收端会以管理员重启，手机会短暂断开并自动重连。"}
+        # 电脑端不弹任何窗口：Windows 无法在不弹 UAC 的情况下从标准用户提权。
+        return {"admin": False, "requested": False,
+                "message": "接收端是标准用户权限。Windows 不允许无弹窗提权：请在电脑打开 Start.exe 点「管理员启动 / 重启」一次（仅在电脑端确认 UAC），之后回到这里刷新即可。手机端不会让电脑弹出任何窗口。"}

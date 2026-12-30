@@ -28,12 +28,12 @@ class PrivilegeActivity : WorkspaceActivity() {
                     })
                     if (message.isNotBlank()) StatusNote(message, failed)
                     Action(if (busy) "正在读取…" else "刷新权限", enabled = !busy) { refresh() }
-                    if (!admin) Action("获取管理员权限", enabled = !busy, primary = true) { elevate() }
+                    if (!admin) Action("如何获取管理员权限", enabled = !busy, primary = true) { elevate() }
                     if (admin && !debug) Note("调试特权未启用：结束系统进程可能受限。")
                 }
                 SectionCard("可以强制停止的操作") {
                     Note("管理员接收端下可：强制断开 U 盘/移动设备、停用或恢复摄像头与麦克风、结束系统进程（Windows 关键/受保护进程除外）。" +
-                        "获取管理员权限时，电脑会弹出 UAC 确认，需要在电脑上点「是」。")
+                        "电脑端不会弹出任何窗口：需要管理员权限时，请在电脑上打开 Start.exe 点「管理员启动 / 重启」一次，然后回这里刷新。")
                     Action("U 盘与移动设备") { startActivity(Intent(this@PrivilegeActivity, DevicesActivity::class.java)) }
                     Action("摄像头与麦克风") { startActivity(Intent(this@PrivilegeActivity, PrivacyDevicesActivity::class.java)) }
                     Action("任务管理器") { startActivity(Intent(this@PrivilegeActivity, TaskManagerActivity::class.java)) }
