@@ -3,6 +3,8 @@
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
 电脑端由本机启动、停止接收服务；手机端开机即自动发现、**连接时自动登记凭据**、**掉线自动重连**。
 
+**4.5.9** · 新增「高权限」页：可从手机触发电脑 UAC 管理员提权，并启用调试特权；管理员下可强制断开 U 盘/移动设备、停用摄像头与麦克风、结束更多系统进程（受保护进程除外）。[查看升级说明](docs/releases/v4.5.9.md)
+
 **4.5.8** · 接收端新增持久化 UUID：多台同名/同配置的电脑现在可以分别识别、分别出现在列表里并分别连接；安卓优先按 UUID 认机器、机器码辅助验证，旧记录自动迁移（备注和历史保留）。[查看升级说明](docs/releases/v4.5.8.md)
 
 **4.5.7** · 摄像头访问提醒自动重连：连接中断后自动恢复监测，不再一断就停；新增提醒方式（系统通知 / 全屏提醒 / 屏幕中心弹窗，后两类可跨应用悬浮）；前台常驻通知显示提醒状态，新增后台常驻卡片与电池设置入口。[查看升级说明](docs/releases/v4.5.7.md)
@@ -99,10 +101,10 @@
 
 1.9.0：触屏输入暂停、桌面程序管理、文件打开/解压/预览、顺序延迟命令列表，以及全屏等比显示和虚拟键盘更新。
 
-- [下载 TesseraUI 4.5.8 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.8/LanCmd-4.5.8.apk)
-- [下载 LiquidUI 4.5.8 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.8/LanCmd-LiquidUI-4.5.8.apk)
-- [下载 Windows 4.5.8 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.5.8/LanCmd-Windows-4.5.8.zip)
-- [下载 4.5.8 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.5.8/SHA256SUMS-4.5.8.txt)
+- [下载 TesseraUI 4.5.9 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.9/LanCmd-4.5.9.apk)
+- [下载 LiquidUI 4.5.9 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.9/LanCmd-LiquidUI-4.5.9.apk)
+- [下载 Windows 4.5.9 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.5.9/LanCmd-Windows-4.5.9.zip)
+- [下载 4.5.9 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.5.9/SHA256SUMS-4.5.9.txt)
 
 从 4.3.0 起，每个 Release 同时提供 TesseraUI 版 `LanCmd-<版本>.apk` 和 LiquidUI 版 `LanCmd-LiquidUI-<版本>.apk`。TesseraUI 版可覆盖安装现有 LanCmd。两版可同时安装，各自保存连接、设置和历史，并在应用内更新到对应版本。LiquidUI 版的首页导航、连接卡片与工具库使用 [DeepShawn/LiquidUI](https://github.com/DeepShawn/LiquidUI)，命令输入、共享画面和各项功能页由安卓原生组件承载。
 
@@ -419,7 +421,7 @@ LanCmd-UDP   UDP  47824
 
 ---
 
-进程列表上方显示电脑接收端的实际管理员状态。需要更高权限时，在电脑的新版 `Start.exe` 点击「管理员启动 / 重启」，并允许 Windows UAC；原普通权限实例会在批准后被替换。取消授权会保留旧接收端和连接。管理员仍受 Windows 受保护进程限制；普通开机自启不会自动保留管理员权限。
+进程列表上方显示电脑接收端的实际管理员状态。需要更高权限时，可在安卓「工具库 → 系统与维护 → 高权限」点「获取管理员权限」，电脑会弹出 UAC（需在电脑上点「是」）；也可在电脑的新版 `Start.exe` 点击「管理员启动 / 重启」。原普通权限实例会在批准后被替换。取消授权会保留旧接收端和连接。管理员接收端会启用调试特权（SeDebugPrivilege），可结束更多系统进程（Windows 受保护/关键进程除外）；普通开机自启不会自动保留管理员权限。
 
 ## 四、能干什么
 

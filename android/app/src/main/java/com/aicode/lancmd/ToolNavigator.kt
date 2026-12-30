@@ -115,6 +115,8 @@ internal object ToolNavigator {
             page("手势回放", "记录、保存和定时播放手势", TesseraIcons.Key, GesturesActivity::class.java, "手势记录 回放")
         ),
         ToolCategory.SYSTEM to listOf(
+            page("高权限", "获取管理员权限，强制断开设备与结束系统进程", TesseraIcons.Lock,
+                PrivilegeActivity::class.java, "管理员 提权 UAC 强制停止 U盘 摄像头 系统进程"),
             page("Windows 内核工具", "查看运行时间、内存池、提交量和句柄统计", TesseraIcons.Terminal,
                 KernelStatsActivity::class.java, "内核版本 性能 诊断 内存 进程 线程 kernel"),
             page("开机与热点启动", "设置接收端自启、启动时开启热点与接收端端口", TesseraIcons.Settings,

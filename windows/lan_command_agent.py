@@ -44,9 +44,9 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 APP_ID = "LANCMD"
-VERSION = "4.5.8"
-BUILD_VERSION = "3.18.19"
-RELEASE_TAG = "v4.5.8"
+VERSION = "4.5.9"
+BUILD_VERSION = "3.18.20"
+RELEASE_TAG = "v4.5.9"
 DEF_TCP_PORT = 47823
 DEF_UDP_PORT = 47824
 MAX_LINE = 64 * 1024 * 1024  # 单帧上限 64MB（含 base64 文件）
@@ -1270,6 +1270,8 @@ _gestures = Gestures(_remote)
 _app_locks = AppLocks(os.path.join(APP_DIR,"app-locks.json"),protected=(_capture_dir,sys.executable))
 _registry = RegistryEditor(os.path.join(APP_DIR,"registry-backups"))
 _tasks = TaskManager(protected=(_capture_dir,))
+from privilege import Privilege, enable_debug_privilege
+_privilege = Privilege(is_admin, _capture_dir, APP_DIR)
 _app_catalog = AppCatalog(_app_locks._target,protected=(_capture_dir,sys.executable,APP_DIR,os.environ.get("SystemRoot",r"C:\Windows")))
 _app_runtime = AppCatalog(_app_locks._target,protected=(_capture_dir,sys.executable,APP_DIR,os.environ.get("SystemRoot",r"C:\Windows")),runtime=True,labels=_app_catalog)
 _file_locks = FileLocks(os.path.join(APP_DIR,"file-locks.json"),protected=(_capture_dir,sys.executable,APP_DIR),worker=False)
@@ -1323,7 +1325,7 @@ def remote_capabilities():
         features.extend(["message", "input", "pointer", "audio", "local_input", "devices", "apps", "file_open", "touch_pause", "gestures", "cursor_visibility", "cursor_visibility_verified", "cursor_visibility_input_queue", "native_touch", "native_touch_hold"])
         features.extend(["announcements","announcement_layout","announcement_speed","global_delays","app_runtime","file_locks","app_locks","app_catalog","app_freeze","app_freeze_jobs","app_close","force_delete","startup_network","network_management","network_device_state","hotspot_client_access","hotspot_adapter_selection","network_password","network_batch","hotspot_timer","wallpaper","local_upgrade","registry","tasks","browser","scripts","privacy_devices","placeholders","file_jobs","file_resize","file_sources","usb_connection","file_schedule","office_documents","privacy_device_recovery","file_search","placeholders_fast","placeholders_modes","usb_connection_fallback"])
         features.extend(["app_control","app_control_bind","app_hidden","dates_batch","self_manage","self_rename","self_delete","tunnel","file_properties_readonly","maintenance_diagnostics"])
-        features.extend(["hotspot_keepalive", "hotspot_entry_hiding", "kernel_stats"])
+        features.extend(["hotspot_keepalive", "hotspot_entry_hiding", "kernel_stats", "high_privilege"])
         if os.path.isfile(_recordings.executable):
             features.extend(["recordings","panorama_recording","system_audio_recording"])
         if os.path.isfile(_remote.backend.capture_exe):
@@ -1368,6 +1370,7 @@ HANDLERS = {
     "browser": lambda q, st: browser_request(q,RpcError),
     "scripts": lambda q, st: _scripts.request(q,st,RpcError),
     "privacy_devices": lambda q, st: _privacy_devices.request(q,RpcError),
+    "privilege": lambda q, st: _privilege.request(q, RpcError),
     "camera_alerts": lambda q, st: _camera_alerts.request(q, st, RpcError),
     "placeholders": lambda q, st: _placeholders.request(q,st,RpcError),
     "file_search": lambda q,st: _file_search.request(q,st,RpcError),
@@ -2184,6 +2187,11 @@ def main(argv):
     threading.Thread(target=_check_firewall_async, daemon=True, name="fwcheck").start()
     _startup_network.boot()
     if IS_WIN:
+        try:
+            if is_admin() and enable_debug_privilege():
+                log.info("已启用调试特权：管理员可结束更多系统进程")
+        except Exception:
+            log.exception("启用调试特权失败")
         threading.Thread(target=_network_management.keepalive.watch, daemon=True, name="hotspot-keepalive").start()
         # A previous run may have been killed while windows were hidden.
         try:

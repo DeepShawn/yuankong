@@ -90,6 +90,7 @@
         </activity>
         <activity android:name=".PrivacyDevicesActivity" android:exported="false" />
         <activity android:name=".CameraAlertsActivity" android:exported="false" />
+        <activity android:name=".PrivilegeActivity" android:exported="false" />
         <activity android:name=".KernelStatsActivity" android:exported="false" />
     </application>
 </manifest>
