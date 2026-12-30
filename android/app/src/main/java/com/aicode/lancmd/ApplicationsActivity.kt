@@ -28,6 +28,7 @@ class ApplicationsActivity:WorkspaceActivity() {
     private var operationText by mutableStateOf("")
     private var pending by mutableStateOf<Pair<String,JSONObject>?>(null)
     private var jobsSupported=false
+    private var freezeBlocked by mutableStateOf(false)
     private var closeSupported by mutableStateOf(false)
     private var catalogPoll:Job?=null
     private var activeJob=""
@@ -49,13 +50,30 @@ class ApplicationsActivity:WorkspaceActivity() {
                     try {awaitJob(activeJob,"处理应用操作")}finally{busy=false}
                 }
             }catch(e:CancellationException){throw e}
-            catch(e:Exception){status("冻结状态读取失败：${e.message}，应用列表仍可使用",true)}
+            catch(e:Exception){
+                freezeBlocked=e.message?.contains("冻结")==true
+                status("冻结状态读取失败：${e.message}，应用列表仍可使用",true)
+            }
         }
     }
     private fun array(result:JSONObject,key:String):List<JSONObject> {
         val items=result.optJSONArray(key) ?: return emptyList()
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
     }
+    private fun recoverFreeze() {
+        task {
+            try {
+                pinnedCall(origin,"app_freeze",JSONObject().put("action","recover"),6000)
+                freezeBlocked=false
+                status("已解除冻结锁定")
+                val result=pinnedCall(origin,"app_freeze",JSONObject().put("action",if(jobsSupported)"state" else "list"),6000)
+                freezes=array(result,"items")
+            } catch (e: Exception) {
+                status(e.message ?: "解除冻结锁定失败", true)
+            }
+        }
+    }
+
     private fun refresh(force:Boolean=false) {
         catalogPoll?.cancel()
         if(force && !busy)operationText=""
@@ -107,6 +125,10 @@ class ApplicationsActivity:WorkspaceActivity() {
                 Action("刷新应用列表",enabled=!catalogLoading,modifier=Modifier.weight(1f)){if(category==0)refresh(true) else refreshRuntime()}
                 Note("${shown.size} 个应用 · 冻结 ${freezes.size}",modifier=Modifier.weight(1f))
             }
+        }
+        if(freezeBlocked) {
+            Note("上次冻结/解冻的恢复进程异常结束。请先在 Windows 任务管理器确认被暂停的应用已恢复，再点下面按钮解除锁定；不确认也可以直接升级接收端（升级会重启接收端并解除该状态）。")
+            Action("解除冻结锁定",enabled=!busy,primary=true){recoverFreeze()}
         }
         if(operationText.isNotBlank())Note(operationText)
         if(catalogLoading)Note("应用列表正在后台加载，不会阻止解冻或返回。")

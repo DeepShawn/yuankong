@@ -13,6 +13,10 @@ import time
 import uuid
 from concurrent.futures import Future
 
+# The portable Python runtime excludes the script directory from sys.path, so
+# the standalone freeze worker (spawned directly) must restore it before imports.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 
 class NativeSuspension:
     def __init__(self,protected):
@@ -257,6 +261,21 @@ class AppFreeze:
                         if key in q:request[key]=q[key]
                     threading.Thread(target=self._finish_job,args=(job,request),name="app-freeze-job",daemon=True).start()
                     return dict(job={key:value for key,value in job.items() if key!="owner"})
+            if action=="recover":
+                with self.lock:
+                    if self.recovering is not None and self.recovering.poll() is None:
+                        raise ValueError("冻结恢复仍在进行，请稍后重试")
+                    if not self.failure and self.recovering is None:
+                        return dict(items=[], recovered=False)
+                    if self.process is not None:
+                        try:self.process.stdin.close()
+                        except OSError:pass
+                        self.process=None
+                    self.recovering=None
+                    self.failure=""
+                    with self.jobs_lock:
+                        self.jobs.clear();self.snapshots.clear()
+                    return dict(items=[], recovered=True, message="已解除冻结锁定；请确认之前暂停的应用已恢复")
             if action not in ("list","freeze","resume","close"):raise ValueError("无效的应用冻结操作")
             # Legacy callers retain their synchronous protocol.
             result=self._rpc(dict(q,owner=owner))
@@ -270,8 +289,23 @@ class AppFreeze:
             with self.jobs_lock:
                 if any(job["status"] in ("queued","running") for job in self.jobs.values()):
                     raise ValueError("应用操作仍在处理，请等待冻结、解冻或关闭完成后升级")
-            if self.recovering is not None or self.failure:raise ValueError("冻结恢复未确认完成，请先恢复应用后再升级")
-            if self.process is not None:self._rpc(dict(action="release_all"))
+            if self.recovering is not None:
+                if self.recovering.poll() is None:
+                    raise ValueError("冻结恢复仍在进行，请稍后重试")
+                if self.recovering.returncode:self.failure="冻结恢复未确认完成"
+                self.recovering=None
+            if self.failure:
+                # A stale recovery failure means the recovery worker already
+                # exited without confirmation; the upgrade restarts the receiver
+                # and resets this state, so it must not block upgrading forever.
+                if self.process is not None:
+                    try:self.process.stdin.close()
+                    except OSError:pass
+                    self.process=None
+            elif self.process is not None:
+                self._rpc(dict(action="release_all"))
+            self.failure=""
+            self.recovering=None
             with self.jobs_lock:self.snapshots.clear()
 
     def _heartbeat(self):

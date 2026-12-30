@@ -3,6 +3,8 @@
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
 电脑端由本机启动、停止接收服务；手机端开机即自动发现、**连接时自动登记凭据**、**掉线自动重连**。
 
+**4.6.2** · 修复打包版应用冻结工作进程缺少脚本目录导致启动失败（此前会留下“冻结恢复未确认完成”并一直阻止本地升级）；本地升级不再被该残留状态永久卡住；应用中心新增「解除冻结锁定」。[查看升级说明](docs/releases/v4.6.2.md)
+
 **4.6.1** · 高权限获取不再在电脑端弹出任何窗口：手机不再触发 UAC/Start.exe，标准用户时只提示到电脑手动用 Start.exe「管理员启动 / 重启」一次；已是管理员则直接启用调试特权。[查看升级说明](docs/releases/v4.6.1.md)
 
 **4.6.0** · 新增「高权限」页：可从手机触发电脑 UAC 管理员提权，并启用调试特权；管理员下可强制断开 U 盘/移动设备、停用摄像头与麦克风、结束更多系统进程（受保护进程除外）。[查看升级说明](docs/releases/v4.6.0.md)
@@ -103,10 +105,10 @@
 
 1.9.0：触屏输入暂停、桌面程序管理、文件打开/解压/预览、顺序延迟命令列表，以及全屏等比显示和虚拟键盘更新。
 
-- [下载 TesseraUI 4.6.1 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.6.1/LanCmd-4.6.1.apk)
-- [下载 LiquidUI 4.6.1 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.6.1/LanCmd-LiquidUI-4.6.1.apk)
-- [下载 Windows 4.6.1 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.6.1/LanCmd-Windows-4.6.1.zip)
-- [下载 4.6.1 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.6.1/SHA256SUMS-4.6.1.txt)
+- [下载 TesseraUI 4.6.2 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/LanCmd-4.6.2.apk)
+- [下载 LiquidUI 4.6.2 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/LanCmd-LiquidUI-4.6.2.apk)
+- [下载 Windows 4.6.2 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/LanCmd-Windows-4.6.2.zip)
+- [下载 4.6.2 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/SHA256SUMS-4.6.2.txt)
 
 从 4.3.0 起，每个 Release 同时提供 TesseraUI 版 `LanCmd-<版本>.apk` 和 LiquidUI 版 `LanCmd-LiquidUI-<版本>.apk`。TesseraUI 版可覆盖安装现有 LanCmd。两版可同时安装，各自保存连接、设置和历史，并在应用内更新到对应版本。LiquidUI 版的首页导航、连接卡片与工具库使用 [DeepShawn/LiquidUI](https://github.com/DeepShawn/LiquidUI)，命令输入、共享画面和各项功能页由安卓原生组件承载。
 
