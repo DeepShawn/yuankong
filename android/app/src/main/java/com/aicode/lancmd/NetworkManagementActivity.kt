@@ -87,7 +87,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
         val target = Prefs.target(this)
         val website = intent.getStringExtra("kind") == WEBSITE_KIND
         val computer = state ?: if (website) intent.getBundleExtra("website_peer") else null
-        peerId=computer?.getString("peer") ?: target?.agentId.orEmpty()
+        peerId=computer?.getString("peer") ?: target?.identity.orEmpty()
         peerHost=computer?.getString("host") ?: origin?.host ?: target?.host.orEmpty()
         peerPort=computer?.getInt("port") ?: origin?.port ?: target?.port ?: 0
         adguardAddress=adguardPrefs.getString(adguardKey(),"").orEmpty()
@@ -655,7 +655,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
     }
     private fun connection():AgentClient {
         val client=ConnectionManager.sessionClient()
-        val same=if(peerId.isNotBlank())Prefs.target(this)?.agentId==peerId else client.host==peerHost && client.port==peerPort
+        val same=if(peerId.isNotBlank())Prefs.identity(this)==peerId else client.host==peerHost && client.port==peerPort
         if(!same)throw IOException("已切换到另一台电脑，请重新打开此页；未向新电脑发送请求")
         owner=client
         return client

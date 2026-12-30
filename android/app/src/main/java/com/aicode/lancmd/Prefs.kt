@@ -3,7 +3,10 @@ package com.aicode.lancmd
 import android.content.Context
 import com.tesseraui.foundation.TesseraShape
 
-data class Target(val host: String, val port: Int, val name: String, val agentId: String)
+data class Target(val host: String, val port: Int, val name: String, val agentId: String, val uuid: String = "") {
+    /** Preferred identity: UUID from new receivers, legacy machine code otherwise. */
+    val identity: String get() = uuid.ifBlank { agentId }
+}
 
 /** 设备标识、上次连接的电脑与连接凭据。首次连接自动登记，之后凭据验证重连。 */
 object Prefs {
@@ -15,6 +18,7 @@ object Prefs {
     private const val KEY_PORT = "last_port"
     private const val KEY_NAME = "last_name"
     private const val KEY_AGENT_ID = "last_agent_id"
+    private const val KEY_UUID = "last_uuid"
     private const val KEY_SELECTED = "explicit_target"
     private const val KEY_UPLOAD_DIR = "upload_dir"
     private const val KEY_TONE = "theme_tone"
@@ -38,7 +42,8 @@ object Prefs {
             host = host,
             port = p.getInt(KEY_PORT, com.aicode.lancmd.net.TCP_PORT),
             name = p.getString(KEY_NAME, host) ?: host,
-            agentId = p.getString(KEY_AGENT_ID, "") ?: ""
+            agentId = p.getString(KEY_AGENT_ID, "") ?: "",
+            uuid = p.getString(KEY_UUID, "") ?: ""
         )
     }
 
@@ -47,9 +52,13 @@ object Prefs {
             .putInt(KEY_PORT, t.port)
             .putString(KEY_NAME, t.name)
             .putString(KEY_AGENT_ID, t.agentId)
+            .putString(KEY_UUID, t.uuid)
     fun saveTarget(ctx: Context, t: Target) { targetEditor(ctx,t).apply() }
     fun selectTarget(ctx: Context,t:Target) { targetEditor(ctx,t).putBoolean(KEY_SELECTED,true).apply() }
     fun explicitlySelected(ctx:Context)=sp(ctx).getBoolean(KEY_SELECTED,false)
+
+    /** Identity of the currently selected computer (UUID preferred, legacy code as fallback). */
+    fun identity(ctx: Context): String = target(ctx)?.identity.orEmpty()
 
     fun token(ctx: Context, host: String, port: Int): String {
         val raw = sp(ctx).getString(KEY_TOKENS, null) ?: return ""
@@ -124,6 +133,7 @@ object Prefs {
             .remove(KEY_PORT)
             .remove(KEY_NAME)
             .remove(KEY_AGENT_ID)
+            .remove(KEY_UUID)
             .remove(KEY_SELECTED)
             .apply()
     }

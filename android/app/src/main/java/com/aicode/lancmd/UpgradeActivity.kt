@@ -45,7 +45,7 @@ class UpgradeActivity:WorkspaceActivity(),ConnectionManager.Listener {
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
         owner=origin
-        peerId=state?.getString("peer_id") ?: Prefs.target(this)?.agentId.orEmpty()
+        peerId=state?.getString("peer_id") ?: Prefs.identity(this)
         peerHost=state?.getString("peer_host") ?: origin?.host.orEmpty()
         peerPort=state?.getInt("peer_port") ?: origin?.port ?: 0
         restarting=state?.getBoolean("restarting") ?: false;resumedUpdate=restarting
@@ -188,7 +188,7 @@ class UpgradeActivity:WorkspaceActivity(),ConnectionManager.Listener {
     }
 
     private fun sameComputer(client:AgentClient):Boolean {
-        val id=Prefs.target(this)?.agentId.orEmpty()
+        val id=Prefs.identity(this)
         return if(peerId.isNotBlank())id==peerId else client.host==peerHost && client.port==peerPort
     }
 

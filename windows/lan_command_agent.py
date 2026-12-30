@@ -37,15 +37,16 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 
 # The portable Python runtime excludes the script directory from sys.path.
 # Initialize it before *any* sibling import, including storage_reads below.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 APP_ID = "LANCMD"
-VERSION = "4.5.7"
-BUILD_VERSION = "3.18.18"
-RELEASE_TAG = "v4.5.7"
+VERSION = "4.5.8"
+BUILD_VERSION = "3.18.19"
+RELEASE_TAG = "v4.5.8"
 DEF_TCP_PORT = 47823
 DEF_UDP_PORT = 47824
 MAX_LINE = 64 * 1024 * 1024  # 单帧上限 64MB（含 base64 文件）
@@ -75,6 +76,7 @@ def _app_dir():
 
 APP_DIR = _app_dir()
 CFG_PATH = os.path.join(APP_DIR, "agent.json")
+UUID_PATH = os.path.join(APP_DIR, "uuid")
 PAIR_PATH = os.path.join(APP_DIR, "paired.json")
 PID_PATH = os.path.join(APP_DIR, "agent.pid")
 LOG_PATH = os.path.join(APP_DIR, "agent.log")
@@ -175,10 +177,43 @@ def decode_bytes(raw):
 
 
 def machine_id():
+    """Legacy machine code (hostname + arch + cores + install dir). Kept for
+    old phones and as an auxiliary check; it can collide on identically named
+    machines, so new phones prefer machine_uuid()."""
     raw = "|".join(
         [platform.node(), platform.machine(), str(os.cpu_count() or 0), APP_DIR]
     )
     return hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:10]
+
+
+_machine_uuid = ""
+_uuid_lock = threading.Lock()
+
+
+def machine_uuid():
+    """Random per-machine id, persisted in the user profile (not the program
+    folder), so two computers with the same name/config get different ids."""
+    global _machine_uuid
+    with _uuid_lock:
+        if _machine_uuid:
+            return _machine_uuid
+        try:
+            with io.open(UUID_PATH, "r", encoding="utf-8") as f:
+                value = f.read().strip().lower()
+        except OSError:
+            value = ""
+        if not re.fullmatch(r"[0-9a-f]{32}", value):
+            value = uuid.uuid4().hex
+            try:
+                ensure_dirs()
+                tmp = UUID_PATH + ".tmp"
+                with io.open(tmp, "w", encoding="utf-8") as f:
+                    f.write(value)
+                os.replace(tmp, UUID_PATH)
+            except OSError:
+                pass
+        _machine_uuid = value
+        return value
 
 
 # ---------------------------------------------------------------- 防火墙
@@ -1491,7 +1526,8 @@ def _handle_hello(state, req, cfg):
     name = str(req.get("client") or "安卓设备")[:64]
     with _pair_lock:
         key = _pairing_key(load_pairs().get(cid))
-    response = dict(ok=True, paired=True, agent=cfg["name"], agent_id=machine_id())
+    response = dict(ok=True, paired=True, agent=cfg["name"], agent_id=machine_id(),
+                    uuid=machine_uuid())
     if req.get("pairing") != 2:
         # Older phones send their original key. Support existing records only.
         supplied = req.get("token")
@@ -1777,6 +1813,7 @@ def udp_responder(cfg):
             "os": platform.system(),
             "ver": VERSION,
             "id": machine_id(),
+            "uuid": machine_uuid(),
             "auto_accept": True,
             "ips": lan_ips(include_virtual=True),
             "lan_ips": lan_ips(),

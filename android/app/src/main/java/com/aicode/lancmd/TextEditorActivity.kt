@@ -44,7 +44,7 @@ class TextEditorActivity : WorkspaceActivity() {
     }
 
     private val computer by lazy {
-        Prefs.target(this)?.agentId?.takeIf { it.isNotBlank() } ?: "${origin?.host}:${origin?.port}"
+        Prefs.identity(this).takeIf { it.isNotBlank() } ?: "${origin?.host}:${origin?.port}"
     }
 
     private var path by mutableStateOf("")

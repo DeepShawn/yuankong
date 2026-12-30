@@ -28,7 +28,7 @@ class OfficeDocumentActivity : WorkspaceActivity() {
     }
 
     private val wpsPackages = listOf("cn.wps.moffice_eng", "cn.wps.moffice_i18n", "cn.wps.moffice")
-    private val sourceKey by lazy { Prefs.target(this)?.agentId.orEmpty() + "@${origin?.host}:${origin?.port}" }
+    private val sourceKey by lazy { Prefs.identity(this) + "@${origin?.host}:${origin?.port}" }
 
     private var remote by mutableStateOf("")
     private var revision = ""

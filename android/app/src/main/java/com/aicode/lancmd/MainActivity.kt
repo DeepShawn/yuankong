@@ -1376,7 +1376,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         if (!alive()) return
         connected = s.state == State.CONNECTED
         val stored=Prefs.target(this)?.takeIf{it.host==s.host && it.port==s.port}
-        val label=ComputerBook.displayName(this,Target(s.host,s.port,s.name,stored?.agentId.orEmpty()))
+        val label=ComputerBook.displayName(this,Target(s.host,s.port,s.name,stored?.agentId.orEmpty(),stored?.uuid.orEmpty()))
         when (s.state) {
             State.CONNECTED -> {
                 deviceName = label.ifEmpty { "已连接" }

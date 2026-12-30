@@ -67,7 +67,7 @@ class StorageActivity : WorkspaceActivity() {
     internal class Crumb(val label: String, val target: String)
 
     private val sourceKey by lazy {
-        Prefs.target(this)?.agentId?.takeIf { it.isNotBlank() } ?: "${origin?.host}:${origin?.port}"
+        Prefs.identity(this).takeIf { it.isNotBlank() } ?: "${origin?.host}:${origin?.port}"
     }
     private var sourceChanged = false
 

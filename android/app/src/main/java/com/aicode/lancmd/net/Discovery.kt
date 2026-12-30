@@ -275,10 +275,16 @@ object Discovery {
             os = json.optString("os", ""),
             autoAccept = json.optBoolean("auto_accept", false),
             id = json.optString("id", ""),
-            altIps = candidates.filter { it != best }
+            altIps = candidates.filter { it != best },
+            uuid = json.optString("uuid", "")
         )
-        // 老版本接收端可能没有 id，这时用 ip 做 key，避免多台机器互相覆盖
-        val key = if (info.id.isNotEmpty()) "${info.id}:${info.port}" else "${info.ip}:${info.port}"
+        // UUID first (unique per install); old receivers only have the machine
+        // code. Fall back to ip when neither exists, so machines never overwrite.
+        val key = when {
+            info.uuid.isNotBlank() -> "uuid:${info.uuid}:${info.port}"
+            info.id.isNotEmpty() -> "${info.id}:${info.port}"
+            else -> "${info.ip}:${info.port}"
+        }
         out[key] = info
     }
 

@@ -118,11 +118,11 @@ internal object CameraAlerts {
     }
 
     /** Returns the current connection when it still points at the same computer. */
-    private fun sameComputer(agentId: String, host: String, port: Int): AgentClient? {
+    private fun sameComputer(identity: String, host: String, port: Int): AgentClient? {
         val status = ConnectionManager.snapshot()
         val current = runCatching { ConnectionManager.sessionClient() }.getOrNull() ?: return null
         val same = when {
-            agentId.isNotEmpty() && status.agentId.isNotEmpty() -> status.agentId == agentId
+            identity.isNotEmpty() && status.identity.isNotEmpty() -> status.identity == identity
             current.host == host && current.port == port -> true
             else -> false
         }
@@ -133,7 +133,7 @@ internal object CameraAlerts {
         if (selected.any { it.id == camera.id }) return
         val app = context.applicationContext
         val computer = ConnectionManager.snapshot().name.ifBlank { origin.host }
-        val agentId = ConnectionManager.snapshot().agentId
+        val agentId = ConnectionManager.snapshot().identity
         val host = origin.host
         val port = origin.port
         val notifyId = CameraNotification.ID + (camera.id.hashCode() and 0x0FFF)
@@ -154,7 +154,7 @@ internal object CameraAlerts {
                         if (snap.state == ConnectionManager.State.STOPPED) {
                             throw AlertStop("已断开，提醒已停止")
                         }
-                        if (agentId.isNotEmpty() && snap.agentId.isNotEmpty() && snap.agentId != agentId) {
+                        if (agentId.isNotEmpty() && snap.identity.isNotEmpty() && snap.identity != agentId) {
                             throw AlertStop("电脑连接已改变，提醒已停止。请重新选择摄像头。")
                         }
                         message = "${camera.label} · 连接中断，等待重新连接 $computer…"

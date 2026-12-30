@@ -65,9 +65,9 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
     private fun time(value:Long)=if(value>0)DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM).format(Date(value)) else "暂无记录"
     private fun sameComputer(c:ComputerBook.Computer):Boolean {
         if(current.port!=c.port)return false
-        if(current.agentId.isNotBlank() && c.agentId.isNotBlank())return current.agentId==c.agentId
+        if(current.identity.isNotBlank() && c.identity.isNotBlank())return current.identity==c.identity
         if(current.host!=c.host)return false
-        return c.agentId.isBlank() || current.agentId==c.agentId || (current.agentId.isBlank() && Prefs.target(this)?.agentId==c.agentId)
+        return c.identity.isBlank() || current.identity==c.identity || (current.identity.isBlank() && Prefs.identity(this)==c.identity)
     }
     private fun connected(c:ComputerBook.Computer)=current.connected && sameComputer(c)
     @androidx.compose.runtime.Composable private fun Screen()=FixedPage("切换电脑与历史") {
@@ -98,14 +98,16 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             if(tab==0){
-                val list=book.computers.filter{(it.label+it.reportedName+it.host+it.agentId).contains(query,true)}
+                val repeated=book.computers.groupBy{it.label}.filterValues{it.size>1}.keys
+                val list=book.computers.filter{(it.label+it.reportedName+it.host+it.agentId+it.uuid).contains(query,true)}
                     .sortedWith(compareByDescending<ComputerBook.Computer>{connected(it)}.thenByDescending{it.key in found}.thenByDescending{it.lastConnected}.thenBy{it.label})
                 if(list.isEmpty())item{EmptyNote(if(query.isBlank())"暂无电脑，点击刷新局域网" else "没有匹配的电脑")}
                 items(list,key={it.key}){c->SectionCard {
                     val active=connected(c)
                     val pending=current.state==ConnectionManager.State.CONNECTING && sameComputer(c)
                     val state=if(active)"当前电脑" else if(pending)"连接中" else if(c.key in found)"本次发现" else if(lastScan>0)"本次未发现" else "已保存"
-                    InfoItem(c.label,"$state · ${c.host}:${c.port}\n原机名：${c.reportedName.ifBlank{"未提供"}}\n最近成功连接：${time(c.lastConnected)}")
+                    val title=if(c.label in repeated) "${c.label} · ${c.host}:${c.port}" else c.label
+                    InfoItem(title,"$state · ${c.host}:${c.port}\n原机名：${c.reportedName.ifBlank{"未提供"}}\n最近成功连接：${time(c.lastConnected)}")
                     ActionRow {
                         Action(if(active)"当前电脑" else if(pending)"连接中" else if(current.connected)"切换" else "连接",
                             enabled=!active && !pending,primary=!active && !pending,modifier=Modifier.weight(1f)){connect(c)}
@@ -142,7 +144,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
                 withContext(Dispatchers.IO){ComputerBook.discovered(this@ComputersActivity,result.agents,observed)}
                 reload()
                 found=result.agents.take(ComputerBook.MAX_COMPUTERS).filter{it.ip.isNotBlank() && it.ip.length<=253 && it.ip.none{c->c.isISOControl()} && it.port in 1..65535}
-                    .map{ComputerBook.key(Target(it.ip,it.port,it.name,it.id))}.toSet()
+                    .map{ComputerBook.key(Target(it.ip,it.port,it.name,it.id,it.uuid))}.toSet()
                 lastScan=observed
                 status("本次发现 ${found.size} 台接收端"+(if(result.vpnActive)"；检测到 VPN，已使用现有局域网发现方式" else ""))
             }finally{scanning=false}
@@ -161,7 +163,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         dialog.show()
     }
     private fun details(c:ComputerBook.Computer){WorkspaceDialog.Builder(this).setTitle(c.label)
-        .setMessage("原机名：${c.reportedName}\n地址：${c.host}:${c.port}\n接收端标识：${c.agentId.ifBlank{"旧版未提供；按地址区分"}}\n最近发现：${time(c.lastSeen)}\n最近连接：${time(c.lastConnected)}\n\n发现信息由接收端提供，备注不代表已授权或可信设备。")
+        .setMessage("原机名：${c.reportedName}\n地址：${c.host}:${c.port}\n接收端 UUID：${c.uuid.ifBlank{"旧版未提供"}}\n机器码：${c.agentId.ifBlank{"未提供"}}\n最近发现：${time(c.lastSeen)}\n最近连接：${time(c.lastConnected)}\n\n发现信息由接收端提供，备注不代表已授权或可信设备。")
         .setPositiveButton("关闭",null).show()}
     internal fun clearHistory(){WorkspaceDialog.Builder(this).setTitle("清空连接历史？").setMessage("只删除本手机的连接历史，保留电脑备注和连接凭据，当前连接继续。")
         .setNegativeButton("取消",null).setPositiveButton("清空"){_,_->task{withContext(Dispatchers.IO){ComputerBook.clearHistory(this@ComputersActivity)};reload();status("连接历史已清空")}}.show()}

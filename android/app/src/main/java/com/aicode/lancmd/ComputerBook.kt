@@ -14,9 +14,10 @@ object ComputerBook {
     internal const val MAX_COMPUTERS=100
     internal const val MAX_HISTORY=200
     data class Computer(val key:String,val host:String,val port:Int,val reportedName:String,val agentId:String,
-        val alias:String="",val lastSeen:Long=0,val lastConnected:Long=0) {
+        val uuid:String="",val alias:String="",val lastSeen:Long=0,val lastConnected:Long=0) {
         val label:String get()=alias.ifBlank{reportedName.ifBlank{host}}
-        fun target()=Target(host,port,reportedName,agentId)
+        val identity:String get()=uuid.ifBlank{agentId}
+        fun target()=Target(host,port,reportedName,agentId,uuid)
     }
     data class Visit(val id:String,val computerKey:String,val host:String,val port:Int,val reportedName:String,
         val started:Long,val ended:Long=0)
@@ -25,13 +26,18 @@ object ComputerBook {
     private fun clean(value:String,max:Int)=value.filterNot{it.isISOControl()}.take(max).trim()
     private fun host(value:String)=clean(value,253).lowercase(Locale.ROOT).trimEnd('.')
     fun key(target:Target):String {
+        val uid=clean(target.uuid,256)
         val id=clean(target.agentId,256)
-        val raw=(if(id.isNotBlank())"id\u0000$id" else "host\u0000${host(target.host)}")+"\u0000${target.port}"
+        val raw=(when {
+            uid.isNotBlank() -> "uuid\u0000$uid"
+            id.isNotBlank() -> "id\u0000$id"
+            else -> "host\u0000${host(target.host)}"
+        })+"\u0000${target.port}"
         return MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
     }
     private fun normalized(t:Target):Target {
         require(t.host.isNotBlank() && t.host.length<=253 && t.host.none{it.isISOControl()} && t.port in 1..65535){"电脑地址或端口无效"}
-        return t.copy(host=host(t.host),name=clean(t.name,80),agentId=clean(t.agentId,256))
+        return t.copy(host=host(t.host),name=clean(t.name,80),agentId=clean(t.agentId,256),uuid=clean(t.uuid,256))
     }
     @Synchronized fun read(ctx:Context):Snapshot {
         val raw=prefs(ctx).getString("book",null) ?: return Snapshot()
@@ -41,8 +47,10 @@ object ComputerBook {
             val cs=root.getJSONArray("computers");val hs=root.getJSONArray("history")
             require(cs.length()<=MAX_COMPUTERS && hs.length()<=MAX_HISTORY)
             val computers=(0 until cs.length()).map{i->val c=cs.getJSONObject(i)
-                val target=normalized(Target(c.getString("host"),c.getInt("port"),c.getString("name"),c.getString("agent_id")))
-                Computer(key(target),target.host,target.port,target.name,target.agentId,clean(c.optString("alias"),40),
+                val target=normalized(Target(c.getString("host"),c.getInt("port"),c.getString("name"),
+                    c.getString("agent_id"),c.optString("uuid","")))
+                Computer(key(target),target.host,target.port,target.name,target.agentId,target.uuid,
+                    clean(c.optString("alias"),40),
                     c.optLong("seen").coerceAtLeast(0),c.optLong("connected").coerceAtLeast(0))}
             require(computers.map{it.key}.distinct().size==computers.size)
             val history=(0 until hs.length()).map{i->val h=hs.getJSONObject(i)
@@ -58,6 +66,7 @@ object ComputerBook {
         val computers=s.computers.sortedWith(compareByDescending<Computer>{it.lastConnected}.thenByDescending{it.alias.isNotBlank()}.thenByDescending{it.lastSeen}).take(MAX_COMPUTERS)
         val aliases=JSONObject();computers.forEach{if(it.alias.isNotBlank())aliases.put(it.key,it.alias)}
         val cs=JSONArray(computers.map{c->JSONObject().put("host",c.host).put("port",c.port).put("name",c.reportedName).put("agent_id",c.agentId)
+            .put("uuid",c.uuid)
             .put("alias",c.alias).put("seen",c.lastSeen).put("connected",c.lastConnected)})
         val hs=JSONArray(s.history.sortedByDescending{it.started}.take(MAX_HISTORY).map{v->JSONObject().put("id",v.id).put("key",v.computerKey)
             .put("host",v.host).put("port",v.port).put("name",v.reportedName).put("started",v.started).put("ended",v.ended)})
@@ -68,10 +77,17 @@ object ComputerBook {
     fun displayName(ctx:Context,t:Target):String=runCatching{JSONObject(prefs(ctx).getString("aliases","{}")!!).optString(key(t)).ifBlank{t.name.ifBlank{t.host}}}
         .getOrDefault(t.name.ifBlank{t.host})
     private fun upsert(s:Snapshot,t:Target,seen:Long=0,connected:Long=0):Pair<Snapshot,Computer> {
-        val target=normalized(t);val k=key(target)
+        var target=normalized(t)
+        // A receiver that lost/downgraded its uuid still maps to the known record.
+        if(target.uuid.isBlank()) s.computers.firstOrNull{
+            it.host==target.host && it.port==target.port && it.uuid.isNotBlank() &&
+                (it.agentId==target.agentId || target.agentId.isBlank())}?.let{ target=target.copy(uuid=it.uuid) }
+        val k=key(target)
         val previous=s.computers.firstOrNull{it.key==k} ?: s.computers.firstOrNull{
-            target.agentId.isNotBlank() && it.agentId.isBlank() && it.host==target.host && it.port==target.port}
-        val entry=Computer(k,target.host,target.port,target.name,target.agentId,previous?.alias.orEmpty(),
+            it.host==target.host && it.port==target.port && (
+                (target.agentId.isNotBlank() && it.agentId.isBlank()) ||
+                (target.uuid.isNotBlank() && it.uuid.isBlank() && it.agentId==target.agentId))}
+        val entry=Computer(k,target.host,target.port,target.name,target.agentId,target.uuid,previous?.alias.orEmpty(),
             maxOf(seen,previous?.lastSeen?:0),maxOf(connected,previous?.lastConnected?:0))
         val history=if(previous!=null && previous.key!=k)s.history.map{if(it.computerKey==previous.key)it.copy(computerKey=k)else it}else s.history
         return Snapshot(s.computers.filter{it.key!=k && it.key!=previous?.key}+entry,history) to entry
@@ -84,7 +100,7 @@ object ComputerBook {
     @Synchronized fun discovered(ctx:Context,agents:List<AgentInfo>,now:Long=System.currentTimeMillis()):Snapshot {
         var s=read(ctx)
         agents.take(MAX_COMPUTERS).forEach{a->
-            if(a.ip.isNotBlank() && a.ip.length<=253 && a.ip.none{it.isISOControl()} && a.port in 1..65535)s=upsert(s,Target(a.ip,a.port,a.name,a.id),seen=now).first
+            if(a.ip.isNotBlank() && a.ip.length<=253 && a.ip.none{it.isISOControl()} && a.port in 1..65535)s=upsert(s,Target(a.ip,a.port,a.name,a.id,a.uuid),seen=now).first
         }
         save(ctx,s);return read(ctx)
     }

@@ -34,7 +34,7 @@ import java.util.Locale
 class TaskManagerActivity : WorkspaceActivity() {
     private val sorts = listOf("内存排序", "CPU 排序", "名称排序")
 
-    private val sourceKey by lazy { Prefs.target(this)?.agentId.orEmpty() + "@${origin?.host}:${origin?.port}" }
+    private val sourceKey by lazy { Prefs.identity(this) + "@${origin?.host}:${origin?.port}" }
 
     internal var query by mutableStateOf("")
     internal var sortIndex by mutableIntStateOf(0)

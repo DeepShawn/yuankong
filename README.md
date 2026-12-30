@@ -3,6 +3,8 @@
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
 电脑端由本机启动、停止接收服务；手机端开机即自动发现、**连接时自动登记凭据**、**掉线自动重连**。
 
+**4.5.8** · 接收端新增持久化 UUID：多台同名/同配置的电脑现在可以分别识别、分别出现在列表里并分别连接；安卓优先按 UUID 认机器、机器码辅助验证，旧记录自动迁移（备注和历史保留）。[查看升级说明](docs/releases/v4.5.8.md)
+
 **4.5.7** · 摄像头访问提醒自动重连：连接中断后自动恢复监测，不再一断就停；新增提醒方式（系统通知 / 全屏提醒 / 屏幕中心弹窗，后两类可跨应用悬浮）；前台常驻通知显示提醒状态，新增后台常驻卡片与电池设置入口。[查看升级说明](docs/releases/v4.5.7.md)
 
 **4.5.6** · 摄像头访问提醒支持多台摄像头同时监测（每台独立提醒），多台手机/设备也可以同时监测；不再限制一台电脑只能有一个提醒。[查看升级说明](docs/releases/v4.5.6.md)
@@ -97,10 +99,10 @@
 
 1.9.0：触屏输入暂停、桌面程序管理、文件打开/解压/预览、顺序延迟命令列表，以及全屏等比显示和虚拟键盘更新。
 
-- [下载 TesseraUI 4.5.7 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.7/LanCmd-4.5.7.apk)
-- [下载 LiquidUI 4.5.7 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.7/LanCmd-LiquidUI-4.5.7.apk)
-- [下载 Windows 4.5.7 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.5.7/LanCmd-Windows-4.5.7.zip)
-- [下载 4.5.7 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.5.7/SHA256SUMS-4.5.7.txt)
+- [下载 TesseraUI 4.5.8 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.8/LanCmd-4.5.8.apk)
+- [下载 LiquidUI 4.5.8 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.5.8/LanCmd-LiquidUI-4.5.8.apk)
+- [下载 Windows 4.5.8 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.5.8/LanCmd-Windows-4.5.8.zip)
+- [下载 4.5.8 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.5.8/SHA256SUMS-4.5.8.txt)
 
 从 4.3.0 起，每个 Release 同时提供 TesseraUI 版 `LanCmd-<版本>.apk` 和 LiquidUI 版 `LanCmd-LiquidUI-<版本>.apk`。TesseraUI 版可覆盖安装现有 LanCmd。两版可同时安装，各自保存连接、设置和历史，并在应用内更新到对应版本。LiquidUI 版的首页导航、连接卡片与工具库使用 [DeepShawn/LiquidUI](https://github.com/DeepShawn/LiquidUI)，命令输入、共享画面和各项功能页由安卓原生组件承载。
 

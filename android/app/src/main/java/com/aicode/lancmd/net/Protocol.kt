@@ -13,9 +13,13 @@ data class AgentInfo(
     val autoAccept: Boolean,
     val id: String = "",
     /** 同一台电脑的其他网卡地址，首选地址连不上时可以逐个重试。 */
-    val altIps: List<String> = emptyList()
+    val altIps: List<String> = emptyList(),
+    /** New receivers: random per-install UUID; id stays as the legacy machine code. */
+    val uuid: String = ""
 ) {
     fun allIps(): List<String> = (listOf(ip) + altIps).distinct()
+    /** UUID preferred; fall back to the machine code for old receivers. */
+    val identity: String get() = uuid.ifBlank { id }
 }
 
 /** 依据基准路径判断分隔符，兼容 Windows 与类 Unix 接收端。 */
