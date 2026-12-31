@@ -109,7 +109,9 @@ class AgentClient(val host: String, val port: Int) {
         onClosed?.invoke(reason)
     }
 
-    suspend fun handshake(clientId: String, clientName: String, token: String): JSONObject {
+    suspend fun handshake(clientId: String, clientName: String, token: String,
+                          expectedUuid: String = "", replacePairing: Boolean = false,
+                          resumeOnly: Boolean = false): JSONObject {
         val resume = token.matches(Regex("(?:lc2-[0-9a-f]{64}|[0-9a-f]{32})"))
         val p = JSONObject()
             .put("v", PROTO_VERSION)
@@ -117,15 +119,24 @@ class AgentClient(val host: String, val port: Int) {
             .put("client_id", clientId)
             .put("pairing", 2)
             .put("resume", resume)
-            .put("token", if (resume) "" else token)
-        // A confirmed key never goes back over the network, even if an IP is reused.
+            .put("token", "")
+        if (expectedUuid.isNotBlank()) p.put("expected_uuid", expectedUuid)
+        if (replacePairing) p.put("replace_pairing", true)
+        if (resumeOnly) p.put("resume_only", true)
+        // Never send a saved key, even if a damaged copy fails validation.
         val first = rawCall("hello", p, 90_000)
+        if (replacePairing && (first.has("challenge") || first.optBoolean("ok") && !first.optBoolean("fresh"))) {
+            throw IOException("请先更新 Windows 接收端再重新配对")
+        }
+        if (first.optBoolean("ok") && first.optBoolean("fresh") &&
+            (resumeOnly || !first.optString("token").matches(Regex("lc2-[0-9a-f]{64}")))) {
+            throw IOException("连接凭据无效，请重新连接")
+        }
         if (!first.has("challenge")) {
             if (resume && first.optBoolean("ok")) {
                 val legacyReceiver = token.matches(Regex("[0-9a-f]{32}")) &&
                     !first.optBoolean("fresh") && first.optString("token") == token
-                val enrolled = first.optBoolean("fresh") && first.optString("token").startsWith("lc2-")
-                if (!legacyReceiver && !enrolled) {
+                if (!legacyReceiver && !first.optBoolean("fresh")) {
                     throw IOException("握手协议不符，请确认目标电脑并更新接收端")
                 }
             }

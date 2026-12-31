@@ -1,7 +1,7 @@
 @echo off
 if /i "%~1"=="--upgrade" goto :upgrade_bootstrap
 chcp 936 >nul 2>&1
-setlocal enabledelayedexpansion
+setlocal DisableDelayedExpansion
 cd /d "%~dp0"
 title LanCmd 启动器
 set "PIDFILE=%APPDATA%\LanCmd\agent.pid"
@@ -16,30 +16,29 @@ if not exist "LanCmdAgent.exe" goto :noagent
 if not exist "python\pythonw.exe" goto :nopy
 if not exist "lan_command_agent.py" goto :noscript
 
-set "OLDPID="
-if exist "%PIDFILE%" set /p OLDPID=<"%PIDFILE%"
-if defined OLDPID (
-    tasklist /FI "PID eq !OLDPID!" 2>nul | find "!OLDPID!" >nul
+if exist "%PIDFILE%" (
+    call :running
     if not errorlevel 1 goto :already
 )
 
 echo   正在启动接收端...
 start "" "LanCmdAgent.exe"
 
-set "NEWPID="
 set /a WAITED=0
 :poll
 timeout /t 1 >nul
 set /a WAITED+=1
-if exist "%PIDFILE%" set /p NEWPID=<"%PIDFILE%"
-if defined NEWPID goto :ok
-if !WAITED! lss 12 goto :poll
+if exist "%PIDFILE%" (
+    call :running
+    if not errorlevel 1 goto :ok
+)
+if %WAITED% lss 12 goto :poll
 
 echo   [!] 等待 12 秒仍未检测到接收端。
 echo.
 if exist "%LAUNCHLOG%" (
     echo   ---- 启动日志 ----
-    powershell -NoProfile -Command "Get-Content -LiteralPath '%LAUNCHLOG%' -Tail 20 -Encoding UTF8" 2>nul
+    powershell -NoProfile -Command "Get-Content -LiteralPath $env:LAUNCHLOG -Tail 20 -Encoding UTF8" 2>nul
     echo   ------------------
     echo.
 )
@@ -48,20 +47,20 @@ goto :end
 
 :already
 call :adguard_companion
-echo   接收端已经在运行 ^(PID !OLDPID!^)
+echo   接收端已经在运行
 echo   手机打开 LanCmd App 就能连上。
 goto :end
 
 :ok
 call :adguard_companion
-echo   [OK] 已在后台运行 ^(PID !NEWPID!^)
+echo   [OK] 已在后台运行
 echo.
 echo   没有窗口是正常的，接收端就是静默运行。
 echo.
 echo   接下来：
 echo     1. 手机连同一个网络（同一 Wi-Fi、电脑开的热点都行）
 echo     2. 打开 LanCmd App，会自动发现这台电脑
-echo     3. 电脑不会弹确认框，手机直接连上
+echo     3. 首次登记或更换凭据时，请在电脑核对手机编号并确认配对
 echo.
 echo   查看状态 / 停止 / 开机自启：双击 Start.exe
 goto :end
@@ -74,7 +73,7 @@ goto :end
 :nopy
 echo   [X] 找不到 python\pythonw.exe
 echo       解压不完整，或被安全软件隔离。
-echo       请重新解压，并把整个文件夹加入杀毒软件信任。
+echo       请检查安装包来源和文件完整性。
 goto :end
 
 :noscript
@@ -87,6 +86,14 @@ echo.
 pause
 endlocal
 exit /b 0
+
+:running
+if exist "LanCmdCtl.exe" (
+    "LanCmdCtl.exe" --status >nul 2>&1
+) else (
+    "python\python.exe" -X utf8 "lan_command_agent.py" --status >nul 2>&1
+)
+exit /b %errorlevel%
 
 :adguard_companion
 setlocal DisableDelayedExpansion

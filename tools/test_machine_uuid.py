@@ -48,13 +48,16 @@ class MachineUuidTests(unittest.TestCase):
         self.assertEqual(value, agent.machine_uuid())
 
     def test_corrupt_file_is_replaced(self):
-        Path(self.uuid_path).write_text('not-a-uuid', encoding='utf-8')
-        value = agent.machine_uuid()
-        self.assertRegex(value, r'^[0-9a-f]{32}$')
+        for data in (b'not-a-uuid', b'\xff\xfe'):
+            agent._machine_uuid = ''
+            Path(self.uuid_path).write_bytes(data)
+            self.assertRegex(agent.machine_uuid(), r'^[0-9a-f]{32}$')
 
     def test_hello_reports_uuid_next_to_legacy_machine_code(self):
         state = agent.ClientState(None, ('192.0.2.77', 4000))
-        with mock.patch.object(agent, 'PAIR_PATH', str(Path(self.folder.name) / 'paired.json')):
+        with mock.patch.object(agent, 'PAIR_PATH', str(Path(self.folder.name) / 'paired.json')), \
+                mock.patch.object(agent, '_next_pair_prompt', 0), \
+                mock.patch.object(agent, '_confirm_pairing', return_value=True):
             response = agent._handle_hello(state, dict(client_id='uuid-probe', pairing=2),
                                            {'name': 'Test PC'})
         self.assertTrue(response['ok'])

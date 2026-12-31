@@ -127,15 +127,17 @@ class NativeServiceTest(unittest.TestCase):
             marker=root/'probe';pid=root/'state/LanCmd/agent.pid'
             env=dict(os.environ,APPDATA=str(root/'state'),ADGUARD_TEST_MARKER=str(marker),
                      ADGUARD_TEST_PIDFILE=str(pid),ADGUARD_TEST_BATCH=str(root/'start.bat'),LANCMD_UPGRADE_STARTED='1')
-            for mode,expected in (('already',0),('new',0),('upgrade',2)):
+            for mode,expected in (('already',0),('new',0),('stale',0),('upgrade',2)):
                 if pid.exists():pid.unlink()
                 if mode=='already':pid.write_text(str(os.getpid()))
+                if mode=='stale':pid.write_text('0')
                 if marker.exists():marker.unlink()
                 command='"'+os.environ.get('COMSPEC',r'C:\Windows\System32\cmd.exe')+'" /d /v:off /c ""%ADGUARD_TEST_BATCH%"'+(' --upgrade' if mode=='upgrade' else '')+'"'
                 result=subprocess.run(command,env=env,input=b'\r\n',capture_output=True,timeout=15)
                 self.assertEqual(expected,result.returncode,(result.stdout+result.stderr).decode('utf-8','replace'))
                 self.assertEqual('called',marker.read_text())
                 if mode=='already':self.assertEqual(str(os.getpid()),pid.read_text())
+                if mode=='stale':self.assertEqual('99999',pid.read_text().strip())
 
     def test_registered_fixture_is_started_observed_and_stopped_with_real_scm(self):
         import winreg

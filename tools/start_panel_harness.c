@@ -38,6 +38,8 @@ static BOOL WINAPI fake_destroy(HWND hwnd)
 #undef DestroyWindow
 
 __declspec(dllexport) int panel_elevated(int pid) { return process_elevated(pid); }
+__declspec(dllexport) int panel_running(void) { return running_pid(); }
+__declspec(dllexport) void panel_tail(wchar_t *out) { panel_log_tail(out, 1600); }
 __declspec(dllexport) int panel_stop(int pid) { return stop_receiver_process(pid); }
 __declspec(dllexport) int panel_appdata(const wchar_t *path) { return _wputenv_s(L"APPDATA", path); }
 __declspec(dllexport) int panel_request_admin(int approve)

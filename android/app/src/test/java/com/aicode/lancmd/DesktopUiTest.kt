@@ -570,7 +570,7 @@ class DesktopUiTest {
                                     val request = JSONObject(line); requests.add(connection to request)
                                     val result = JSONObject().put("ok", true).put("id", request.getInt("id"))
                                     when (request.optString("cmd")) {
-                                        "hello" -> result.put("agent_id", "desktop-test").put("token", "test-token")
+                                        "hello" -> result.put("agent_id", "desktop-test").put("token", "2".repeat(32))
                                         "capabilities" -> result.put("features", JSONArray(listOf("screen", "input") + (if(nativeTouchSupported)listOf("native_touch")else emptyList()) + (if(holdSupported)listOf("native_touch_hold")else emptyList()) + (if (pointerSupported) listOf("pointer") else emptyList()) + (if (localSupported) listOf("local_input", "touch_pause") else emptyList())))
                                         "touch" -> result.put("api",if(touchReady)"InjectTouchInput" else "unavailable").put("max_contacts",10).put("active",0)
                                         "local_input" -> {
@@ -593,7 +593,7 @@ class DesktopUiTest {
 
         fun install() {
             val app = RuntimeEnvironment.getApplication()
-            Prefs.saveTarget(app, Target("127.0.0.1", server.localPort, "测试电脑", "desktop-test"))
+            Prefs.saveConnection(app, Target(base.host, base.port, "测试电脑", "desktop-test"), "2".repeat(32))
             runBlocking { withContext(Dispatchers.IO) { base.connect() } }
             ConnectionManager::class.java.getDeclaredField("client").apply { isAccessible = true }.set(ConnectionManager, base)
         }
