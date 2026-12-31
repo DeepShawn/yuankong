@@ -96,7 +96,7 @@ dependencies {
 
     val miuixVersion = "0.9.5-rc08"
     add("miuixImplementation", "androidx.activity:activity-compose:1.13.1")
-    for (module in listOf("ui", "glass", "preference", "icons-symbol")) {
+    for (module in listOf("ui", "preference", "icons-symbol")) {
         add("miuixImplementation", "top.yukonga.miuix.kmp:miuix-$module-android:$miuixVersion")
     }
     implementation("androidx.compose.foundation:foundation:1.10.3")

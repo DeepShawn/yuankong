@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import kotlin.math.roundToInt
 
@@ -42,7 +41,7 @@ internal class AudioPanel(context: Context) : DialogField {
     @Composable override fun Render() {
         var level by remember(volume, loading) { mutableFloatStateOf(volume.toFloat()) }
         if (message.isNotBlank()) Note(message)
-        GlassCard(Modifier.fillMaxWidth()) {
+        DialogCard {
             SliderPreference(
                 value = level, onValueChange = { level = it }, title = "电脑主音量",
                 valueRange = 0f..100f, valueText = "${level.roundToInt()}%", enabled = enabled,
@@ -57,13 +56,15 @@ internal class AudioPanel(context: Context) : DialogField {
             Action("刷新", !loading, modifier = Modifier.weight(1f), onClick = refresh)
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val capacity = (maxWidth.value / (66f * LocalDensity.current.fontScale)).toInt()
+            val capacity = (maxWidth.value / (54f * LocalDensity.current.fontScale)).toInt()
             FlowRow(
                 Modifier.fillMaxWidth(), maxItemsInEachRow = if (capacity >= 5) 5 else capacity.coerceIn(1, 3),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(0, 25, 50, 75, 100).forEach { preset ->
-                    SelectionAction("$preset%", volume == preset, enabled, Modifier.weight(1f)) { change(preset) }
+                InlineActions {
+                    listOf(0, 25, 50, 75, 100).forEach { preset ->
+                        SelectionAction("$preset%", volume == preset, enabled, Modifier.weight(1f)) { change(preset) }
+                    }
                 }
             }
         }
@@ -93,10 +94,12 @@ internal class DirectoryPanel(context: Context) : DialogField {
         SelectionContainer { Text(path) }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Action("上一级", enabled = upEnabled, onClick = parent)
-            drives.forEach { (drive, open) -> Action(drive, onClick = open) }
+            InlineActions {
+                Action("上一级", enabled = upEnabled, onClick = parent)
+                drives.forEach { (drive, open) -> Action(drive, onClick = open) }
+            }
         }
-        GlassCard(Modifier.fillMaxWidth()) {
+        DialogCard {
             LazyColumn(Modifier.heightIn(max = 240.dp)) {
                 items(folders, key = { it }) { name ->
                     RowItem(name, enabled = listEnabled, leadingIcon = AppIcons.Folder) { openFolder(name) }

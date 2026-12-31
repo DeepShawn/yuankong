@@ -90,10 +90,12 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterField("搜索备注、原机名或地址", query, { query = it.take(100) }, modifier = Modifier.weight(1f))
-                if (tab == 0) {
-                    Action(if (scanning) "发现中…" else "刷新局域网", enabled = !scanning, primary = true) { scan() }
-                } else {
-                    Action("清空历史", enabled = book.history.isNotEmpty()) { clearHistory() }
+                InlineActions {
+                    if (tab == 0) {
+                        Action(if (scanning) "发现中…" else "刷新局域网", enabled = !scanning, primary = true) { scan() }
+                    } else {
+                        Action("清空历史", enabled = book.history.isNotEmpty()) { clearHistory() }
+                    }
                 }
             }
             if (tab == 0) {

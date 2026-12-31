@@ -2,12 +2,17 @@ package com.aicode.lancmd
 
 import android.app.Application
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasSetTextAction
@@ -51,7 +56,9 @@ class MiuixHomeTest {
         preview("tools")
         compose.onNode(hasText("文件") and hasClickAction()).performClick()
         compose.onNodeWithText("文件管理").assertIsDisplayed()
-        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("远程桌面").assertDoesNotExist()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("远程桌面").assertIsDisplayed()
         compose.onNodeWithContentDescription("控制台").performClick()
         compose.onNodeWithText("draft").assertIsDisplayed()
     }
@@ -63,7 +70,7 @@ class MiuixHomeTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("日期")
         compose.onNodeWithText("文件管理").assertIsDisplayed()
         preview("search")
-        compose.onNodeWithContentDescription("返回").performClick()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("全部").assertIsDisplayed()
         compose.runOnIdle { assertEquals("", compose.activity.toolQuery) }
     }
@@ -96,16 +103,22 @@ class MiuixHomeTest {
         assertEquals("文件管理", HomeCatalog.pins(app).first())
     }
 
-    @Test fun computerSheetKeepsPowerActionsOffUntilConnected() {
-        compose.onNodeWithContentDescription("管理电脑").performClick()
-        compose.onNodeWithText("切换电脑").assertIsDisplayed()
+    private fun scrollHomeTo(text: String) =
+        // 提示条容器也是一个纵向列表，首页列表排在它前面。
+        compose.onAllNodes(hasScrollToNodeAction() and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        ).onFirst().performScrollToNode(hasText(text))
+
+    @Test fun homeKeepsPowerAndComputerActionsOffUntilConnected() {
+        scrollHomeTo("关机")
         compose.onNodeWithText("关机").assertIsNotEnabled()
-        preview("sheet")
-        compose.onNodeWithText("关闭").performClick()
-        compose.onNodeWithText("切换电脑").assertDoesNotExist()
+        scrollHomeTo("测试连接")
+        compose.onNodeWithText("测试连接").assertIsNotEnabled()
+        preview("home-bottom")
+        compose.onNodeWithText("切换电脑").assertIsDisplayed()
     }
 
-    @Test fun connectedHomeEnablesPowerActionsAndListsRecentTools() {
+    @Test fun connectedHomeShowsTheComputerAndEnablesPowerActions() {
         compose.runOnIdle {
             HomeCatalog.opened(compose.activity, "任务管理器")
             compose.activity.recreate()
@@ -116,12 +129,24 @@ class MiuixHomeTest {
             compose.activity.onStatus(ConnectionManager.Status(state = ConnectionManager.State.CONNECTED,
                 name = "书房电脑", host = "192.168.1.10", port = 47823, latencyMs = 12))
         }
-        compose.onNodeWithText("最近使用").assertIsDisplayed()
-        compose.onNodeWithText("任务管理器").assertIsDisplayed()
+        compose.onNodeWithText("书房电脑").assertIsDisplayed()
         preview("home-connected")
-        compose.onNodeWithContentDescription("管理电脑").performClick()
+        scrollHomeTo("最近使用")
+        compose.onNodeWithText("任务管理器").assertIsDisplayed()
+        scrollHomeTo("关机")
         compose.onNodeWithText("关机").assertIsEnabled()
-        preview("sheet-connected")
+    }
+
+    @Test fun colorModeAndContrastAreChangedFromSettings() {
+        compose.onNodeWithContentDescription("设置").performClick()
+        compose.onNodeWithText("颜色模式").performClick()
+        compose.onNodeWithText("深色").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(ColorMode.DARK, Prefs.appearance(compose.activity).colorMode) }
+        compose.onNodeWithText("高对比度").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertTrue(Prefs.appearance(compose.activity).highContrast) }
+        preview("settings-dark")
     }
 
     @Test @Config(sdk = [33], qualifiers = "w360dp-h640dp-mdpi")

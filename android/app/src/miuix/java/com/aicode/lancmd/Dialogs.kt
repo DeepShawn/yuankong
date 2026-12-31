@@ -1,5 +1,10 @@
 package com.aicode.lancmd
 
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -13,20 +18,36 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+internal enum class DialogRole { Normal, Primary, Destructive }
 
 @Composable
 internal fun DialogAction(
     label: String, modifier: Modifier = Modifier, enabled: Boolean = true,
-    role: GlassDialogButtonRole = GlassDialogButtonRole.Normal, onClick: () -> Unit
+    role: DialogRole = DialogRole.Normal, onClick: () -> Unit
 ) {
-    GlassDialogButton(
-        onClick = onClick, modifier = modifier, enabled = enabled, role = role,
-        minHeight = 48.dp, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
-    ) {
-        MiuixText(label, style = MiuixTheme.textStyles.button, textAlign = TextAlign.Center)
-    }
+    TextButton(
+        text = label, onClick = onClick, modifier = modifier, enabled = enabled,
+        colors = when (role) {
+            DialogRole.Primary -> ButtonDefaults.textButtonColorsPrimary()
+            DialogRole.Destructive -> ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error)
+            DialogRole.Normal -> ButtonDefaults.textButtonColors()
+        }
+    )
+}
+
+/** 对话框里的分组底色比页面卡片深一层。 */
+@Composable
+internal fun DialogCard(
+    modifier: Modifier = Modifier, insideMargin: PaddingValues = PaddingValues(0.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(
+        modifier.fillMaxWidth(), insideMargin = insideMargin,
+        colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainerHigh),
+        content = content
+    )
 }
 
 @Composable
@@ -78,14 +99,11 @@ internal fun DialogPanel(
 fun ConfirmAction(title: String, message: String, confirm: String = "确认", onDismiss: () -> Unit, onConfirm: () -> Unit) {
     // The page owns the pending action. Both callbacks clear that state, so a previous
     // dismissal must never clear a new confirmation opened during the exit animation.
-    GlassDialog(
-        show = true, onDismissRequest = onDismiss, backdrop = LocalPageBackdrop.current,
-        stroke = if (LocalBlurEnabled.current) GlassDialogDefaults.stroke() else null
-    ) {
+    OverlayDialog(show = true, onDismissRequest = onDismiss) {
         DialogPanel(title, onDismiss, actions = {
             DialogActions(2) {
                 DialogAction("取消", Modifier.weight(1f), onClick = onDismiss)
-                DialogAction(confirm, Modifier.weight(1f), role = GlassDialogButtonRole.Primary, onClick = onConfirm)
+                DialogAction(confirm, Modifier.weight(1f), role = DialogRole.Primary, onClick = onConfirm)
             }
         }) {
             SelectionContainer { MiuixText(message, style = MiuixTheme.textStyles.body1) }
@@ -97,26 +115,20 @@ fun ConfirmAction(title: String, message: String, confirm: String = "确认", on
 internal fun SettingsDialog(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     var open by remember { mutableStateOf(true) }
     val close = { open = false }
-    GlassDialog(
-        show = open, onDismissRequest = close, backdrop = LocalPageBackdrop.current,
-        onDismissFinished = onClose, stroke = if (LocalBlurEnabled.current) GlassDialogDefaults.stroke() else null
-    ) {
+    OverlayDialog(show = open, onDismissRequest = close, onDismissFinished = onClose) {
         DialogPanel(title, close, actions = {
             DialogActions(1) { DialogAction("完成", Modifier.fillMaxWidth(), open, onClick = close) }
         }) {
-            GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(6.dp), content = content)
+            DialogCard(content = content)
         }
     }
 }
 
 @Composable
 internal fun PropertyDialog(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    GlassDialog(
-        show = true, onDismissRequest = onClose, backdrop = LocalPageBackdrop.current,
-        stroke = if (LocalBlurEnabled.current) GlassDialogDefaults.stroke() else null
-    ) {
+    OverlayDialog(show = true, onDismissRequest = onClose) {
         DialogPanel(title, onClose) {
-            GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(6.dp), content = content)
+            DialogCard(content = content)
         }
     }
 }

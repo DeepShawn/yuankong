@@ -19,7 +19,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal interface DialogField {
@@ -72,7 +72,7 @@ internal class DialogInput(
         val limit = filters.filterIsInstance<InputFilter.LengthFilter>().minOfOrNull { it.max } ?: Int.MAX_VALUE
         val problem = error
         val description = contentDescription
-        GlassTextField(
+        TextField(
             value = draft, onValueChange = { next ->
                 if (next.text.length <= limit || next.text.length <= text.length) {
                     if (text != next.text) error = null

@@ -13,7 +13,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal class TransferPanel(context: Context, initialTitle: String) : DialogField {
@@ -56,7 +55,7 @@ internal class JobPanel(context: Context) : DialogField {
 
     @Composable override fun Render() {
         Note(status.orEmpty())
-        GlassCard(Modifier.fillMaxWidth()) {
+        DialogCard {
             LazyColumn(Modifier.heightIn(max = 320.dp)) {
                 items(entries.size) { index ->
                     val title = entries[index]

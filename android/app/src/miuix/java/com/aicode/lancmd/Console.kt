@@ -28,7 +28,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun MainActivity.ConsoleOutput(modifier: Modifier) {
     ShellSelector()
     Card(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+        modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 6.dp)
             .semantics { contentDescription = "命令输出" },
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     ) {
@@ -54,7 +54,7 @@ internal fun MainActivity.ConsoleOutput(modifier: Modifier) {
 @Composable
 internal fun MainActivity.CommandComposer() {
     val diagnostics = shell == "diagnostics"
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = PageMargin, end = PageMargin, bottom = 10.dp)) {
         // 单行排列，放不下时（大字号、窄屏）横向滑动，不折行。
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -81,8 +81,10 @@ internal fun MainActivity.CommandComposer() {
                     leadingIcon = { Icon(AppIcons.Terminal, null, Modifier.padding(start = 12.dp, end = 7.dp).size(22.dp)) }
                 )
             }
-            Action(if (diagnostics) "查询" else "发送", enabled = connected, primary = true,
-                modifier = Modifier.widthIn(min = 72.dp), onClick = ::sendTyped)
+            InlineActions {
+                Action(if (diagnostics) "查询" else "发送", enabled = connected, primary = true,
+                    modifier = Modifier.widthIn(min = 72.dp), onClick = ::sendTyped)
+            }
         }
     }
 }
@@ -95,7 +97,7 @@ private fun MainActivity.ShellSelector() {
         tabs = options.map { it.text },
         selectedTabIndex = options.indexOfFirst { it.selected }.coerceAtLeast(0),
         onTabSelected = { options[it].onClick() },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 4.dp),
         maxWidth = 360.dp
     )
 }

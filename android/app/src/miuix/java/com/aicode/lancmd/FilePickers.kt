@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Calendar
@@ -19,12 +18,12 @@ import kotlin.math.roundToInt
 
 @Composable
 private fun WheelRow(content: @Composable RowScope.() -> Unit) {
-    GlassCard(Modifier.fillMaxWidth()) {
+    DialogCard {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Surface(
                 modifier = Modifier.fillMaxWidth().height(40.dp),
                 shape = rememberSquircleShape(RoundedCornerShape(12.dp)),
-                color = MiuixTheme.colorScheme.surfaceContainerHigh
+                color = MiuixTheme.colorScheme.surfaceContainer
             ) {}
             Row(Modifier.fillMaxWidth(), content = content)
         }

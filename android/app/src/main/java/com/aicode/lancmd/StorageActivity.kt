@@ -258,12 +258,13 @@ class StorageActivity : WorkspaceActivity() {
             if (BuildConfig.FLAVOR == "miuix") IconAction(AppIcons.Search, "全盘搜索", {
                 startActivity(Intent(this@StorageActivity, FileSearchActivity::class.java))
             })
-            SelectionAction(
-                if (multi) "退出多选" else "多选",
-                selected = multi,
-                enabled = !operationsBusy,
-                modifier = Modifier.weight(.37f)
-            ) { toggleMulti() }
+            InlineActions {
+                SelectionAction(
+                    if (multi) "退出多选" else "多选",
+                    selected = multi,
+                    enabled = !operationsBusy
+                ) { toggleMulti() }
+            }
         }
         if(listingBusy) {Note("目录加载中，返回和其他操作仍可使用…")}
         else if(visible.isEmpty())EmptyNote(listingMessage)

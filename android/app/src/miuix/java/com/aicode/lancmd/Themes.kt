@@ -20,18 +20,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.theme.*
 
 internal data class Appearance(
     val colorMode: ColorMode = ColorMode.SYSTEM,
-    val highContrast: Boolean = false,
-    val blurEnabled: Boolean = true,
-    val smoothCorners: Boolean = true
+    val highContrast: Boolean = false
 )
 
 internal fun readAppearance(prefs: SharedPreferences): Appearance {
@@ -40,9 +35,7 @@ internal fun readAppearance(prefs: SharedPreferences): Appearance {
     val contrastKey = if (prefs.contains("miuix_contrast")) "miuix_contrast" else "tessera_contrast"
     return Appearance(
         colorMode = ColorMode.entries.firstOrNull { it.name == mode } ?: ColorMode.SYSTEM,
-        highContrast = prefs.getBoolean(contrastKey, false),
-        blurEnabled = prefs.getBoolean("miuix_blur", true),
-        smoothCorners = prefs.getBoolean("miuix_smooth_corners", true)
+        highContrast = prefs.getBoolean(contrastKey, false)
     )
 }
 
@@ -50,8 +43,6 @@ internal fun writeAppearance(prefs: SharedPreferences, appearance: Appearance) {
     prefs.edit {
         putString("miuix_mode", appearance.colorMode.name)
         putBoolean("miuix_contrast", appearance.highContrast)
-        putBoolean("miuix_blur", appearance.blurEnabled)
-        putBoolean("miuix_smooth_corners", appearance.smoothCorners)
     }
 }
 
@@ -61,9 +52,6 @@ internal val supportsMaterials by lazy {
         android.graphics.RuntimeShader("layout(color) uniform half4 tint; half4 main(float2 p) { return tint; }")
     }.isSuccess
 }
-
-internal val LocalPageBackdrop = staticCompositionLocalOf<Backdrop?> { null }
-internal val LocalBlurEnabled = staticCompositionLocalOf { false }
 
 private val day = lightColorScheme()
 private val night = darkColorScheme()
@@ -128,18 +116,13 @@ internal fun LanCmdTheme(
     content: @Composable () -> Unit
 ) {
     MiuixAppearance(appearance) {
-        val blur = LocalBlurEnabled.current
         val colors = MiuixTheme.colorScheme
-        val page = if (blur && !dialogWindow) rememberLayerBackdrop() else null
         CompositionLocalProvider(
-            LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = .24f)),
-            LocalPageBackdrop provides page
+            LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = .24f))
         ) {
-            // The popup host stays outside the page recording. Menus can sample the whole
-            // page (including navigation) without sampling themselves.
+            // The popup host for dialogs and dropdown menus.
             MiuixScaffold(contentWindowInsets = WindowInsets(0), containerColor = Color.Transparent) {
-                val layer = if (page != null) Modifier.layerBackdrop(page) else Modifier
-                Box(layer.fillMaxSize().background(if (dialogWindow) Color.Transparent else colors.surface)) { content() }
+                Box(Modifier.fillMaxSize().background(if (dialogWindow) Color.Transparent else colors.surface)) { content() }
             }
         }
     }
@@ -159,11 +142,7 @@ internal fun MiuixAppearance(appearance: Appearance, content: @Composable () -> 
             darkColors = if (strong) contrastNight else night
         )
     }
-    val blur = appearance.blurEnabled && supportsMaterials
-    CompositionLocalProvider(
-        LocalSquircleEnabled provides (appearance.smoothCorners && supportsMaterials),
-        LocalBlurEnabled provides blur
-    ) {
+    CompositionLocalProvider(LocalSquircleEnabled provides supportsMaterials) {
         MiuixTheme(controller = controller, content = content)
     }
 }

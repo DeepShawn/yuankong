@@ -1,5 +1,6 @@
 package com.aicode.lancmd
 
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import android.content.Context
 import android.content.DialogInterface
 import android.content.DialogInterface.BUTTON_NEGATIVE
@@ -24,7 +25,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toDrawable
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** A single window hosts the Miuix dialog. Its actions and fields are Compose state. */
@@ -79,10 +79,7 @@ class WorkspaceDialog private constructor(private val spec: Builder) : Component
         val host = ComposeView(context).apply {
             setContent {
                 LanCmdTheme(dialogWindow = true) {
-                    GlassDialog(
-                        show = true, onDismissRequest = ::cancelIfAllowed, backdrop = null,
-                        stroke = null, maxWidth = 560.dp
-                    ) {
+                    OverlayDialog(show = true, onDismissRequest = ::cancelIfAllowed, maxWidth = 560.dp) {
                         DialogPanel(spec.title?.toString(), ::cancelIfAllowed, actions = { Buttons() }) {
                             DialogContent()
                         }
@@ -103,9 +100,9 @@ class WorkspaceDialog private constructor(private val spec: Builder) : Component
                 val label = button.text.toString()
                 val role = when {
                     button.destructive || label.startsWith("删除") || label.startsWith("清空") ->
-                        GlassDialogButtonRole.Destructive
-                    key == BUTTON_POSITIVE -> GlassDialogButtonRole.Primary
-                    else -> GlassDialogButtonRole.Normal
+                        DialogRole.Destructive
+                    key == BUTTON_POSITIVE -> DialogRole.Primary
+                    else -> DialogRole.Normal
                 }
                 DialogAction(label, Modifier.weight(1f), button.isEnabled, role, button::performClick)
             }
@@ -123,7 +120,7 @@ class WorkspaceDialog private constructor(private val spec: Builder) : Component
         spec.content?.invoke(this)
         spec.body?.Render()
         spec.items?.let { entries ->
-            GlassCard(Modifier.fillMaxWidth()) {
+            DialogCard {
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                     items(entries.size) { index ->
                         BasicComponent(title = entries[index].toString(), onClick = { choose(index) })
@@ -154,11 +151,7 @@ class WorkspaceDialog private constructor(private val spec: Builder) : Component
         internal fun setHostFingerprint(address: String, fingerprint: String, instructions: String) = setContent {
             MiuixText(address, Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                 style = MiuixTheme.textStyles.body2, color = secondaryTextColor())
-            GlassCard(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                colors = GlassCardDefaults.colors(color = MiuixTheme.colorScheme.surfaceContainerHigh),
-                insideMargin = PaddingValues(14.dp)
-            ) {
+            DialogCard(Modifier.padding(vertical = 12.dp), insideMargin = PaddingValues(14.dp)) {
                 MiuixText("电脑指纹 · SHA-256", Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     style = MiuixTheme.textStyles.body2, textAlign = TextAlign.Center, color = secondaryTextColor())
                 SelectionContainer {
