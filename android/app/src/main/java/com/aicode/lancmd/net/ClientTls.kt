@@ -6,6 +6,7 @@ import android.util.Base64
 import java.io.IOException
 import java.math.BigInteger
 import java.net.Socket
+import java.net.InetSocketAddress
 import java.security.*
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
@@ -53,8 +54,29 @@ internal object ClientTls {
     // Cache only the certificate and the Keystore handle. Re-read host pins on every connection.
     private val entry by lazy { identity() }
 
-    fun factory(pins: Set<String>, key: KeyStore.PrivateKeyEntry = entry): SSLSocketFactory {
-        val client = object : X509ExtendedKeyManager() {
+    internal class UnknownHost(val pin: String) : CertificateException("请先核对电脑指纹")
+
+    fun factory(pins: Set<String>, key: KeyStore.PrivateKeyEntry? = if (pins.isEmpty()) null else entry): SSLSocketFactory {
+        val managers = if (key == null) emptyArray() else arrayOf<KeyManager>(keyManager(key))
+        val trust = object : X509TrustManager {
+            override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
+                throw CertificateException("仅用于验证电脑")
+            }
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+                val cert = chain.firstOrNull() ?: throw CertificateException("电脑没有提供证书")
+                cert.checkValidity()
+                val pin = fingerprint(cert.encoded)
+                if (pin !in pins) throw UnknownHost(pin)
+            }
+        }
+        return SSLContext.getInstance("TLS").apply {
+            init(managers, arrayOf(trust), null)
+        }.socketFactory
+    }
+
+    private fun keyManager(key: KeyStore.PrivateKeyEntry): KeyManager {
+        return object : X509ExtendedKeyManager() {
             override fun getPrivateKey(alias: String) = key.privateKey.takeIf { alias == ALIAS }
             override fun getCertificateChain(alias: String) = arrayOf(key.certificate as X509Certificate).takeIf { alias == ALIAS }
             override fun getClientAliases(type: String, issuers: Array<out Principal>?) =
@@ -66,20 +88,29 @@ internal object ClientTls {
             override fun getServerAliases(type: String, issuers: Array<out Principal>?) = null
             override fun chooseServerAlias(type: String, issuers: Array<out Principal>?, socket: Socket?) = null
         }
-        val trust = object : X509TrustManager {
-            override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
-            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
-                throw CertificateException("仅用于验证电脑")
-            }
-            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-                val cert = chain.firstOrNull() ?: throw CertificateException("电脑没有提供证书")
-                cert.checkValidity()
-                if (fingerprint(cert.encoded) !in pins) throw CertificateException("电脑指纹未授权或已变更")
+    }
+
+    // A one-shot channel, pinned to exactly the certificate just compared on the
+    // phone. No commands and no invitation secret before successful host verification.
+    fun enroll(host: String, port: Int, pin: String, code: String,
+               via: android.net.Network?, phone: Pair<String, String> = publicCertificate()) {
+        require(code.matches(Regex("[0-9]{8}")))
+        val factory = factory(setOf(pin), key = null)
+        Socket().use { socket ->
+            via?.bindSocket(socket)
+            socket.connect(InetSocketAddress(host, port), 6000)
+            socket.getOutputStream().write('P'.code)
+            connect(socket, host, port, factory).use { tls ->
+                tls.soTimeout = 6000
+                val out = tls.outputStream
+                out.write("$code ${phone.first}\n".toByteArray(Charsets.US_ASCII))
+                out.flush()
+                val response = tls.inputStream
+                for (expected in phone.second + "\n") {
+                    if (response.read() != expected.code) throw IOException("配对码错误或已失效，请核对后重试")
+                }
             }
         }
-        return SSLContext.getInstance("TLS").apply {
-            init(arrayOf(client), arrayOf(trust), null)
-        }.socketFactory
     }
 
     fun connect(socket: Socket, host: String, port: Int, factory: SSLSocketFactory): SSLSocket {
@@ -92,7 +123,9 @@ internal object ClientTls {
             return tls
         } catch (e: Exception) {
             tls.close()
-            throw IOException("双向认证失败，请在电脑列表的「连接密钥」核对两端授权", e)
+            val unknown = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<UnknownHost>().firstOrNull()
+            if (unknown != null) throw IOException("电脑指纹未信任或已变更，请在电脑列表点「连接」核对", unknown)
+            throw IOException("认证失败，请确认电脑已启动「添加手机」或检查授权", e)
         }
     }
 }

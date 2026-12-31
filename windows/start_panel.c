@@ -10,6 +10,9 @@
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0601
 #endif
+#ifndef _CRT_RAND_S
+#define _CRT_RAND_S
+#endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <commctrl.h>
@@ -18,6 +21,7 @@
 #include <ws2tcpip.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <string.h>
 #include <wchar.h>
 #include "command_line.h"
@@ -31,6 +35,7 @@
 #define ID_QUIT     2007
 #define ID_FIREWALL 2008
 #define ID_ADMIN    2009
+#define ID_PAIR     2010
 #define TIMER_REFRESH 1
 #define WM_APP_FWCHECK  (WM_APP + 1)
 #define WM_APP_ADMINSTART (WM_APP + 2)
@@ -41,6 +46,7 @@ static HWND g_btn_start = NULL;
 static HWND g_btn_stop = NULL;
 static HWND g_btn_auto = NULL;
 static HWND g_btn_admin = NULL;
+static HWND g_btn_pair, g_offer;
 static HFONT g_font = NULL;
 static HFONT g_font_bold = NULL;
 static wchar_t g_dir[MAX_PATH];
@@ -341,6 +347,87 @@ static DWORD WINAPI fw_thread(LPVOID param)
     return 0;
 }
 
+/* Only a local click creates an invitation. Do not display one created by
+ * another panel, and never put the code in process arguments or a log. */
+static char invitation[96];
+static wchar_t offer_path[MAX_PATH];
+static wchar_t short_pin[20];
+static time_t deadline;
+static int owner_pid;
+
+static int offer_matches(void)
+{
+    char value[96] = {0};
+    FILE *f = _wfopen(offer_path, L"rb");
+    if (!f) return 0;
+    size_t n = fread(value, 1, sizeof(value), f);
+    fclose(f);
+    return n == strlen(invitation) && memcmp(value, invitation, n) == 0;
+}
+
+static void cancel_offer(void)
+{
+    if (!invitation[0]) return;
+    if (offer_matches()) DeleteFileW(offer_path);
+    SecureZeroMemory(invitation, sizeof(invitation));
+}
+
+static int new_offer(int pid)
+{
+    const wchar_t *profile = _wgetenv(L"APPDATA");
+    wchar_t pin_path[MAX_PATH];
+    if (!profile || !*profile || pid <= 0 || wcslen(profile) + 24 >= MAX_PATH) return 0;
+    swprintf(pin_path, MAX_PATH, L"%ls\\LanCmd\\host.sha256", profile);
+    swprintf(offer_path, MAX_PATH, L"%ls\\LanCmd\\pairing.code", profile);
+    FILE *f = _wfopen(pin_path, L"rb");
+    if (!f) return 0;
+    char pin[65] = {0};
+    size_t n = fread(pin, 1, 64, f);
+    fclose(f);
+    if (n != 64 || strspn(pin, "0123456789abcdef") != 64) return 0;
+    for (int i = 0; i < 16; ++i) {
+        if (i && i % 4 == 0) short_pin[i + i / 4 - 1] = L' ';
+        short_pin[i + i / 4] = pin[i];
+    }
+    unsigned int random;
+    do {
+        if (rand_s(&random) != 0) return 0;
+    } while (random >= 4200000000u);
+    deadline = time(NULL) + 120;
+    owner_pid = pid;
+    int size = snprintf(invitation, sizeof(invitation), "%d %lld %08u",
+                        pid, (long long)deadline, random % 100000000u);
+    HANDLE file = CreateFileW(offer_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                              FILE_ATTRIBUTE_TEMPORARY | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED, NULL);
+    DWORD written = 0;
+    if (file != INVALID_HANDLE_VALUE) {
+        BOOL ok = WriteFile(file, invitation, size, &written, NULL);
+        CloseHandle(file);
+        if (ok && written == (DWORD)size) return 1;
+        DeleteFileW(offer_path);
+    }
+    SecureZeroMemory(invitation, sizeof(invitation));
+    return 0;
+}
+
+static void refresh_offer(int pid)
+{
+    EnableWindow(g_btn_pair, pid > 0);
+    if (invitation[0]) {
+        int seconds = (int)(deadline - time(NULL));
+        if (pid != owner_pid || seconds <= 0 || !offer_matches()) {
+            cancel_offer();
+            SetWindowTextW(g_offer, L"配对码已失效或已使用。");
+        } else {
+            wchar_t line[128];
+            swprintf(line, 128, L"电脑指纹  %ls\n配对码  %hs  ·  剩余 %d 秒",
+                     short_pin, strrchr(invitation, ' ') + 1, seconds);
+            SetWindowTextW(g_offer, line);
+        }
+    }
+    SetWindowTextW(g_btn_pair, invitation[0] ? L"取消配对" : L"添加手机");
+}
+
 static void refresh(void)
 {
     int pid = running_pid();
@@ -356,6 +443,7 @@ static void refresh(void)
     SetWindowTextW(g_status, text);
     EnableWindow(g_btn_start, pid <= 0);
     EnableWindow(g_btn_stop, pid > 0);
+    refresh_offer(pid);
     int receiver_admin = pid > 0 ? process_elevated(pid) : -1;
     int panel_admin = process_elevated((int)GetCurrentProcessId());
     SetWindowTextW(g_btn_admin, receiver_admin == 1
@@ -563,9 +651,13 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP,
                                       286, 218, 82, 32, hwnd, (HMENU)ID_QUIT, NULL, NULL);
         g_fw = btn_fw;
+        g_btn_pair = CreateWindowW(L"BUTTON", L"添加手机", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                                   18, 265, 94, 40, hwnd, (HMENU)ID_PAIR, NULL, NULL);
+        g_offer = CreateWindowW(L"STATIC", L"配对将授予手机完整控制权限。\n仅向自己的手机提供配对码。",
+                                WS_CHILD | WS_VISIBLE, 120, 265, 248, 45, hwnd, NULL, NULL, NULL);
 
-        HWND all[] = {g_btn_start, g_btn_stop, g_btn_auto, btn_open, btn_quit, btn_fw, g_btn_admin};
-        for (int i = 0; i < 7; ++i)
+        HWND all[] = {g_btn_start, g_btn_stop, g_btn_auto, btn_open, btn_quit, btn_fw, g_btn_admin, g_btn_pair, g_offer};
+        for (int i = 0; i < (int)(sizeof(all) / sizeof(all[0])); ++i)
             SendMessageW(all[i], WM_SETFONT, (WPARAM)g_font, TRUE);
 
         // 防火墙状态异步查，不阻塞窗口显示
@@ -607,6 +699,17 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_COMMAND:
         switch (LOWORD(wp)) {
+        case ID_PAIR: {
+            int pid = running_pid();
+            if (invitation[0]) {
+                cancel_offer();
+                SetWindowTextW(g_offer, L"已取消配对。");
+            } else if (!new_offer(pid)) {
+                SetWindowTextW(g_offer, L"请先启动新版接收端再重试。");
+            }
+            refresh_offer(pid);
+            return 0;
+        }
         case ID_START:
             start_receiver(hwnd);
             return 0;
@@ -678,6 +781,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         DestroyWindow(hwnd);
         return 0;
     case WM_DESTROY:
+        cancel_offer();
         KillTimer(hwnd, TIMER_REFRESH);
         if (g_font) DeleteObject(g_font);
         if (g_font_bold) DeleteObject(g_font_bold);
@@ -731,7 +835,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR cmdline, int show)
     wc.hIconSm = wc.hIcon;
     if (!RegisterClassExW(&wc)) return 1;
 
-    int w = 386, h = 306;
+    int w = 386, h = 364;
     int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
     int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
 

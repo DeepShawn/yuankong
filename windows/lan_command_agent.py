@@ -1501,6 +1501,11 @@ def serve_client(sock, addr, cfg):
     global CLIENT_COUNT
     state = ClientState(sock, addr)
     try:
+        sock.settimeout(10)
+        if cfg.get("_panel_ready", True) and sock.recv(1, socket.MSG_PEEK) == b"P":
+            sock.recv(1)
+            device_tls.enroll(APP_DIR, sock)
+            return
         sock, state.client_id = device_tls.accept(APP_DIR, sock)
         state.sock = sock
         sock.settimeout(None)
@@ -2146,10 +2151,17 @@ def main(argv):
     except (FileNotFoundError, ValueError):
         pass
     try:
-        device_tls.host_identity(APP_DIR)
+        host_pin = device_tls.host_identity(APP_DIR)
     except Exception as exc:
         log.error("电脑证书无法加载，已保留原文件: %s", exc)
         return 1
+    # Invalidate pending invitations across restarts, even if Windows reuses the PID.
+    try:
+        (Path(APP_DIR) / "pairing.code").unlink(missing_ok=True)
+        (Path(APP_DIR) / "host.sha256").write_text(host_pin, encoding="ascii")
+    except OSError as exc:
+        cfg["_panel_ready"] = False
+        log.warning("配对面板初始化失败，本次启动仅接受已授权设备: %s", exc)
     with io.open(PID_PATH, "w") as f:
         f.write(str(os.getpid()))
 

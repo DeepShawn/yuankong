@@ -55,7 +55,8 @@ object ConnectionManager {
         /** 连接超时（无响应），大概率是电脑防火墙拦了端口，UI 给出修复步骤。 */
         val needFirewallCheck: Boolean = false,
         val agentId: String = "",
-        val uuid: String = ""
+        val uuid: String = "",
+        val untrustedPin: String? = null
     ) {
         val connected: Boolean get() = state == State.CONNECTED
         val identity: String get() = uuid.ifBlank { agentId }
@@ -251,6 +252,7 @@ object ConnectionManager {
             update(
                 status.copy(
                     state = State.CONNECTING,
+                    untrustedPin = null,
                     name = target.name,
                     host = target.host,
                     port = target.port,
@@ -314,6 +316,7 @@ object ConnectionManager {
                         state = State.WAITING,
                         latencyMs = -1,
                         attempt = fails,
+                        untrustedPin = (err?.cause as? ClientTls.UnknownHost)?.pin,
                         message = if (timedOut) timeoutMessage(target) else buildFailureMessage(
                             err ?: IOException("无法连接 ${target.host}:${target.port}"),
                             target
@@ -698,7 +701,7 @@ object ConnectionManager {
     }
 
     /** 选一个能到局域网物理网络（Wi-Fi / 网线优先，移动网络兜底）。 */
-    private fun physicalNetwork(): Network? {
+    internal fun physicalNetwork(): Network? {
         val cm = ctx().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return null
         var fallback: Network? = null
@@ -752,7 +755,6 @@ object ConnectionManager {
 
     internal fun tlsFactory(): javax.net.ssl.SSLSocketFactory {
         val pins = Prefs.trustedHosts(ctx())
-        if (pins.isEmpty()) throw IOException("请先在电脑列表的「连接密钥」中添加电脑指纹")
         return ClientTls.factory(pins)
     }
 }

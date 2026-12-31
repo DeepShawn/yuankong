@@ -56,6 +56,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
     }
     override fun onSaveInstanceState(out:Bundle){out.putString("query",query);out.putInt("tab",tab);super.onSaveInstanceState(out)}
     override fun onStatus(status:ConnectionManager.Status){
+        offerTrust(status)
         val changed=current.state!=status.state || current.host!=status.host || current.port!=status.port
         current=status
         if(changed)when(status.state){
@@ -96,7 +97,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
             }
             if (tab == 0) {
                 val summary = if (lastScan > 0) "上次发现 ${time(lastScan)} · ${found.size} 台响应"
-                    else "刷新可查看同一局域网内的 LanCmd 接收端。"
+                    else "首次连接请在电脑端点「添加手机」。"
                 ActionRow {
                     Note(summary, modifier = Modifier.weight(1f))
                     Action("连接密钥") { showKeys() }
@@ -137,7 +138,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
     }
     internal fun connect(computer:ComputerBook.Computer){
         try{
-            val changing=ConnectionManager.selectTarget(applicationContext,computer.target())
+            val changing=connectComputer(computer.target())
             status(if(changing)"正在切换到 ${computer.label} · ${computer.host}:${computer.port}" else "已连接当前电脑，无需重复连接")
         }catch(e:IllegalArgumentException){status(e.message ?: "电脑地址无效，请刷新列表",true)}
     }
@@ -178,6 +179,18 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
     }
 
     internal fun showKeys() {
+        val dialog = WorkspaceDialog.Builder(this).setTitle("连接密钥")
+            .setMessage("在电脑启动面板点「添加手机」，然后选择电脑，核对两边指纹并输入 8 位配对码。以后会自动重连。")
+            .setPositiveButton("选择电脑") { _, _ -> tab = 0; query = ""; scan() }
+            .setNeutralButton("手动导入或导出公钥") { _, _ -> manualKeys() }
+        val pins = Prefs.trustedHosts(this)
+        if (pins.isNotEmpty()) dialog.setNegativeButton("管理电脑") { _, _ ->
+            manageHosts(pins.sorted().toTypedArray())
+        }
+        dialog.show()
+    }
+
+    private fun manualKeys() {
         task {
             val (certificate, fingerprint) = withContext(Dispatchers.IO) {
                 com.aicode.lancmd.net.ClientTls.publicCertificate()
@@ -190,9 +203,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         val input = dialogInput(hint = "电脑证书 SHA-256 指纹")
         val pins = Prefs.trustedHosts(this@ComputersActivity)
         val dialog = WorkspaceDialog.Builder(this@ComputersActivity).setTitle("连接密钥")
-            .setMessage("1. 复制手机公钥，用可信方式存为电脑上的 phone.txt。\n" +
-                "2. 在接收端目录运行 .\\LanCmdCtl.exe --authorize-key phone.txt，核对手机指纹。\n" +
-                "3. 粘贴命令输出的电脑指纹并信任。\n\n手机指纹\n$fingerprint\n已信任 ${pins.size} 台电脑")
+            .setMessage("仅用于手动授权。将手机公钥证书保存为 phone.txt，运行 .\\LanCmdCtl.exe --authorize-key phone.txt，核对手机指纹后粘贴电脑完整指纹。\n\n手机指纹\n$fingerprint\n已信任 ${pins.size} 台电脑")
             .setView(input)
             .setNegativeButton("管理电脑", null)
             .setNeutralButton("复制手机公钥", null)

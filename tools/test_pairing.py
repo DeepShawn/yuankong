@@ -1,4 +1,7 @@
 import base64
+from concurrent.futures import ThreadPoolExecutor
+import os
+import time
 from contextlib import redirect_stdout
 from io import StringIO
 import json
@@ -51,6 +54,68 @@ class DeviceAuthTests(unittest.TestCase):
             return json.loads(line)
         return call
 
+    def invite(self, code="00456789", lifetime=120):
+        path = self.root / "pairing.code"
+        path.write_bytes(f"{os.getpid()} {int(time.time()) + lifetime} {code}".encode())
+        return path
+
+    def enroll(self, code=b"00456789", cert=None):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.load_verify_locations(cafile=str(self.root / "host.pem"))
+        server, client = socket.socketpair()
+        client.settimeout(4)
+        worker = threading.Thread(target=agent.serve_client, args=(server, ("127.0.0.1", 1), {"name": "test"}))
+        worker.start()
+        self.addCleanup(worker.join, 5)
+        with client:
+            client.sendall(b"P")
+            with context.wrap_socket(client) as tls:
+                tls.sendall(code + b" " + base64.b64encode(cert or self.phone) + b"\n")
+                with tls.makefile("rb") as stream:
+                    return stream.readline(80).strip()
+
+    def test_one_time_code_then_only_mutual_tls(self):
+        device_tls.key_path(self.root, self.ident).unlink()
+        path = self.invite()
+        self.assertEqual(b"denied", self.enroll(b"00456788"))
+        self.assertFalse(list(device_tls.authorized(self.root)))
+        self.assertEqual(self.ident.encode(), self.enroll())
+        self.assertFalse(path.exists())
+        with self.assertRaises(OSError):
+            self.enroll()
+        self.assertTrue(self.connect(self.client)("hello", pairing=3)["ok"])
+
+    def test_expiry_attempt_limit_and_cancellation(self):
+        device_tls.key_path(self.root, self.ident).unlink()
+        self.invite(lifetime=-1)
+        with self.assertRaises(OSError):
+            self.enroll()
+        path = self.invite()
+        for _ in range(5):
+            self.assertEqual(b"denied", self.enroll(b"98765432"))
+        self.assertFalse(path.exists())
+        with self.assertRaises(OSError):
+            self.enroll()
+        self.invite("11223344")
+        old = device_tls.invitation(self.root)
+        path.unlink()
+        self.assertIsNone(device_tls.redeem(self.root, old, b"11223344", base64.b64encode(self.phone)))
+        self.invite("99887766")
+        self.assertIsNone(device_tls.redeem(self.root, old, b"11223344", base64.b64encode(self.phone)))
+        self.assertFalse(list(device_tls.authorized(self.root)))
+
+    def test_two_concurrent_attempts_only_one_can_win(self):
+        device_tls.key_path(self.root, self.ident).unlink()
+        self.invite()
+        offer = device_tls.invitation(self.root)
+        other = phone()[1].public_bytes(enc.Encoding.DER)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda der: device_tls.redeem(
+                self.root, offer, b"00456789", base64.b64encode(der)), (self.phone, other)))
+        self.assertEqual(1, results.count(None))
+        self.assertEqual(1, len(list(device_tls.authorized(self.root))))
+
     def test_approved_key_reconnects_no_bearer_credentials(self):
         pin = device_tls.host_identity(self.root)
         self.assertEqual((self.root / "pin.txt").read_text(), pin)
@@ -82,11 +147,13 @@ class DeviceAuthTests(unittest.TestCase):
         self.assertEqual([self.ident], list(dict(device_tls.authorized(self.root))))
 
     def test_no_client_key_never_enrolls(self):
+        offer = self.invite()
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.load_verify_locations(cafile=str(self.root / "host.pem"))
         with self.assertRaises((OSError, EOFError)):
             self.connect(context)("hello", pairing=3)
+        self.assertTrue(offer.exists())
         self.assertEqual([self.ident], list(dict(device_tls.authorized(self.root))))
 
     def test_revoke_live_and_new_sessions_then_explicit_import(self):

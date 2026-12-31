@@ -6,9 +6,13 @@ import os
 from pathlib import Path
 import re
 import ssl
+import secrets
+import threading
+import time
 import tempfile
 
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -102,3 +106,63 @@ def accept(folder, sock):
         secure.close()
         raise ssl.SSLError("未授权的手机证书")
     return secure, ident
+
+
+# An invitation is issued only by a local user. The one-shot TLS connection
+# cannot dispatch RPCs. All subsequent connections still require client TLS.
+_invite_lock = threading.Lock()
+_failed = (None, 0)
+
+
+def invitation(folder):
+    try:
+        path = Path(folder) / "pairing.code"
+        with path.open("rb") as stream:
+            data = stream.read(96)
+        match = re.fullmatch(rb"(\d+) (\d+) ([0-9]{8})", data)
+        if match and int(match[1]) == os.getpid() and 0 < int(match[2]) - time.time() <= 120:
+            return data
+    except OSError:
+        pass
+    return None
+
+
+def redeem(folder, offer, code, certificate):
+    global _failed
+    path = Path(folder) / "pairing.code"
+    with _invite_lock:
+        if not offer or invitation(folder) != offer:
+            return None
+        current = (path, fingerprint(offer))
+        failures = _failed[1] if _failed[0] == current else 0
+        if failures >= 5:
+            return None
+        if not secrets.compare_digest(offer.split()[-1], code):
+            _failed = (current, failures + 1)
+            if failures + 1 == 5:
+                path.unlink(missing_ok=True)
+            return None
+        # Consume before granting access, including when the certificate is invalid.
+        path.unlink()
+        _failed = (None, 0)
+        return authorize(folder, certificate)
+
+
+def enroll(folder, sock):
+    offer = invitation(folder)
+    if offer is None:
+        return
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(Path(folder) / "host.pem")
+    with context.wrap_socket(sock, server_side=True) as secure:
+        with secure.makefile("rb") as stream:
+            line = stream.readline(8203)
+        request = re.fullmatch(rb"([0-9]{8}) ([A-Za-z0-9+/=]{1,8192})\n", line)
+        if not request:
+            return
+        try:
+            ident = redeem(folder, offer, request[1], request[2])
+        except (ValueError, OSError, InvalidSignature, UnsupportedAlgorithm):
+            ident = None
+        secure.sendall((ident or "denied").encode("ascii") + b"\n")

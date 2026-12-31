@@ -1,5 +1,6 @@
 /* Exercise the panel's native token/stop helpers without opening UAC or a GUI. */
 #define _WIN32_WINNT 0x0601
+#define _CRT_RAND_S
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
@@ -54,3 +55,6 @@ __declspec(dllexport) int panel_request_admin(int approve)
     if (argv) LocalFree(argv);
     return result == approve && shell_calls == 1 && destroyed == approve && valid && wcscmp(requested_verb, L"runas") == 0;
 }
+
+__declspec(dllexport) int panel_offer(int pid) { return new_offer(pid); }
+__declspec(dllexport) void panel_cancel_offer(void) { cancel_offer(); }

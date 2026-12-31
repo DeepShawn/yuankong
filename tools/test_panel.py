@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -20,6 +21,8 @@ class PanelTest(unittest.TestCase):
         cls.panel.panel_stop.argtypes = [ctypes.c_int]
         cls.panel.panel_tail.argtypes = [ctypes.c_wchar_p]
         cls.panel.panel_tail.restype = None
+        cls.panel.panel_offer.argtypes = [ctypes.c_int]
+        cls.panel.panel_cancel_offer.restype = None
         cls.panel.panel_appdata.argtypes = [ctypes.c_wchar_p]
         cls.panel.panel_request_admin.argtypes = [ctypes.c_int]
 
@@ -47,6 +50,18 @@ class PanelTest(unittest.TestCase):
         with child.stdout:
             self.assertEqual(b"ready", child.stdout.readline().strip())
         return child
+
+    def test_panel_code_requires_a_host_and_is_cancelled_on_close(self):
+        self.assertEqual(0, self.panel.panel_offer(os.getpid()))
+        self.pidfile.with_name("host.sha256").write_text("a" * 64)
+        self.assertEqual(1, self.panel.panel_offer(os.getpid()))
+        path = self.pidfile.with_name("pairing.code")
+        pid, expires, code = path.read_text().split()
+        self.assertEqual(os.getpid(), int(pid))
+        self.assertTrue(0 < int(expires) - time.time() <= 120)
+        self.assertRegex(code, r"^[0-9]{8}$")
+        self.panel.panel_cancel_offer()
+        self.assertFalse(path.exists())
 
     def test_receiver_token_matches_current_windows_token(self):
         expected = int(bool(ctypes.windll.shell32.IsUserAnAdmin()))

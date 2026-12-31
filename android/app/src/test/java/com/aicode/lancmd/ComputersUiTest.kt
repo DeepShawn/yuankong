@@ -42,6 +42,37 @@ class ComputersUiTest {
         val b=Bitmap.createBitmap(411,891,Bitmap.Config.ARGB_8888);v.draw(Canvas(b))
         File("build/ui-previews/$name").apply{parentFile!!.mkdirs()}.outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)};b.recycle()
     }
+    @Test fun manualConnectAsksOnceAndCancelDoesNotTrustThePin() {
+        val controller = Robolectric.buildActivity(ComputersActivity::class.java).setup()
+        try {
+            val page = controller.get()
+            val observed = "0123456789abcdef".repeat(4)
+            val waiting = ConnectionManager.Status(ConnectionManager.State.WAITING, host = "127.0.0.1",
+                port = 48999, untrustedPin = observed)
+            val previous = ShadowDialog.getLatestDialog()
+            page.offerTrust(waiting)
+            assertSame(previous, ShadowDialog.getLatestDialog())
+            page.connect(ComputerBook.Computer(key = "test", host = waiting.host, port = waiting.port,
+                reportedName = "test", agentId = ""))
+            page.offerTrust(waiting)
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = latest()
+            val views = all(dialog.window!!.decorView)
+            assertTrue(views.filterIsInstance<android.widget.TextView>().any {
+                it.text.toString().contains("0123 4567 89ab cdef")
+            })
+            val input = views.filterIsInstance<EditText>().single()
+            input.setText("123")
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            assertNotNull(input.error)
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            page.offerTrust(waiting)
+            assertSame(dialog, latest())
+            assertFalse(dialog.isShowing)
+            assertTrue(Prefs.trustedHosts(ctx).isEmpty())
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun onlyAnExplicitComputerFingerprintCanBeTrusted() {
         val controller = Robolectric.buildActivity(ComputersActivity::class.java).setup()
         try {

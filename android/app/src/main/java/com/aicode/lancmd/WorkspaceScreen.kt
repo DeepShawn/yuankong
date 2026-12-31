@@ -153,6 +153,78 @@ abstract class WorkspaceActivity : AppCompatActivity() {
         noteFailed.value = failed
     }
 
+    // Only explicit, foreground connections may offer to trust a new host.
+    private var pendingTrust: Target? = null
+
+    protected fun connectComputer(target: Target): Boolean {
+        val changed = ConnectionManager.selectTarget(this, target)
+        pendingTrust = target.takeIf { changed }
+        return changed
+    }
+
+    internal fun offerTrust(s: ConnectionManager.Status) {
+        val target = pendingTrust ?: return
+        if (s.host != target.host || s.port != target.port) return
+        if (s.connected) pendingTrust = null
+        val pin = s.untrustedPin ?: return
+        if (s.state != ConnectionManager.State.WAITING || !lifecycle.currentState.isAtLeast(
+                androidx.lifecycle.Lifecycle.State.STARTED)) return
+        pendingTrust = null
+        showTrustDialog(target, pin)
+    }
+
+    internal fun showTrustDialog(target: Target, pin: String) {
+        val input = dialogInput(hint = "8 位一次性配对码").apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            filters = arrayOf(android.text.InputFilter.LengthFilter(8))
+            isSaveEnabled = false
+        }
+        val shortPin = pin.take(16).chunked(4).joinToString(" ")
+        val dialog = WorkspaceDialog.Builder(this).setTitle("信任这台电脑？")
+            .setMessage("${target.host}:${target.port}\n电脑指纹  $shortPin\n\n" +
+                "在电脑启动面板点「添加手机」。确认指纹一致再输入配对码，指纹不符请取消。")
+            .setView(input).focusInput(input).setNegativeButton("取消", null)
+            .setPositiveButton("信任并连接", null).create()
+        dialog.setOnShowListener {
+            val submit = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+            val cancel = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)
+            submit.setOnClickListener {
+                val code = input.text.toString()
+                if (!code.matches(Regex("[0-9]{8}"))) {
+                    input.error = "请输入 8 位数字"
+                    return@setOnClickListener
+                }
+                submit.isEnabled = false
+                cancel.isEnabled = false
+                dialog.setCancelable(false)
+                submit.text = "正在配对…"
+                input.text.clear()
+                task {
+                    try {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.aicode.lancmd.net.ClientTls.enroll(
+                                target.host, target.port, pin, code, ConnectionManager.physicalNetwork()
+                            )
+                        }
+                        Prefs.trustHost(this@WorkspaceActivity, pin)
+                        dialog.dismiss()
+                        ConnectionManager.retryNow()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        input.error = e.message ?: "请在电脑点「添加手机」后重试"
+                    } finally {
+                        submit.isEnabled = true
+                        cancel.isEnabled = true
+                        dialog.setCancelable(true)
+                        submit.text = "信任并连接"
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun px(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     /**

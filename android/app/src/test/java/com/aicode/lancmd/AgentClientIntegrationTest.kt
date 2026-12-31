@@ -1,6 +1,7 @@
 package com.aicode.lancmd
 
 import com.aicode.lancmd.net.AgentClient
+import com.aicode.lancmd.net.ClientTls
 import com.aicode.lancmd.net.TCP_PORT
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -64,13 +65,56 @@ class AgentClientIntegrationTest {
     }
 
     @Test
+    fun invitationPinsServerBeforeSendingCodeAndReconnectsWithKey() {
+        val dir = System.getenv("LANCMD_TEST_TLS_DIR")
+        org.junit.Assume.assumeNotNull(dir)
+        val folder = java.io.File(dir!!)
+        require(JSONObject(folder.resolve("agent.json").readText()).getString("bind") == "127.0.0.1")
+        val pid = folder.resolve("agent.pid").readText().trim().toLong()
+        val pin = folder.resolve("pin.txt").readText().trim()
+        val key = okhttp3.tls.HeldCertificate.Builder().commonName("invited").build()
+        val der = key.certificate.encoded
+        val ident = ClientTls.fingerprint(der)
+        val phone = java.util.Base64.getEncoder().encodeToString(der) to ident
+        val invitation = folder.resolve("pairing.code")
+        val grant = folder.resolve("authorized_keys/$ident.der")
+        val previous = ClientTls.provider
+        try {
+            invitation.writeText("$pid ${System.currentTimeMillis() / 1000 + 90} 01234567")
+            fun enroll(server: String, code: String) =
+                ClientTls.enroll("127.0.0.1", TCP_PORT, server, code, null, phone)
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) { enroll("a".repeat(64), "01234567") }
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) { enroll(pin, "00000000") }
+            assertFalse(grant.exists())
+            assertTrue(invitation.exists())
+            enroll(pin, "01234567")
+            assertFalse(invitation.exists())
+            org.junit.Assert.assertArrayEquals(der, grant.readBytes())
+            val identity = java.security.KeyStore.PrivateKeyEntry(key.keyPair.private, arrayOf(key.certificate))
+            ClientTls.provider = { ClientTls.factory(setOf(pin), identity) }
+            repeat(2) {
+                val client = AgentClient("127.0.0.1", TCP_PORT)
+                try {
+                    client.connect()
+                    assertTrue(runBlocking { client.handshake() }.optBoolean("ok"))
+                } finally { client.close() }
+            }
+        } finally {
+            ClientTls.provider = previous
+            invitation.delete()
+            grant.delete()
+        }
+    }
+
+    @Test
     fun untrustedComputerFailsBeforeHello() {
         testTlsServer(trustServer = false).use { server ->
             val worker = Thread {
                 runCatching { server.accept().use { it.getInputStream().read() } }
             }.apply { isDaemon = true; start() }
             val client = AgentClient("127.0.0.1", server.localPort)
-            org.junit.Assert.assertThrows(java.io.IOException::class.java) { client.connect() }
+            val error = org.junit.Assert.assertThrows(java.io.IOException::class.java) { client.connect() }
+            assertTrue(error.cause is ClientTls.UnknownHost)
             assertTrue(client.closed)
             worker.join(2000)
         }
