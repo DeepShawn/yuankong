@@ -26,7 +26,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.*
 import java.io.Closeable
 import java.io.File
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -451,7 +450,7 @@ class NetworkManagementUiTest {
 
     private class Stub(val supported:Boolean=true,val fail:Boolean=false,val pair:Boolean=false,val dropReply:Boolean=false,val discovery:Boolean=false,val admin:Boolean=true,val multiple:Boolean=false,val timer:Boolean=false,val keepAlive:Boolean=false):Closeable {
         val requests=CopyOnWriteArrayList<JSONObject>()
-        private val server=ServerSocket(0)
+        private val server=testTlsServer()
         private val clients=CopyOnWriteArrayList<AgentClient>()
         var client:AgentClient?=null
         @Volatile private var submitted:JSONObject?=null

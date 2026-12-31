@@ -9,7 +9,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
-import java.net.ServerSocket
 import java.net.InetSocketAddress
 import java.net.Socket
 
@@ -26,7 +25,8 @@ class AgentClientIntegrationTest {
         false
     }
 
-    private fun connect(token: String = ""): AgentClient {
+    private fun connect(): AgentClient {
+        useLiveTls()
         val c = AgentClient("127.0.0.1", TCP_PORT)
         c.connect()
         return c
@@ -34,7 +34,7 @@ class AgentClientIntegrationTest {
 
     @Test
     fun reservedEnvelopeFieldsAreRejectedBeforeSendingAndDoNotConsumeRequestIds() = runBlocking {
-        ServerSocket(0).use { server ->
+        testTlsServer().use { server ->
             val received = java.util.concurrent.CompletableFuture<JSONObject>()
             val worker = Thread {
                 try { server.accept().use { socket ->
@@ -64,50 +64,15 @@ class AgentClientIntegrationTest {
     }
 
     @Test
-    fun savedLegacyKeyReconnectsWithNewAndExistingReceivers() = runBlocking {
-        val key = "7".repeat(32)
-        for (challenge in listOf(true, false)) {
-            ServerSocket(0).use { server ->
-                val requests = java.util.concurrent.CompletableFuture<List<JSONObject>>()
-                val worker = Thread {
-                    try {
-                        server.accept().use { socket ->
-                            socket.soTimeout = 5000
-                            val reader = socket.getInputStream().bufferedReader()
-                            val writer = socket.getOutputStream().bufferedWriter()
-                            val frames = mutableListOf(JSONObject(reader.readLine()))
-                            fun respond(frame: JSONObject, body: JSONObject) {
-                                writer.write(body.put("id", frame.getInt("id")).toString() + "\n")
-                                writer.flush()
-                            }
-                            if (challenge) {
-                                respond(frames.first(), JSONObject().put("ok", false).put("ecode", 401)
-                                    .put("challenge", "a".repeat(64)))
-                                frames.add(JSONObject(reader.readLine()))
-                                respond(frames.last(), JSONObject().put("ok", true).put("fresh", false))
-                            } else {
-                                respond(frames.first(), JSONObject().put("ok", true).put("fresh", false).put("token", key))
-                            }
-                            requests.complete(frames)
-                        }
-                    } catch (error: Exception) { requests.completeExceptionally(error) }
-                }.apply { isDaemon = true; start() }
-                val client = AgentClient("127.0.0.1", server.localPort)
-                try {
-                    client.connect()
-                    val result = client.handshake("saved-phone", "JUnit", key)
-                    assertTrue(result.getBoolean("ok"))
-                    assertFalse(result.getBoolean("fresh"))
-                    assertEquals(key, result.getString("token"))
-                    val frames = requests.get(5, java.util.concurrent.TimeUnit.SECONDS)
-                    assertTrue(frames.first().getBoolean("resume"))
-                    assertTrue(frames.all { it.getString("token").isEmpty() })
-                    if (challenge) {
-                        assertEquals("b6bfd562e829ca4862c5d83ef646e2956fff5c3d88d9d159471af6d98a469e55",
-                            frames.last().getString("proof"))
-                    }
-                } finally { client.close(); worker.join(2000) }
-            }
+    fun untrustedComputerFailsBeforeHello() {
+        testTlsServer(trustServer = false).use { server ->
+            val worker = Thread {
+                runCatching { server.accept().use { it.getInputStream().read() } }
+            }.apply { isDaemon = true; start() }
+            val client = AgentClient("127.0.0.1", server.localPort)
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) { client.connect() }
+            assertTrue(client.closed)
+            worker.join(2000)
         }
     }
 
@@ -116,9 +81,9 @@ class AgentClientIntegrationTest {
         assumeTrue("接收端未运行，跳过集成测试", reachable())
         val client = connect()
         try {
-            val hs = client.handshake("jvm-test-client", "JUnit", System.getenv("LANCMD_TEST_PAIR_KEY").orEmpty())
+            val hs = client.handshake()
             assertTrue("握手应成功", hs.optBoolean("ok"))
-            assertTrue("应拿到 token", hs.optString("token").isNotEmpty())
+            assertFalse(hs.has("token"))
             assertTrue("应返回 agent_id", hs.optString("agent_id").isNotEmpty())
 
             val info = client.call("info")
@@ -141,19 +106,19 @@ class AgentClientIntegrationTest {
     }
 
     @Test
-    fun tokenReconnectsWithoutApproval() = runBlocking {
+    fun certificateReconnectsWithoutApproval() = runBlocking {
         assumeTrue("接收端未运行，跳过集成测试", reachable())
         val first = connect()
-        val hs = first.handshake("jvm-reconnect", "JUnit", System.getenv("LANCMD_TEST_PAIR_KEY").orEmpty())
+        val hs = first.handshake()
         assertTrue("首次握手需成功", hs.optBoolean("ok"))
-        val token = hs.optString("token")
+        assertFalse(hs.has("token"))
         val agentId = hs.optString("agent_id")
         first.close()
 
         val second = connect()
         try {
-            val hs2 = second.handshake("jvm-reconnect", "JUnit", token)
-            assertTrue("带 token 应免确认重连", hs2.optBoolean("ok"))
+            val hs2 = second.handshake()
+            assertTrue("证书验证后应自动重连", hs2.optBoolean("ok"))
             assertFalse("重连不应走首次配对", hs2.optBoolean("fresh"))
             assertEquals("仍是同一台电脑", agentId, hs2.optString("agent_id"))
             assertTrue("重连后命令可用", second.call("ping").optBoolean("ok"))
@@ -167,7 +132,7 @@ class AgentClientIntegrationTest {
         assumeTrue("接收端未运行，跳过集成测试", reachable())
         val client = connect()
         try {
-            val hs = client.handshake("jvm-ping", "JUnit", System.getenv("LANCMD_TEST_PAIR_KEY").orEmpty())
+            val hs = client.handshake()
             assertTrue(hs.optBoolean("ok"))
             repeat(5) {
                 val r = client.call("ping")

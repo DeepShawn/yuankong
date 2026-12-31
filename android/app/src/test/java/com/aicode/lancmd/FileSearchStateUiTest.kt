@@ -23,7 +23,6 @@ import org.robolectric.annotation.*
 import org.robolectric.shadows.ShadowDialog
 import java.io.Closeable
 import java.io.IOException
-import java.net.ServerSocket
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -252,7 +251,7 @@ class FileSearchStateUiTest {
         @Volatile var supportsResize=true
         @Volatile var fileSize=10L
         @Volatile var resizeJob:JSONObject?=null
-        private val server=ServerSocket(0);private val client=AgentClient("127.0.0.1",server.localPort)
+        private val server=testTlsServer();private val client=AgentClient("127.0.0.1",server.localPort)
         private fun item(name:String,dir:Boolean=false)=JSONObject().put("name",name).put("dir",dir).put("size",if(name==document)fileSize else 10L)
             .put("mtime",1700000000+revision).put("file_id",(revision%16).toString(16).repeat(64))
             .put("parent","C:\\notes").put("path","C:\\notes\\$name")

@@ -2,7 +2,6 @@ package com.aicode.lancmd
 
 import android.content.Context
 import com.tesseraui.foundation.TesseraShape
-import org.json.JSONObject
 
 data class Target(val host: String, val port: Int, val name: String, val agentId: String, val uuid: String = "") {
     /** Preferred identity: UUID from new receivers, legacy machine code otherwise. */
@@ -13,8 +12,7 @@ data class Target(val host: String, val port: Int, val name: String, val agentId
 object Prefs {
 
     private const val FILE = "lancmd"
-    private const val KEY_CLIENT_ID = "client_id"
-    private const val KEY_TOKENS = "tokens"
+    private const val KEY_PINS = "trusted_host_certificates"
     private const val KEY_HOST = "last_host"
     private const val KEY_PORT = "last_port"
     private const val KEY_NAME = "last_name"
@@ -27,13 +25,19 @@ object Prefs {
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    @Synchronized fun clientId(ctx: Context): String {
-        val p = sp(ctx)
-        val cached = p.getString(KEY_CLIENT_ID, null)
-        if (cached != null) return cached
-        val id = "and-" + java.util.UUID.randomUUID().toString()
-        p.edit().putString(KEY_CLIENT_ID, id).apply()
-        return id
+    fun trustedHosts(ctx: Context) = sp(ctx).getStringSet(KEY_PINS, emptySet()).orEmpty().toSet()
+
+    @Synchronized fun trustHost(ctx: Context, fingerprint: String) {
+        require(fingerprint.matches(Regex("[a-f0-9]{64}")))
+        sp(ctx).edit().putStringSet(KEY_PINS, trustedHosts(ctx) + fingerprint).apply()
+    }
+
+    @Synchronized fun removeHost(ctx: Context, fingerprint: String) {
+        sp(ctx).edit().putStringSet(KEY_PINS, trustedHosts(ctx) - fingerprint).apply()
+    }
+
+    fun discardOldTokens(ctx: Context) {
+        sp(ctx).edit().remove("tokens").remove("client_id").apply()
     }
 
     fun target(ctx: Context): Target? {
@@ -60,61 +64,6 @@ object Prefs {
 
     /** Identity of the currently selected computer (UUID preferred, legacy code as fallback). */
     fun identity(ctx: Context): String = target(ctx)?.identity.orEmpty()
-
-    private fun tokens(ctx: Context): JSONObject = try {
-        JSONObject(sp(ctx).getString(KEY_TOKENS, null) ?: "{}")
-    } catch (_: org.json.JSONException) {
-        // The parser exception can contain the original JSON, including keys.
-        throw IllegalStateException("手机连接记录损坏，请清除连接记录后重新配对")
-    }
-
-    // A legacy address holds a string. After a verified UUID handshake it
-    // becomes a reference, so changing a key updates every known interface.
-    fun token(ctx: Context, computer: Target, candidate: String = computer.host): String {
-        val map = tokens(ctx)
-        val uuid = computer.uuid
-        if (uuid.isNotBlank()) {
-            map.optString("uuid/$uuid").takeIf { it.isNotBlank() }?.let { return it }
-        }
-        fun at(host: String): String {
-            val entry = map.opt("$host:${computer.port}")
-            if (entry is String) return entry
-            val owner = (entry as? JSONObject)?.optString("uuid").orEmpty()
-            if (owner.isBlank() || (uuid.isNotBlank() && owner != uuid)) return ""
-            return map.optString("uuid/$owner")
-        }
-        // First reconnect after upgrading from address-only storage. Discovery
-        // may already have found a new address for the last verified UUID.
-        val last = target(ctx)
-        if (uuid.isNotBlank() && last?.uuid == uuid && last.port == computer.port) {
-            at(last.host).takeIf { it.isNotBlank() }?.let { return it }
-        }
-        return at(candidate).ifEmpty { at(computer.host) }
-    }
-
-    fun token(ctx: Context, host: String, port: Int) = token(ctx, Target(host, port, "", ""))
-
-    @Synchronized fun saveToken(ctx: Context, host: String, port: Int, token: String) {
-        val map = tokens(ctx).put("$host:$port", token)
-        sp(ctx).edit().putString(KEY_TOKENS, map.toString()).apply()
-    }
-
-    /** Called on the connection worker only after validating the handshake. */
-    @Synchronized fun saveConnection(ctx: Context, computer: Target, token: String) {
-        val edit = targetEditor(ctx, computer)
-        if (token.isNotBlank()) {
-            val map = tokens(ctx)
-            val address = "${computer.host}:${computer.port}"
-            if (computer.uuid.isNotBlank()) {
-                map.put("uuid/${computer.uuid}", token)
-                map.put(address, JSONObject().put("uuid", computer.uuid))
-            } else {
-                map.put(address, token)
-            }
-            edit.putString(KEY_TOKENS, map.toString())
-        }
-        check(edit.commit()) { "无法保存电脑连接记录" }
-    }
 
     fun uploadDir(ctx: Context): String = sp(ctx).getString(KEY_UPLOAD_DIR, "") ?: ""
 
@@ -164,7 +113,7 @@ object Prefs {
 
     fun forget(ctx: Context) {
         sp(ctx).edit()
-            .remove(KEY_TOKENS)
+            .remove(KEY_PINS)
             .remove(KEY_HOST)
             .remove(KEY_PORT)
             .remove(KEY_NAME)

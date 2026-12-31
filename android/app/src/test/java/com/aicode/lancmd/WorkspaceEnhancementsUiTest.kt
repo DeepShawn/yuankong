@@ -29,7 +29,6 @@ import org.robolectric.shadows.ShadowDialog
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -198,7 +197,7 @@ class WorkspaceEnhancementsUiTest {
 
     private class Stub:Closeable {
         val requests=CopyOnWriteArrayList<JSONObject>()
-        private val server=ServerSocket(0);private val client=AgentClient("127.0.0.1",server.localPort)
+        private val server=testTlsServer();private val client=AgentClient("127.0.0.1",server.localPort)
         private var locked=false
         private val jpeg=ByteArrayOutputStream().let {out ->Bitmap.createBitmap(320,180,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.RED)}.compress(Bitmap.CompressFormat.JPEG,95,out);Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP)}
         private val worker=Thread {

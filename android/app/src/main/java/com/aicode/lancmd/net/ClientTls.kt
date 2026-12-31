@@ -1,0 +1,98 @@
+package com.aicode.lancmd.net
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.io.IOException
+import java.math.BigInteger
+import java.net.Socket
+import java.security.*
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.security.spec.ECGenParameterSpec
+import java.util.Date
+import java.util.UUID
+import javax.net.ssl.*
+import javax.security.auth.x500.X500Principal
+
+internal object ClientTls {
+    // Local JVM tests supply a real mTLS factory using ephemeral, non-Android keys.
+    @set:androidx.annotation.VisibleForTesting
+    internal var provider: () -> SSLSocketFactory = { ConnectionManager.tlsFactory() }
+    private const val ALIAS = "lancmd-client-p256"
+    private const val STORE = "AndroidKeyStore"
+
+    @Synchronized
+    private fun identity(): KeyStore.PrivateKeyEntry {
+        val store = KeyStore.getInstance(STORE).apply { load(null) }
+        if (!store.containsAlias(ALIAS)) {
+            val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
+                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                .setCertificateSubject(X500Principal("CN=LanCmd-" + UUID.randomUUID()))
+                .setCertificateSerialNumber(BigInteger(128, SecureRandom()).setBit(0))
+                .setCertificateNotBefore(Date(System.currentTimeMillis() - 86400000L))
+                .setCertificateNotAfter(Date(System.currentTimeMillis() + 3650L * 86400000))
+                .build()
+            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE).apply {
+                initialize(spec)
+                generateKeyPair()
+            }
+        }
+        return store.getEntry(ALIAS, null) as KeyStore.PrivateKeyEntry
+    }
+
+    fun fingerprint(der: ByteArray) = MessageDigest.getInstance("SHA-256")
+        .digest(der).joinToString("") { "%02x".format(it) }
+
+    fun publicCertificate(): Pair<String, String> {
+        val der = identity().certificate.encoded
+        return Base64.encodeToString(der, Base64.NO_WRAP) to fingerprint(der)
+    }
+
+    // Cache only the certificate and the Keystore handle. Re-read host pins on every connection.
+    private val entry by lazy { identity() }
+
+    fun factory(pins: Set<String>, key: KeyStore.PrivateKeyEntry = entry): SSLSocketFactory {
+        val client = object : X509ExtendedKeyManager() {
+            override fun getPrivateKey(alias: String) = key.privateKey.takeIf { alias == ALIAS }
+            override fun getCertificateChain(alias: String) = arrayOf(key.certificate as X509Certificate).takeIf { alias == ALIAS }
+            override fun getClientAliases(type: String, issuers: Array<out Principal>?) =
+                arrayOf(ALIAS).takeIf { type == "EC" }
+            override fun chooseClientAlias(types: Array<out String>, issuers: Array<out Principal>?, socket: Socket?) =
+                ALIAS.takeIf { "EC" in types }
+            override fun chooseEngineClientAlias(types: Array<out String>, issuers: Array<out Principal>?, engine: SSLEngine?) =
+                chooseClientAlias(types, issuers, null)
+            override fun getServerAliases(type: String, issuers: Array<out Principal>?) = null
+            override fun chooseServerAlias(type: String, issuers: Array<out Principal>?, socket: Socket?) = null
+        }
+        val trust = object : X509TrustManager {
+            override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
+                throw CertificateException("仅用于验证电脑")
+            }
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+                val cert = chain.firstOrNull() ?: throw CertificateException("电脑没有提供证书")
+                cert.checkValidity()
+                if (fingerprint(cert.encoded) !in pins) throw CertificateException("电脑指纹未授权或已变更")
+            }
+        }
+        return SSLContext.getInstance("TLS").apply {
+            init(arrayOf(client), arrayOf(trust), null)
+        }.socketFactory
+    }
+
+    fun connect(socket: Socket, host: String, port: Int, factory: SSLSocketFactory): SSLSocket {
+        val tls = factory.createSocket(socket, host, port, true) as SSLSocket
+        try {
+            tls.enabledProtocols = tls.supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
+            tls.soTimeout = 10_000
+            tls.startHandshake()
+            tls.soTimeout = 0
+            return tls
+        } catch (e: Exception) {
+            tls.close()
+            throw IOException("双向认证失败，请在电脑列表的「连接密钥」核对两端授权", e)
+        }
+    }
+}

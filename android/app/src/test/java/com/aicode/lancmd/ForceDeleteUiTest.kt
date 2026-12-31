@@ -22,7 +22,6 @@ import org.robolectric.annotation.*
 import org.robolectric.shadows.ShadowDialog
 import java.io.Closeable
 import java.io.IOException
-import java.net.ServerSocket
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -119,7 +118,7 @@ class ForceDeleteUiTest {
 
     private class Stub(private val supported:Boolean=true):Closeable {
         val requests=CopyOnWriteArrayList<JSONObject>()
-        private val server=ServerSocket(0); private val client=AgentClient("127.0.0.1",server.localPort)
+        private val server=testTlsServer(); private val client=AgentClient("127.0.0.1",server.localPort)
         private var job:JSONObject?=null
         private fun makeJob():JSONObject = JSONObject().put("id","force-job").put("operation","force_delete")
             .put("status","needs_confirmation").put("confirmation_id","approval-1")

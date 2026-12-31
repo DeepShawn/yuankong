@@ -22,7 +22,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.*
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -43,8 +42,34 @@ class ComputersUiTest {
         val b=Bitmap.createBitmap(411,891,Bitmap.Config.ARGB_8888);v.draw(Canvas(b))
         File("build/ui-previews/$name").apply{parentFile!!.mkdirs()}.outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)};b.recycle()
     }
+    @Test fun onlyAnExplicitComputerFingerprintCanBeTrusted() {
+        val controller = Robolectric.buildActivity(ComputersActivity::class.java).setup()
+        try {
+            val phone = "1".repeat(64)
+            controller.get().showKeyDialog("public-example", phone)
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = latest()
+            val input = all(dialog.window!!.decorView).filterIsInstance<EditText>().single()
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+            assertEquals("public-example", ctx.getSystemService(android.content.ClipboardManager::class.java)
+                .primaryClip?.getItemAt(0)?.text.toString())
+            for (value in listOf("", "abc", phone)) {
+                input.setText(value)
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                assertTrue(dialog.isShowing)
+                assertTrue(Prefs.trustedHosts(ctx).isEmpty())
+            }
+            input.setText("A".repeat(64))
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            assertFalse(dialog.isShowing)
+            assertEquals(setOf("a".repeat(64)), Prefs.trustedHosts(ctx))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun inventoryAndNameEditsSurviveRecreationWithoutSendingRpcOrClosingTheCurrentClient(){
-        ServerSocket(0).use{server->
+        testTlsServer().use{server->
             val requests=CopyOnWriteArrayList<String>()
             val thread=Thread{runCatching{server.accept().use{s->val input=s.getInputStream().bufferedReader();while(true)requests.add(input.readLine()?:break)}}}.apply{isDaemon=true;start()}
             val client=AgentClient("127.0.0.1",server.localPort)
@@ -75,7 +100,7 @@ class ComputersUiTest {
     @Test fun clearingHistoryRequiresConfirmationAndLeavesNamesAndCredentials(){
         val t=Target("192.168.1.2",47823,"Original PC","pc-one")
         ComputerBook.rename(ctx,t,"备注");val id=ComputerBook.connected(ctx,t,1000);ComputerBook.ended(ctx,id,2000)
-        Prefs.saveToken(ctx,t.host,t.port,"TEST_CREDENTIAL")
+        Prefs.trustHost(ctx, "a".repeat(64))
         val c=Robolectric.buildActivity(ComputersActivity::class.java).setup();val p=c.get()
         try{
             waitFor{p.book.history.size==1};p.tab=1
@@ -88,7 +113,7 @@ class ComputersUiTest {
             latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             waitFor{p.book.history.isEmpty()}
             assertEquals("备注",p.book.computers.single().alias)
-            assertEquals("TEST_CREDENTIAL",Prefs.token(ctx,t.host,t.port))
+            assertEquals(setOf("a".repeat(64)), Prefs.trustedHosts(ctx))
         }finally{c.pause().stop().destroy()}
     }
     @Test fun twoOnlineComputersCanBeExplicitlySwitchedAndReturningDoesNotDisconnect(){

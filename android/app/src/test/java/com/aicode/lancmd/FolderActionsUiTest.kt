@@ -29,7 +29,6 @@ import org.robolectric.annotation.*
 import org.robolectric.shadows.ShadowDialog
 import java.io.Closeable
 import java.io.IOException
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -114,7 +113,7 @@ class FolderActionsUiTest {
 
     private class Stub(private val slowStorage:Boolean=false):Closeable {
         val storageGate=CountDownLatch(1)
-        val requests=CopyOnWriteArrayList<JSONObject>();val server=ServerSocket(0);val client=AgentClient("127.0.0.1",server.localPort)
+        val requests=CopyOnWriteArrayList<JSONObject>();val server=testTlsServer();val client=AgentClient("127.0.0.1",server.localPort)
         var folder="Photos"
         val thread=Thread {
             try {server.accept().use { socket ->

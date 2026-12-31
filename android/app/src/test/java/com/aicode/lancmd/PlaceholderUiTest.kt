@@ -31,7 +31,6 @@ import org.robolectric.shadows.ShadowDialog
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(org.robolectric.RobolectricTestRunner::class)
@@ -245,7 +244,7 @@ class PlaceholderUiTest {
     }
 
     private class Stub:Closeable {
-        private val server=ServerSocket(0);private val client=AgentClient("127.0.0.1",server.localPort)
+        private val server=testTlsServer();private val client=AgentClient("127.0.0.1",server.localPort)
         val requests=CopyOnWriteArrayList<JSONObject>();@Volatile var jobState="";@Volatile var slowCancel=false;var supportsModes=true;private var disconnected=false
         private val worker=Thread {
             try { server.accept().use { socket->

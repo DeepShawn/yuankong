@@ -14,7 +14,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import java.io.Closeable
-import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -22,10 +21,9 @@ import java.util.concurrent.TimeUnit
 
 /** Real local sockets, with no discovery or remote actions required to switch. */
 internal class SwitchPeer(val identity:String,val label:String=identity,val holdHello:CountDownLatch?=null):Closeable {
-    private val server=ServerSocket(0)
+    private val server=testTlsServer()
     private val sockets=CopyOnWriteArrayList<Socket>()
     val requests=CopyOnWriteArrayList<JSONObject>()
-    @Volatile var approvedReplacement: String? = null
     val target=Target("127.0.0.1",server.localPort,label,identity)
     fun agent()=AgentInfo(target.host,label,target.port,"Windows",true,identity)
     private val thread=Thread {
@@ -38,10 +36,7 @@ internal class SwitchPeer(val identity:String,val label:String=identity,val hold
                         val request=JSONObject(input.readLine()?:break);requests.add(request)
                         if(request.optString("cmd")=="hello")holdHello?.await(6,TimeUnit.SECONDS)
                         val response=JSONObject().put("id",request.getInt("id")).put("ok",true).put("peer",identity)
-                        if(request.optString("cmd")=="hello")response.put("agent",label).put("agent_id",identity).put("token","fixture-$identity")
-                        if (request.optBoolean("replace_pairing")) approvedReplacement?.let {
-                            response.put("fresh", true).put("token", it).put("uuid", request.optString("expected_uuid"))
-                        }
+                        if(request.optString("cmd")=="hello")response.put("agent",label).put("agent_id",identity).put("pairing", 3)
                         output.write(response.toString()+"\n");output.flush()
                     }
                 }}
@@ -71,83 +66,26 @@ class ComputerSwitchTest {
     }
     private fun connected(peer:SwitchPeer)=ConnectionManager.snapshot().let{it.connected && it.port==peer.target.port && it.agentId==peer.identity}
 
-    @Test fun reusedAddressDoesNotMixCredentialsAndOtherInterfacesFollowTheVerifiedUuid() {
-        val first = Target("192.0.2.1", 47823, "same", "same-id", "a".repeat(32))
-        val second = first.copy(uuid = "b".repeat(32))
-        val moved = first.copy(host = "192.0.2.2")
-        Prefs.saveConnection(ctx, first, "key-a")
-        assertEquals("", Prefs.token(ctx, second))
-        Prefs.saveConnection(ctx, second, "key-b")
-        assertEquals("key-a", Prefs.token(ctx, first))
-        assertEquals("key-a", Prefs.token(ctx, moved, second.host))
-        assertEquals("key-b", Prefs.token(ctx, second))
-        Prefs.saveConnection(ctx, moved, "key-a-new")
-        assertEquals("key-a-new", Prefs.token(ctx, first))
-        assertEquals("key-b", Prefs.token(ctx, second.host, second.port))
-        Prefs.forget(ctx)
-        assertEquals("", Prefs.token(ctx, moved))
-        assertEquals("", Prefs.token(ctx, second))
-    }
-
-    @Test fun upgradingAddressOnlyCredentialsUsesTheLastVerifiedAddressBeforeMigration() {
-        val saved = Target("192.0.2.1", 47823, "pc", "code", "c".repeat(32))
-        val moved = saved.copy(host = "192.0.2.8")
-        Prefs.saveTarget(ctx, saved)
-        Prefs.saveToken(ctx, saved.host, saved.port, "previous")
-        Prefs.saveToken(ctx, moved.host, moved.port, "another")
-        assertEquals("previous", Prefs.token(ctx, moved))
-        assertEquals("another", Prefs.token(ctx, moved.host, moved.port))
-        Prefs.saveConnection(ctx, moved, "previous")
-        assertEquals("previous", Prefs.token(ctx, moved.copy(host = "192.0.2.20")))
-    }
-
-    @Test fun corruptStoreDoesNotExposeOrOverwriteLocalCredentials() {
+    @Test fun trustIsIndependentOfAddressesAndOldTokens() {
+        val one = "a".repeat(64)
+        val two = "b".repeat(64)
         val prefs = ctx.getSharedPreferences("lancmd", 0)
-        val damaged = "{\"test\":\"private-value\""
-        prefs.edit().putString("tokens", damaged).commit()
-        val target = Target("192.0.2.3", 47823, "pc", "id")
-        val error = assertThrows(IllegalStateException::class.java) { Prefs.token(ctx, target) }
-        assertFalse(error.message.orEmpty().contains("private-value"))
-        assertThrows(IllegalStateException::class.java) { Prefs.saveConnection(ctx, target, "new") }
-        assertEquals(damaged, prefs.getString("tokens", null))
+        prefs.edit().putString("tokens", "legacy").commit()
+        Prefs.discardOldTokens(ctx)
+        assertFalse(prefs.contains("tokens"))
+        assertTrue(Prefs.trustedHosts(ctx).isEmpty())
+        Prefs.trustHost(ctx, one)
+        Prefs.trustHost(ctx, two)
+        Prefs.saveTarget(ctx, Target("192.0.2.2", 1234, "pc", ""))
+        assertEquals(setOf(one, two), Prefs.trustedHosts(ctx))
+        Prefs.removeHost(ctx, one)
+        assertEquals(setOf(two), Prefs.trustedHosts(ctx))
+        assertThrows(IllegalArgumentException::class.java) { Prefs.trustHost(ctx, "invalid") }
+        Prefs.forget(ctx)
+        assertTrue(Prefs.trustedHosts(ctx).isEmpty())
     }
 
-    @Test fun failedExplicitReplacementIsNotRetriedAndDoesNotForgetTheCurrentKey() {
-        SwitchPeer("wrong-pc").use { peer ->
-            val wanted = peer.target.copy(agentId = "expected", uuid = "f".repeat(32))
-            val saved = "lc2-" + "3".repeat(64)
-            Prefs.saveConnection(ctx, wanted, saved)
-            ConnectionManager.selectTarget(ctx, wanted, replacePairing = true)
-            waitFor { peer.requests.size >= 2 }
-            assertTrue(peer.requests[0].getBoolean("replace_pairing"))
-            assertFalse(peer.requests[1].has("replace_pairing"))
-            assertTrue(peer.requests.all { it.optString("expected_uuid") == wanted.uuid })
-            assertTrue(peer.requests.all { it.optString("token").isEmpty() })
-            assertEquals(saved, Prefs.token(ctx, wanted))
-            assertFalse(ConnectionManager.isConnected())
-        }
-    }
-
-    @Test fun approvedReplacementUpdatesOnlyTheSelectedComputer() {
-        SwitchPeer("target").use { peer ->
-            val wanted = peer.target.copy(uuid = "e".repeat(32))
-            val other = wanted.copy(uuid = "d".repeat(32), host = "192.0.2.3")
-            val updated = "lc2-" + "7".repeat(64)
-            peer.approvedReplacement = updated
-            Prefs.saveConnection(ctx, other, "other-key")
-            Prefs.saveConnection(ctx, wanted, "lc2-" + "6".repeat(64))
-            ConnectionManager.selectTarget(ctx, wanted, replacePairing = true)
-            waitFor { connected(peer) }
-            assertEquals(updated, Prefs.token(ctx, wanted))
-            assertEquals("other-key", Prefs.token(ctx, other))
-            val request = peer.requests.first()
-            assertTrue(request.getBoolean("replace_pairing"))
-            assertTrue(request.getBoolean("resume"))
-            assertEquals("", request.getString("token"))
-        }
-    }
-
-    @Test fun switchingClosesOldClientKeepsTokensSeparateAndRejectsOldPageRequests(){
+    @Test fun switchingClosesOldClientUsesTlsAndRejectsOldPageRequests(){
         SwitchPeer("pc-a").use{a->SwitchPeer("pc-b").use{b->
             assertTrue(ConnectionManager.selectTarget(ctx,a.target));waitFor{connected(a)}
             val old=ConnectionManager.sessionClient()
@@ -155,12 +93,9 @@ class ComputerSwitchTest {
             assertSame(old,ConnectionManager.sessionClient())
             assertEquals(a.target.host,Prefs.target(ctx)!!.host)
             assertEquals(1,a.requests.count{it.optString("cmd")=="hello"})
-            Prefs.saveToken(ctx,b.target.host,b.target.port,"saved-b")
             assertTrue(ConnectionManager.selectTarget(ctx,b.target));waitFor{connected(b)}
             assertTrue(old.closed);assertNotSame(old,ConnectionManager.sessionClient())
-            assertEquals("", b.requests.first{it.optString("cmd")=="hello"}.getString("token"))
-            assertEquals("fixture-pc-b", Prefs.token(ctx, b.target))
-            assertEquals("fixture-pc-a",Prefs.token(ctx,a.target.host,a.target.port))
+            assertFalse(b.requests.first{it.optString("cmd")=="hello"}.has("token"))
             assertEquals("pc-b",runBlocking{ConnectionManager.send("ping")}.getString("peer"))
             val count=b.requests.size
             val rejected=runCatching{runBlocking{pinnedCall(old,"ping")}}.exceptionOrNull()
@@ -169,11 +104,14 @@ class ComputerSwitchTest {
             assertFalse(ConnectionManager.selectTarget(ctx,b.target))
             assertEquals(1,b.requests.count{it.optString("cmd")=="hello"})
             assertTrue(ConnectionManager.selectTarget(ctx,a.target));waitFor{connected(a)}
-            assertEquals("", a.requests.last{it.optString("cmd")=="hello"}.getString("token"))
+            assertFalse(a.requests.last{it.optString("cmd")=="hello"}.has("token"))
             waitFor{ComputerBook.read(ctx).history.size==3}
             assertEquals(2,ComputerBook.read(ctx).history.count{it.ended>0})
             assertTrue(Prefs.explicitlySelected(ctx))
-            Prefs.forget(ctx);assertFalse(Prefs.explicitlySelected(ctx))
+            val current = ConnectionManager.sessionClient()
+            ConnectionManager.forget(ctx)
+            assertTrue(current.closed)
+            assertFalse(Prefs.explicitlySelected(ctx))
         }}
     }
 

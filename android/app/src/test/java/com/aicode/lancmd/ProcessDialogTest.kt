@@ -35,7 +35,6 @@ import org.robolectric.shadows.ShadowDialog
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -185,7 +184,7 @@ class ProcessDialogTest {
     }
 
     private class Stub : Closeable {
-        private val server = ServerSocket(0)
+        private val server = testTlsServer()
         val client = AgentClient("127.0.0.1", server.localPort)
         val requests = CopyOnWriteArrayList<JSONObject>()
         val killed = CopyOnWriteArrayList<Int>()

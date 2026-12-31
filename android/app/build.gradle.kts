@@ -146,6 +146,7 @@ dependencies {
     implementation("androidx.compose.runtime:runtime:1.10.3")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
     testImplementation("androidx.compose.ui:ui-test-junit4:1.10.3")
     debugImplementation("androidx.compose.ui:ui-test-manifest:1.10.3")
     // Robolectric 自带 conscrypt，而它只打包 linux-x86_64 的 .so，

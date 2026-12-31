@@ -21,7 +21,10 @@ import java.util.Date
 
 /** Browsing stays read-only; only the explicit connect action changes the target. */
 class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
-    companion object { const val SWITCH_MODE="switch_computer" }
+    companion object {
+        const val SWITCH_MODE = "switch_computer"
+        const val OPEN_KEYS = "open_keys"
+    }
     internal var book by mutableStateOf(ComputerBook.Snapshot())
     internal var scanning by mutableStateOf(false)
     internal var query by mutableStateOf("")
@@ -38,6 +41,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         super.onCreate(state)
         query=state?.getString("query").orEmpty();tab=state?.getInt("tab")?.coerceIn(0,1)?:0
         content{Screen()}
+        if (state == null && intent.getBooleanExtra(OPEN_KEYS, false)) showKeys()
     }
     override fun onStart(){
         super.onStart();ConnectionManager.addListener(this)
@@ -56,7 +60,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         current=status
         if(changed)when(status.state){
             ConnectionManager.State.CONNECTED->this.status("已连接 ${status.name.ifBlank{status.host}} · ${status.host}:${status.port}")
-            ConnectionManager.State.CONNECTING->this.status("手机编号 ${Prefs.clientId(this).takeLast(8)} · 正在连接 ${status.name.ifBlank{status.host}}")
+            ConnectionManager.State.CONNECTING->this.status("正在连接 ${status.name.ifBlank{status.host}}")
             ConnectionManager.State.WAITING->this.status(status.message,true)
             else->Unit
         }
@@ -93,7 +97,10 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
             if (tab == 0) {
                 val summary = if (lastScan > 0) "上次发现 ${time(lastScan)} · ${found.size} 台响应"
                     else "刷新可查看同一局域网内的 LanCmd 接收端。"
-                Note(summary)
+                ActionRow {
+                    Note(summary, modifier = Modifier.weight(1f))
+                    Action("连接密钥") { showKeys() }
+                }
             }
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
@@ -128,9 +135,9 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
             item{SectionCard{Action("清空电脑记录与备注"){clearBook()}}}
         }
     }
-    internal fun connect(computer:ComputerBook.Computer, replacePairing:Boolean=false){
+    internal fun connect(computer:ComputerBook.Computer){
         try{
-            val changing=ConnectionManager.selectTarget(applicationContext,computer.target(),replacePairing)
+            val changing=ConnectionManager.selectTarget(applicationContext,computer.target())
             status(if(changing)"正在切换到 ${computer.label} · ${computer.host}:${computer.port}" else "已连接当前电脑，无需重复连接")
         }catch(e:IllegalArgumentException){status(e.message ?: "电脑地址无效，请刷新列表",true)}
     }
@@ -166,15 +173,71 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         val dialog = WorkspaceDialog.Builder(this).setTitle(c.label)
         .setMessage("原机名：${c.reportedName}\n地址：${c.host}:${c.port}\n接收端 UUID：${c.uuid.ifBlank{"旧版未提供"}}\n机器码：${c.agentId.ifBlank{"未提供"}}\n最近发现：${time(c.lastSeen)}\n最近连接：${time(c.lastConnected)}\n\n发现信息由接收端提供，备注不代表已授权或可信设备。")
         .setPositiveButton("关闭",null)
-        if (!connected(c)) dialog.setNeutralButton("重新配对") { _, _ ->
-            WorkspaceDialog.Builder(this).setTitle("与 ${c.label} 重新配对？")
-                .setMessage("将断开当前连接，向 ${c.host}:${c.port} 请求更换本手机的凭据。请先更新 Windows 接收端，并在电脑上核对手机编号 ${Prefs.clientId(this).takeLast(8)} 后确认。其他设备的凭据不变。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("重新配对") { _, _ -> connect(c, replacePairing = true) }
-                .show()
+        dialog.setNeutralButton("连接密钥") { _, _ -> showKeys() }
+        dialog.show()
+    }
+
+    internal fun showKeys() {
+        task {
+            val (certificate, fingerprint) = withContext(Dispatchers.IO) {
+                com.aicode.lancmd.net.ClientTls.publicCertificate()
+            }
+            showKeyDialog(certificate, fingerprint)
+        }
+    }
+
+    internal fun showKeyDialog(certificate: String, fingerprint: String) {
+        val input = dialogInput(hint = "电脑证书 SHA-256 指纹")
+        val pins = Prefs.trustedHosts(this@ComputersActivity)
+        val dialog = WorkspaceDialog.Builder(this@ComputersActivity).setTitle("连接密钥")
+            .setMessage("1. 复制手机公钥，用可信方式存为电脑上的 phone.txt。\n" +
+                "2. 在接收端目录运行 .\\LanCmdCtl.exe --authorize-key phone.txt，核对手机指纹。\n" +
+                "3. 粘贴命令输出的电脑指纹并信任。\n\n手机指纹\n$fingerprint\n已信任 ${pins.size} 台电脑")
+            .setView(input)
+            .setNegativeButton("管理电脑", null)
+            .setNeutralButton("复制手机公钥", null)
+            .setPositiveButton("信任电脑", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("LanCmd 手机公钥证书", certificate))
+                android.widget.Toast.makeText(this@ComputersActivity, "公钥证书已复制", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = input.text.toString().trim().lowercase()
+                if (!pin.matches(Regex("[a-f0-9]{64}")) || pin == fingerprint) {
+                    input.error = "请填写电脑的 64 位指纹"
+                    return@setOnClickListener
+                }
+                Prefs.trustHost(this@ComputersActivity, pin)
+                dialog.dismiss()
+                status("已保存电脑指纹")
+                ConnectionManager.retryNow()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
+                isEnabled = pins.isNotEmpty()
+                setOnClickListener {
+                    dialog.dismiss()
+                    manageHosts(pins.sorted().toTypedArray())
+                }
+            }
         }
         dialog.show()
     }
+
+    private fun manageHosts(entries: Array<String>) {
+        WorkspaceDialog.Builder(this).setTitle("选择要移除的电脑指纹")
+            .setItems(entries) { _, index ->
+                WorkspaceDialog.Builder(this).setTitle("移除信任并断开连接？")
+                    .setMessage(entries[index]).setNegativeButton("取消", null)
+                    .setPositiveButton("移除") { _, _ ->
+                        Prefs.removeHost(this, entries[index])
+                        ConnectionManager.stop()
+                        ConnectionManager.start(applicationContext)
+                    }.show()
+            }.show()
+    }
+
     internal fun clearHistory(){WorkspaceDialog.Builder(this).setTitle("清空连接历史？").setMessage("只删除本手机的连接历史，保留电脑备注和连接凭据，当前连接继续。")
         .setNegativeButton("取消",null).setPositiveButton("清空"){_,_->task{withContext(Dispatchers.IO){ComputerBook.clearHistory(this@ComputersActivity)};reload();status("连接历史已清空")}}.show()}
     private fun clearBook(){WorkspaceDialog.Builder(this).setTitle("清空电脑记录与备注？").setMessage("删除本手机保存的电脑信息、备注和连接历史。连接凭据与当前连接保留，下次刷新会重新列出接收端。")

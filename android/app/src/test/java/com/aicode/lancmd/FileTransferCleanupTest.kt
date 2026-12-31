@@ -30,7 +30,6 @@ import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.net.ServerSocket
 
 /** SAF providers can omit SIZE; their upload cache must be removed on every exit. */
 @RunWith(RobolectricTestRunner::class)
@@ -131,7 +130,7 @@ class FileTransferCleanupTest {
 
     @Test
     fun rejectedBeginRemovesUnknownSizeCache() {
-        ServerSocket(0).use { server ->
+        testTlsServer().use { server ->
             val worker = Thread {
                 server.accept().use { socket ->
                     val reader = socket.getInputStream().bufferedReader()
@@ -161,12 +160,15 @@ class FileTransferCleanupTest {
 
     @Test
     fun switchingComputerAfterBeginAbortsOriginalWithoutUploadingToReplacement() {
-        ServerSocket(0).use { originalServer ->
-            ServerSocket(0).use { replacementServer ->
+        testTlsServer().use { originalServer ->
+            testTlsServer().use { replacementServer ->
                 val original = AgentClient("127.0.0.1", originalServer.localPort)
                 val replacement = AgentClient("127.0.0.1", replacementServer.localPort)
+                val accepted = java.util.concurrent.CompletableFuture.supplyAsync {
+                    (replacementServer.accept() as javax.net.ssl.SSLSocket).apply { startHandshake() }
+                }
                 replacement.connect()
-                val replacementSocket = replacementServer.accept().apply { soTimeout = 100 }
+                val replacementSocket = accepted.get().apply { soTimeout = 100 }
                 val received = java.util.concurrent.CopyOnWriteArrayList<String>()
                 val clientField = ConnectionManager::class.java.getDeclaredField("client").apply { isAccessible = true }
                 val worker = Thread {

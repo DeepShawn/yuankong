@@ -19,7 +19,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.*
 import org.robolectric.shadows.ShadowDialog
 import java.io.Closeable
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -88,7 +87,7 @@ class PanoramaRecordingUiTest {
     }
     private class Stub(val protocol:Int=2):Closeable {
         val requests=CopyOnWriteArrayList<JSONObject>()
-        private val server=ServerSocket(0)
+        private val server=testTlsServer()
         private val client=AgentClient("127.0.0.1",server.localPort)
         private var recording:JSONObject?=null
         private val worker=Thread {

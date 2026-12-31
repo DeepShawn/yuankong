@@ -33,7 +33,6 @@ import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
 import java.io.Closeable
 import java.io.IOException
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
@@ -211,7 +210,7 @@ class UpgradeUiTest {
     private class Stub(val identity:String="same-pc",val version:String="3.4.1",phase:String="",val dropApplyReply:Boolean=false,buildVersion:String?=null,val targetVersion:String="3.4.2",val collision:Boolean=false,val failChunk:Boolean=false):Closeable {
         @Volatile var phase=phase
         @Volatile var buildVersion=buildVersion
-        val server=ServerSocket(0);val client=AgentClient("127.0.0.1",server.localPort)
+        val server=testTlsServer();val client=AgentClient("127.0.0.1",server.localPort)
         val requests=CopyOnWriteArrayList<JSONObject>()
         @Volatile var requestId=""
         @Volatile var reportId=""
