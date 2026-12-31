@@ -185,9 +185,11 @@ internal fun SectionCard(
 internal fun IconTile(
     icon: ImageVector, modifier: Modifier = Modifier, size: Dp = 36.dp, color: Color = MiuixTheme.colorScheme.primary
 ) {
-    Box(modifier.size(size).background(color, CircleShape), contentAlignment = Alignment.Center) {
-        val tint = if (color == MiuixTheme.colorScheme.primary) MiuixTheme.colorScheme.onPrimary else Color.White
-        Icon(icon, null, Modifier.size(size * .64f), tint = tint)
+    val tint = if (color == MiuixTheme.colorScheme.primary) MiuixTheme.colorScheme.onPrimary else Color.White
+    Surface(modifier = modifier.size(size), shape = CircleShape, color = color) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(size * .64f), tint = tint)
+        }
     }
 }
 

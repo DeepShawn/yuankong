@@ -1,30 +1,24 @@
 package com.aicode.lancmd
 
 import android.content.Intent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextField
@@ -65,9 +59,9 @@ internal fun MainActivity.CommandComposer() {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (diagnostics) {
-                QuickChip("内核工具") { startActivity(Intent(this@CommandComposer, KernelStatsActivity::class.java)) }
+                QuickButton("内核工具") { startActivity(Intent(this@CommandComposer, KernelStatsActivity::class.java)) }
             } else {
-                commandOptions().forEach { option -> QuickChip(option.text, option.onClick) }
+                commandOptions().forEach { option -> QuickButton(option.text, option.onClick) }
             }
         }
         if (diagnostics) Note("只读，每行一条 · ${KernelDiagnostics.COMMANDS}")
@@ -96,35 +90,22 @@ internal fun MainActivity.CommandComposer() {
 /** 命令环境是三选一的模式，用分段控件和下方的操作按钮区分开。 */
 @Composable
 private fun MainActivity.ShellSelector() {
-    val colors = MiuixTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(16.dp)).background(colors.secondaryVariant).padding(4.dp).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        shellOptions().forEach { option ->
-            Box(
-                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (option.selected) colors.primary else Color.Transparent)
-                    .selectable(option.selected, role = Role.Tab, onClick = option.onClick)
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                MiuixText(option.text, style = MiuixTheme.textStyles.body2, textAlign = TextAlign.Center,
-                    color = if (option.selected) colors.onPrimary else colors.onSurface)
-            }
-        }
-    }
+    val options = shellOptions()
+    TabRowWithContour(
+        tabs = options.map { it.text },
+        selectedTabIndex = options.indexOfFirst { it.selected }.coerceAtLeast(0),
+        onTabSelected = { options[it].onClick() },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        maxWidth = 360.dp
+    )
 }
 
 @Composable
-private fun QuickChip(text: String, onClick: () -> Unit) {
-    Box(
-        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp))
-            .background(MiuixTheme.colorScheme.surfaceContainer)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        MiuixText(text, style = MiuixTheme.textStyles.body2, maxLines = 1)
-    }
+private fun QuickButton(text: String, onClick: () -> Unit) {
+    TextButton(
+        text = text, onClick = onClick, minHeight = 44.dp, minWidth = 48.dp,
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        colors = ButtonDefaults.textButtonColors(color = MiuixTheme.colorScheme.surfaceContainer),
+        textStyle = MiuixTheme.textStyles.body2
+    )
 }
