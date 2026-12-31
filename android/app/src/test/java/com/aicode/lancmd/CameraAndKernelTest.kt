@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.View
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.aicode.lancmd.net.AgentClient
@@ -120,6 +121,9 @@ class CameraAndKernelTest {
         try {
             Receiver().use { receiver ->
                 val page = controller.get()
+                if (BuildConfig.FLAVOR == "miuix") {
+                    compose.onNodeWithContentDescription("控制台").performClick()
+                }
                 page.shell = "diagnostics"
                 page.commandLine = "existing draft"
                 page.diagnosticDraft = "ver\nunknown"

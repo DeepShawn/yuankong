@@ -1,4 +1,6 @@
 import base64
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import socket
@@ -90,14 +92,19 @@ class DeviceAuthTests(unittest.TestCase):
     def test_revoke_live_and_new_sessions_then_explicit_import(self):
         call = self.connect(self.client)
         self.assertTrue(call("hello", pairing=3)["ok"])
-        self.assertEqual(0, agent.manage_keys(["--revoke-key", self.ident]))
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(0, agent.manage_keys(["--revoke-key", self.ident]))
+        self.assertIn((self.root / "pin.txt").read_text(), output.getvalue())
         with self.assertRaises((OSError, EOFError)):
             call("ping")
         with self.assertRaises((OSError, EOFError)):
             self.connect(self.client)("hello", pairing=3)
         path = self.root / "phone.txt"
         path.write_text(base64.b64encode(self.phone).decode("ascii"))
-        self.assertEqual(0, agent.manage_keys(["--authorize-key", str(path)]))
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(0, agent.manage_keys(["--authorize-key", str(path)]))
+        self.assertIn(self.ident, output.getvalue())
+        self.assertIn((self.root / "pin.txt").read_text(), output.getvalue())
         self.assertTrue(self.connect(self.client)("hello", pairing=3)["ok"])
 
     def test_corrupt_identity_not_replaced_and_invalid_keys_rejected(self):
