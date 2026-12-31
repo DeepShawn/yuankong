@@ -51,7 +51,6 @@ object UpdateChecker {
     fun currentVersionCode(): Long = BuildConfig.VERSION_CODE.toLong()
 
     private val apkPrefix = when (BuildConfig.FLAVOR) {
-        "liquid" -> "LanCmd-LiquidUI-"
         "miuix" -> "LanCmd-Miuix-"
         else -> "LanCmd-"
     }

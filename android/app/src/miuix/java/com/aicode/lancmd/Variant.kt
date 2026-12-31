@@ -104,7 +104,7 @@ internal fun MainActivity.Home() {
                                 select(TOOLS)
                             }
                         }
-                        CONSOLE -> Scaffold(topBar = { WorkspaceHeader("控制台") }, largeTitle = false) {
+                        CONSOLE -> Scaffold(topBar = { WorkspaceHeader("控制台") }) {
                             ConsoleWorkspace(Modifier.widthIn(max = 860.dp).fillMaxSize())
                         }
                         TOOLS -> TabPage("工具") {
@@ -131,7 +131,7 @@ internal fun MainActivity.Home() {
 /** 一个标签页：大标题顶栏加内容。 */
 @Composable
 private fun TabPage(title: String, content: @Composable () -> Unit) {
-    Scaffold(topBar = { WorkspaceHeader(title) }) {
+    Scaffold(topBar = { WorkspaceHeader(title) }, largeTitle = true) {
         Box(Modifier.widthIn(max = 860.dp).fillMaxSize()) { content() }
     }
 }

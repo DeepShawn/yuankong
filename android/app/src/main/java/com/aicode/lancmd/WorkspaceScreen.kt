@@ -92,7 +92,7 @@ abstract class WorkspaceActivity : AppCompatActivity() {
     /** Standard scrollable workspace. */
     @Composable
     protected fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
-        Scaffold(topBar = { WorkspaceHeader(title, { onBack() }) }, largeTitle = false) {
+        Scaffold(topBar = { WorkspaceHeader(title, { onBack() }) }) {
             Column(
                 modifier = Modifier.widthIn(max = 900.dp).fillMaxSize().verticalScroll(rememberScrollState())
             ) {
@@ -113,7 +113,7 @@ abstract class WorkspaceActivity : AppCompatActivity() {
         actions: @Composable () -> Unit = {},
         content: @Composable ColumnScope.() -> Unit
     ) {
-        Scaffold(topBar = { WorkspaceHeader(title, { onBack() }, actions) }, largeTitle = false) {
+        Scaffold(topBar = { WorkspaceHeader(title, { onBack() }, actions) }) {
             Column(Modifier.fillMaxSize().padding(bottom = 6.dp)) {
                 StatusNote(noteText.value, noteFailed.value)
                 content()
@@ -124,7 +124,7 @@ abstract class WorkspaceActivity : AppCompatActivity() {
     /** Large management lists render only visible rows. */
     @Composable
     protected fun ListPage(title: String, content: LazyListScope.() -> Unit) {
-        Scaffold(topBar = { WorkspaceHeader(title, { onBack() }) }, largeTitle = false) {
+        Scaffold(topBar = { WorkspaceHeader(title, { onBack() }) }) {
             LazyColumn(
                 modifier = Modifier.widthIn(max = 1000.dp).fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 12.dp)

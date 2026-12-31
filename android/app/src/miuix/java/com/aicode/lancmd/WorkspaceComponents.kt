@@ -84,7 +84,7 @@ internal fun Text(
 /** [largeTitle] 为真时顶栏是随内容收起的大标题，否则是固定的小标题。 */
 @Composable
 internal fun Scaffold(
-    topBar: @Composable () -> Unit, largeTitle: Boolean = true, content: @Composable () -> Unit
+    topBar: @Composable () -> Unit, largeTitle: Boolean = false, content: @Composable () -> Unit
 ) {
     val scroll = if (largeTitle) MiuixScrollBehavior() else null
     CompositionLocalProvider(LocalTopBarScroll provides scroll) {
@@ -392,3 +392,9 @@ internal fun DocumentEditor(value: String, onValueChange: (String) -> Unit, enab
 @Composable
 internal fun PageLabel(text: String, modifier: Modifier) =
     MiuixText(text, modifier, style = MiuixTheme.textStyles.body2, color = secondaryTextColor())
+
+@Composable
+internal fun UpdateSummary(title: String, detail: String, progress: Float?) {
+    InfoItem(title, detail)
+    if (progress != null) Progress(progress)
+}

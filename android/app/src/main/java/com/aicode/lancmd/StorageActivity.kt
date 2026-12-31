@@ -262,7 +262,8 @@ class StorageActivity : WorkspaceActivity() {
                 SelectionAction(
                     if (multi) "退出多选" else "多选",
                     selected = multi,
-                    enabled = !operationsBusy
+                    enabled = !operationsBusy,
+                    modifier = if (BuildConfig.FLAVOR == "miuix") Modifier else Modifier.weight(.37f)
                 ) { toggleMulti() }
             }
         }

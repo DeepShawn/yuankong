@@ -56,8 +56,8 @@ jobs:
           identity = json.loads(subprocess.check_output(['git', 'show', tag + ':release.json'])) if present else dict(tag=tag,display_version=tag[1:],windows_build_version=tag[1:])
           if identity['tag'] != tag or not all(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', identity[key]) for key in ('display_version','windows_build_version')):
               raise SystemExit('Release tag is not bound to the tagged version metadata')
-          android_uis = identity.get('android_uis')
-          if android_uis != ['miuix']:
+          android_uis = identity.get('android_uis', ['tessera'])
+          if android_uis not in (['tessera'], ['tessera', 'liquid'], ['tessera', 'liquid', 'miuix'], ['tessera', 'miuix']):
               raise SystemExit('Unrecognized Android interface variants')
           with open(os.environ['GITHUB_ENV'], 'a') as env:
               env.write('EXPECTED_DISPLAY_VERSION=' + identity['display_version'] + '\n')
@@ -123,7 +123,7 @@ jobs:
           version = tag[1:]
           output = Path('dist')
           variants = os.environ['EXPECTED_ANDROID_UIS'].split(',')
-          prefixes = {'miuix': 'LanCmd-Miuix-'}
+          prefixes = {'tessera': 'LanCmd-', 'liquid': 'LanCmd-LiquidUI-', 'miuix': 'LanCmd-Miuix-'}
           apks = [output / (prefixes[variant] + version + '.apk') for variant in variants]
           archive = output / ('LanCmd-Windows-' + version + '.zip')
           android_checksums = {apk.name: hashlib.sha256(apk.read_bytes()).hexdigest() for apk in apks}
@@ -132,7 +132,8 @@ jobs:
               raise SystemExit('Android checksums differ from the signed builds')
           for variant in variants:
               reports_directory = Path('test-reports')
-              reports_directory /= f'test{variant.capitalize()}DebugUnitTest'
+              if variants != ['tessera']:
+                  reports_directory /= f'test{variant.capitalize()}DebugUnitTest'
               tests = 0
               for report in reports_directory.glob('TEST-*.xml'):
                   suite = ET.parse(report).getroot()
@@ -190,8 +191,14 @@ jobs:
           title="LanCmd $version"
           if [ "$version" != "$EXPECTED_DISPLAY_VERSION" ]; then title="LanCmd $EXPECTED_DISPLAY_VERSION（原生触控版）"; fi
           notes="docs/releases/$RELEASE_TAG.md"
-          primary_apk="dist/LanCmd-Miuix-$version.apk"
+          primary_apk="dist/LanCmd-$version.apk"
           assets=("dist/LanCmd-Windows-$version.zip" "dist/SHA256SUMS-$version.txt")
+          if [[ ",$EXPECTED_ANDROID_UIS," == *",liquid,"* ]]; then
+            assets+=("dist/LanCmd-LiquidUI-$version.apk")
+          fi
+          if [[ ",$EXPECTED_ANDROID_UIS," == *",miuix,"* ]]; then
+            assets+=("dist/LanCmd-Miuix-$version.apk")
+          fi
           # Older app versions select the first APK returned by GitHub.
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "$primary_apk" --clobber

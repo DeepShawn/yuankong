@@ -46,9 +46,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import device_tls
 
 APP_ID = "LANCMD"
-VERSION = "4.6.2"
-BUILD_VERSION = "3.18.23"
-RELEASE_TAG = "v4.6.2"
+VERSION = "5.0.0"
+BUILD_VERSION = "3.18.24"
+RELEASE_TAG = "v5.0.0"
 DEF_TCP_PORT = 47823
 DEF_UDP_PORT = 47824
 MAX_LINE = 64 * 1024 * 1024  # 单帧上限 64MB（含 base64 文件）

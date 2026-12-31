@@ -67,16 +67,10 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     internal var toolsVisible by mutableStateOf(false)
     internal var toolCategory by mutableStateOf<ToolCategory?>(null)
     internal var toolQuery by mutableStateOf("")
-    internal var liquidUnavailable by mutableStateOf(false)
-    internal var liquidSearchReset by mutableStateOf(0)
-    internal var liquidFileDelay by mutableStateOf("")
     internal val toolBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             when {
-                toolQuery.isNotEmpty() -> {
-                    toolQuery = ""
-                    liquidSearchReset++
-                }
+                toolQuery.isNotEmpty() -> toolQuery = ""
                 toolCategory != null -> toolCategory = null
                 else -> openConsole()
             }
@@ -126,6 +120,12 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
 
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
+    private val appearancePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) recreate()
+    }
+
+    internal fun showAppearance() = appearancePicker.launch(Intent().setClassName(this, "com.aicode.lancmd.AppearanceActivity"))
+
     private val pickFiles = registerForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -155,7 +155,6 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             shell = state.getString(STATE_SHELL) ?: "cmd"
         }
         uploadDir = Prefs.uploadDir(this)
-        if (BuildConfig.FLAVOR == "liquid") liquidFileDelay = FileDelay.label(this)
         content { Home() }
         ConnectionManager.addListener(this)
         try { render(ConnectionManager.snapshot()) }
@@ -234,7 +233,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     private fun UpdateCard() {
         val release = updateRelease ?: return
         SectionCard("应用更新") {
-            InfoItem(
+            UpdateSummary(
                 "发现新版本 ${release.version}",
                 when {
                     updateDownloading -> "正在下载 ${(updateProgress * 100).toInt()}%"
@@ -242,9 +241,9 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                     updateFile != null -> "已下载，等待安装"
                     else -> "当前 ${UpdateChecker.currentVersion()}" +
                         if (release.size > 0) " · ${UpdateChecker.formatSize(release.size)}" else ""
-                }
+                },
+                updateProgress.takeIf { updateDownloading }
             )
-            if (updateDownloading) Progress(updateProgress)
             ActionRow {
                 when {
                     updateDownloading -> {
@@ -752,6 +751,37 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             }
             setNegativeButton("取消", null)
         }
+    }
+
+    // ------------------------------------------------------------ 菜单
+
+    internal fun showMenu() {
+        val entries = linkedMapOf<String, () -> Unit>(
+            "局域网电脑与历史" to { startActivity(Intent(this,ComputersActivity::class.java)) },
+            "查找工具" to { ToolNavigator.show(this) },
+            "立即重连" to { ConnectionManager.retryNow() },
+            "手动输入电脑地址" to { manualDialog() },
+            "断开连接" to {
+                ConnectionManager.stop()
+                log("已断开（不再自动重连）", LogKind.INFO)
+            },
+            "清除连接记录" to { confirmForget() },
+            "电脑信息" to { showInfo() },
+            "测试连接" to { pingOnce() },
+            "外观主题" to { showAppearance() },
+            "检查更新" to { checkForUpdate(manual = true) },
+            (if (LanCmdService.isRunning) "关闭后台常驻" else "开启后台常驻") to { toggleResident() },
+            "查看崩溃日志" to { showCrashLog() },
+            "运行中的进程" to { showProcesses() },
+            "锁定电脑" to { doLock() },
+            "重启电脑" to { confirmPower("restart", "重启") },
+            "关闭电脑" to { confirmPower("shutdown", "关机") },
+            "关于" to { about() }
+        )
+        val labels = entries.keys.toList()
+        WorkspaceDialog.Builder(this).setTitle("更多")
+            .setItems(labels.toTypedArray()) { _, index -> entries.getValue(labels[index])() }
+            .setNegativeButton("关闭", null).show()
     }
 
     /** 清除后要重新核对电脑指纹，误点代价大，先确认。 */

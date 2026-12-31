@@ -20,8 +20,8 @@ android {
         applicationId = "com.aicode.lancmd"
         minSdk = 24
         targetSdk = 36
-        versionCode = 95
-        versionName = "4.6.2"
+        versionCode = 96
+        versionName = "5.0.0"
 
         ndk {
             // 目标机型为 arm64-v8a；当前无 JNI 代码，APK 在任意 ABI 上都能装
@@ -31,6 +31,9 @@ android {
 
     flavorDimensions += "ui"
     productFlavors {
+        create("tessera") {
+            dimension = "ui"
+        }
         create("miuix") {
             dimension = "ui"
             applicationIdSuffix = ".miuix"
@@ -91,6 +94,10 @@ kotlin {
 
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
+    add("tesseraImplementation", project(":tessera"))
+    add("tesseraImplementation", "com.google.android.material:material:1.12.0")
+    add("tesseraImplementation", "androidx.recyclerview:recyclerview:1.3.2")
+    add("tesseraImplementation", "androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.core:core-ktx:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
