@@ -1,7 +1,4 @@
 import java.util.Properties
-import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.tasks.OutputDirectory
-import org.gradle.process.CommandLineArgumentProvider
 
 plugins {
     id("com.android.application")
@@ -13,34 +10,6 @@ val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) {
         keystorePropsFile.inputStream().use { load(it) }
     }
-}
-
-abstract class BuildLiquidUiAssets : Exec() {
-    @get:OutputDirectory
-    abstract val outputDirectory: DirectoryProperty
-}
-
-val liquidUi = rootProject.layout.projectDirectory.dir("liquid-ui")
-val npm = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
-    listOf("cmd", "/d", "/c", "npm.cmd")
-} else {
-    listOf("npm")
-}
-val installLiquidUi = tasks.register<Exec>("installLiquidUi") {
-    workingDir(liquidUi)
-    inputs.files(liquidUi.file("package.json"), liquidUi.file("package-lock.json"))
-    outputs.dir(liquidUi.dir("node_modules"))
-    commandLine(npm + listOf("ci", "--ignore-scripts", "--no-audit", "--no-fund"))
-}
-val buildLiquidUi = tasks.register<BuildLiquidUiAssets>("buildLiquidUi") {
-    dependsOn(installLiquidUi)
-    workingDir(liquidUi)
-    inputs.files(liquidUi.file("package-lock.json"), liquidUi.file("build.mjs"))
-    inputs.dir(liquidUi.dir("src"))
-    commandLine(npm + listOf("run", "build", "--"))
-    argumentProviders.add(CommandLineArgumentProvider {
-        listOf(outputDirectory.dir("liquid-ui").get().asFile.absolutePath)
-    })
 }
 
 android {
@@ -62,27 +31,10 @@ android {
 
     flavorDimensions += "ui"
     productFlavors {
-        create("tessera") {
-            dimension = "ui"
-        }
         create("miuix") {
             dimension = "ui"
             applicationIdSuffix = ".miuix"
         }
-        create("liquid") {
-            dimension = "ui"
-            applicationIdSuffix = ".liquid"
-        }
-    }
-
-    // LiquidUI reuses the Tessera workspace. Miuix owns its entire UI and resources.
-    for (flavor in listOf("tessera", "liquid")) {
-        sourceSets.getByName(flavor).apply {
-            kotlin.directories.add("src/classic/java")
-            res.directories.add("src/classic/res")
-        }
-        sourceSets.getByName("test" + flavor.replaceFirstChar { it.uppercase() })
-            .kotlin.directories.add("src/testClassic/java")
     }
 
     signingConfigs {
@@ -131,12 +83,6 @@ android {
     }
 }
 
-androidComponents {
-    onVariants(selector().withFlavor("ui" to "liquid")) { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(buildLiquidUi, BuildLiquidUiAssets::outputDirectory)
-    }
-}
-
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
@@ -145,12 +91,6 @@ kotlin {
 
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
-    for (flavor in listOf("tessera", "liquid")) {
-        add("${flavor}Implementation", project(":tessera"))
-        add("${flavor}Implementation", "com.google.android.material:material:1.12.0")
-        add("${flavor}Implementation", "androidx.recyclerview:recyclerview:1.3.2")
-        add("${flavor}Implementation", "androidx.constraintlayout:constraintlayout:2.1.4")
-    }
     implementation("androidx.core:core-ktx:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 

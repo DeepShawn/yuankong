@@ -54,11 +54,6 @@ jobs:
             'platforms;android-37.2' 'build-tools;37.0.0' 'build-tools;36.0.0' 'build-tools;35.0.0' 'platform-tools'
           echo "$SDK/build-tools/35.0.0" >> "$GITHUB_PATH"
       - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: android/liquid-ui/package-lock.json
       - name: Test Android with a live receiver
         shell: bash
         timeout-minutes: 30
@@ -86,7 +81,7 @@ jobs:
               raise SystemExit('Test receiver did not start')
           PY
           cd android
-          bash gradlew :app:testTesseraDebugUnitTest :app:testLiquidDebugUnitTest :app:testMiuixDebugUnitTest --console=plain --max-workers=2
+          bash gradlew :app:testMiuixDebugUnitTest --console=plain --max-workers=2
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -134,10 +129,10 @@ jobs:
           config = Path('android/keystore.properties')
           config.write_text(''.join(name + '=' + escape(value) + '\n' for name, value in values.items()))
           config.chmod(0o600)
-      - name: Build all signed APKs
+      - name: Build the signed APK
         working-directory: android
-        run: bash gradlew :app:assembleTesseraRelease :app:assembleLiquidRelease :app:assembleMiuixRelease --console=plain --max-workers=2
-      - name: Verify signatures and prepare all APKs
+        run: bash gradlew :app:assembleMiuixRelease --console=plain --max-workers=2
+      - name: Verify the signature and prepare the APK
         shell: python
         run: |
           import hashlib
@@ -154,14 +149,11 @@ jobs:
           if os.environ['GITHUB_REF'].startswith('refs/tags/') and os.environ['GITHUB_REF_NAME'] != identity['tag']:
               raise SystemExit('Git tag and Android version do not match')
           variants = {
-              'tessera': ('com.aicode.lancmd', 'LanCmd-'),
-              'liquid': ('com.aicode.lancmd.liquid', 'LanCmd-LiquidUI-'),
               'miuix': ('com.aicode.lancmd.miuix', 'LanCmd-Miuix-'),
           }
           if identity['android_uis'] != list(variants):
-              raise SystemExit('A release requires all Android interface variants')
+              raise SystemExit('release.json lists an unknown Android interface')
           certificate = '0e3f1973d35093280b1bf018af86bafb957a1048b529cfe1954638f10f4a1fed'
-          liquid_assets = {'assets/liquid-ui/' + name for name in ('index.html', 'home.css', 'home.js', 'LiquidUI-LICENSE.txt')}
           output = Path('dist')
           output.mkdir(exist_ok=True)
           checksums = []
@@ -177,25 +169,18 @@ jobs:
               if actual is None or actual.groups() != expected:
                   raise SystemExit(f'{variant} APK differs from the declared package identity')
               with ZipFile(apk) as package:
-                  bundled = liquid_assets.intersection(package.namelist())
-                  if bundled != (liquid_assets if variant == 'liquid' else set()):
-                      raise SystemExit(f'{variant} APK has an incorrect LiquidUI asset bundle')
-                  # These unminified artifacts must contain only their intended UI implementation.
+                  # The unminified artifact must contain only the Miuix interface.
                   dex = b''.join(package.read(name) for name in package.namelist() if re.fullmatch(r'classes\d*\.dex', name))
-                  miuix = b'Ltop/yukonga/miuix/kmp/'
-                  if variant == 'miuix':
-                      for module in (b'basic/', b'glass/', b'preference/', b'icon/'):
-                          if miuix + module not in dex:
-                              raise SystemExit(f'Miuix APK is missing {module.decode()} components')
-                      if 'assets/miuix-LICENSE.txt' not in package.namelist():
-                          raise SystemExit('Miuix APK is missing the library license')
-                      if any(marker in dex for marker in (
-                          b'Lcom/tesseraui/', b'Lcom/google/android/material/', b'Landroidx/compose/material/',
-                          b'Landroidx/compose/material3/', b'Lcom/aicode/lancmd/LiquidHome'
-                      )):
-                          raise SystemExit('Miuix APK includes components from a different interface')
-                  elif miuix in dex or b'Lcom/tesseraui/' not in dex:
-                      raise SystemExit(f'{variant} APK has incorrect UI dependencies')
+                  for module in (b'basic/', b'preference/', b'icon/'):
+                      if b'Ltop/yukonga/miuix/kmp/' + module not in dex:
+                          raise SystemExit(f'Miuix APK is missing {module.decode()} components')
+                  if 'assets/miuix-LICENSE.txt' not in package.namelist():
+                      raise SystemExit('Miuix APK is missing the library license')
+                  if any(marker in dex for marker in (
+                      b'Lcom/tesseraui/', b'Lcom/google/android/material/', b'Landroidx/compose/material/',
+                      b'Landroidx/compose/material3/'
+                  )):
+                      raise SystemExit('Miuix APK includes components from another interface library')
               destination = output / (prefix + identity['tag'][1:] + '.apk')
               shutil.copyfile(apk, destination)
               digest = hashlib.sha256(destination.read_bytes()).hexdigest()
