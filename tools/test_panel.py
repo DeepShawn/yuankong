@@ -1,4 +1,5 @@
 """Native panel regression; elevation approval is simulated, never automated."""
+import base64
 import ctypes
 import os
 from pathlib import Path
@@ -23,6 +24,8 @@ class PanelTest(unittest.TestCase):
         cls.panel.panel_tail.restype = None
         cls.panel.panel_offer.argtypes = [ctypes.c_int]
         cls.panel.panel_cancel_offer.restype = None
+        cls.panel.panel_offer_label.argtypes = [ctypes.c_int]
+        cls.panel.panel_offer_label.restype = ctypes.c_wchar_p
         cls.panel.panel_appdata.argtypes = [ctypes.c_wchar_p]
         cls.panel.panel_request_admin.argtypes = [ctypes.c_int]
 
@@ -62,6 +65,26 @@ class PanelTest(unittest.TestCase):
         self.assertRegex(code, r"^[0-9]{8}$")
         self.panel.panel_cancel_offer()
         self.assertFalse(path.exists())
+
+    def test_panel_displays_the_receivers_fingerprint_and_a_redeemable_code(self):
+        from pairing_fixture import device_tls, phone, enc
+
+        folder = self.pidfile.parent
+        pin = device_tls.host_identity(folder)
+        (folder / "host.sha256").write_text(pin, encoding="ascii")
+        self.assertEqual(1, self.panel.panel_offer(os.getpid()))
+        self.addCleanup(self.panel.panel_cancel_offer)
+        label = self.panel.panel_offer_label(os.getpid())
+        self.assertIn(" ".join(pin[i:i+4] for i in range(0, 16, 4)), label)
+        offer = device_tls.invitation(folder)
+        self.assertIsNotNone(offer)
+        code = offer.split()[-1]
+        self.assertIn(code.decode("ascii"), label)
+        der = phone()[1].public_bytes(enc.Encoding.DER)
+        ident = device_tls.redeem(folder, offer, code, base64.b64encode(der))
+        self.assertEqual(device_tls.fingerprint(der), ident)
+        self.assertNotIn(code.decode("ascii"), self.panel.panel_offer_label(os.getpid()))
+        self.assertIsNone(device_tls.invitation(folder))
 
     def test_receiver_token_matches_current_windows_token(self):
         expected = int(bool(ctypes.windll.shell32.IsUserAnAdmin()))
