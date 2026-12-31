@@ -254,12 +254,18 @@ class StorageActivity : WorkspaceActivity() {
                 modifier = Modifier.weight(1f),
                 placeholder = "搜索当前目录"
             )
-            SelectionAction(
-                if (multi) "退出多选" else "多选",
-                selected = multi,
-                enabled = !operationsBusy,
-                modifier = Modifier.weight(.37f)
-            ) { toggleMulti() }
+            // Miuix 版的首页把「文件搜索」并进了文件管理。
+            if (BuildConfig.FLAVOR == "miuix") IconAction(AppIcons.Search, "全盘搜索", {
+                startActivity(Intent(this@StorageActivity, FileSearchActivity::class.java))
+            })
+            InlineActions {
+                SelectionAction(
+                    if (multi) "退出多选" else "多选",
+                    selected = multi,
+                    enabled = !operationsBusy,
+                    modifier = if (BuildConfig.FLAVOR == "miuix") Modifier else Modifier.weight(.37f)
+                ) { toggleMulti() }
+            }
         }
         if(listingBusy) {Note("目录加载中，返回和其他操作仍可使用…")}
         else if(visible.isEmpty())EmptyNote(listingMessage)

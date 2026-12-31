@@ -1,5 +1,9 @@
 package com.aicode.lancmd
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -151,4 +155,39 @@ internal fun PropertyDialog(title: String, onClose: () -> Unit, content: @Compos
             SectionCard(title, content = content)
         }
     }
+}
+
+/** 普通 Row 里的操作；Tessera 的按钮本身就是紧凑样式。 */
+@Composable internal fun InlineActions(content: @Composable () -> Unit) = content()
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun ActionRow(content: @Composable RowScope.() -> Unit) {
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 3.dp)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            maxItemsInEachRow = (maxWidth.value / (69f * scale)).toInt().coerceIn(1, 6),
+            horizontalArrangement = Arrangement.spacedBy(actionGap()),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) { content() }
+    }
+}
+
+@Composable
+internal fun UpdateSummary(title: String, detail: String, progress: Float?) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(AppIcons.Download, size = 34.dp)
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            Text(detail, fontSize = 11.5.sp, color = secondaryTextColor(), maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+        }
+    }
+    if (progress != null) {
+        Spacer(Modifier.height(5.dp))
+        Progress(progress)
+    }
+    Spacer(Modifier.height(7.dp))
 }

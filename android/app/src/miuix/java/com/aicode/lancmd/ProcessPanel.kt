@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 
 internal class ProcessPanel(
@@ -36,12 +35,12 @@ internal class ProcessPanel(
         ArrowPreference(title = rows.privilege, onClick = help, insideMargin = PaddingValues(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Note(rows.count, Modifier.weight(1f))
-            Action(rows.sorting, enabled = rows.filterEnabled, onClick = sort)
+            InlineActions { Action(rows.sorting, enabled = rows.filterEnabled, onClick = sort) }
             IconAction(AppIcons.Refresh, "刷新", refresh, enabled = !rows.busy)
         }
         if (rows.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (rows.empty.isNotEmpty()) EmptyNote(rows.empty)
-        GlassCard(Modifier.fillMaxWidth()) {
+        DialogCard {
             LazyColumn(Modifier.heightIn(max = 340.dp)) {
                 items(rows.items.size) { index ->
                     val p = rows.items[index]

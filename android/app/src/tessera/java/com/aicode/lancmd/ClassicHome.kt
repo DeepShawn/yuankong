@@ -86,57 +86,6 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun MainActivity.Home() {
-    if (BuildConfig.FLAVOR == "liquid" && !liquidUnavailable) LiquidScreen() else Screen()
-}
-
-@Composable
-private fun MainActivity.LiquidScreen() {
-    SideEffect { toolBack.isEnabled = toolsVisible }
-    val model = JSONObject()
-        .put("screen", if (toolsVisible) "tools" else "console")
-        .put("theme", if (Tessera.isDark) "dark" else "light")
-        .put("strongContrast", LocalTesseraHighContrast.current)
-        .put("device", deviceName.ifBlank { getString(R.string.status_idle) })
-        .put("detail", if (connected) deviceSub else overlayMessage.lineSequence().firstOrNull().orEmpty().ifBlank { deviceSub })
-        .put("signal", if (connected) latencyText.ifBlank { "在线" } else "离线")
-        .put("connected", connected)
-        .put("category", toolCategory?.name.orEmpty())
-        .put("query", toolQuery)
-        .put("searchReset", liquidSearchReset)
-        .put("fileDelay", liquidFileDelay)
-        .put("groups", liquidToolCatalog)
-    Scaffold(topBar = {}) {
-        BoxWithConstraints(
-            Modifier.widthIn(max = 1320.dp).fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-        ) {
-            val headerHeight = minOf(if (maxWidth >= 760.dp) 68.dp else 108.dp, maxHeight / 2)
-            Column(Modifier.fillMaxSize()) {
-                LiquidHome(model.toString(), ::onLiquidAction, { liquidUnavailable = true },
-                    Modifier.fillMaxWidth().then(if (toolsVisible) Modifier.weight(1f) else Modifier.height(headerHeight)))
-                if (toolsVisible) WorkspaceFeedback() else ConsoleWorkspace(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-private fun MainActivity.onLiquidAction(action: LiquidHomeAction, value: String) {
-    when (action) {
-        LiquidHomeAction.READY -> Unit
-        LiquidHomeAction.CONSOLE -> openConsole()
-        LiquidHomeAction.TOOLS -> openTools()
-        LiquidHomeAction.COMPUTER -> switchComputer()
-        LiquidHomeAction.MORE -> showMenu()
-        LiquidHomeAction.OPEN_TOOL -> ToolNavigator.groups.values.asSequence().flatten()
-            .firstOrNull { it.title == value }?.let(::openTool)
-        LiquidHomeAction.CATEGORY -> toolCategory = ToolCategory.restore(value)
-        LiquidHomeAction.QUERY -> toolQuery = value
-        LiquidHomeAction.FILE_DELAY -> FileDelay.choose(this) { liquidFileDelay = FileDelay.label(this) }
-    }
-}
-
-@Composable
-private fun MainActivity.Screen() {
     val console = !toolsVisible
     SideEffect { toolBack.isEnabled = !console }
     Scaffold(topBar = {}) {

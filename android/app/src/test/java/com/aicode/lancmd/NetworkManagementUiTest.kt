@@ -1,5 +1,7 @@
 package com.aicode.lancmd
 
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -33,6 +35,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 @ConscryptMode(ConscryptMode.Mode.OFF)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NetworkManagementUiTest {
+    /** 页面的纵向列表；分段控件本身也能横向滚动。 */
+    private val verticalList = hasScrollToIndexAction() and
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
     @get:Rule val compose=createEmptyComposeRule()
     @Before fun before(){disconnect();RuntimeEnvironment.getApplication().getSharedPreferences("network-pending",Context.MODE_PRIVATE).edit().clear().commit();RuntimeEnvironment.getApplication().getSharedPreferences("adguard-admin",Context.MODE_PRIVATE).edit().clear().commit()}
     @After fun after()=disconnect()
@@ -228,7 +234,7 @@ class NetworkManagementUiTest {
             try {
                 enter(page)
                 waitFor{page.supported && !page.busy && page.snapshots.isNotEmpty()}
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("禁止联网"))
+                compose.onNode(verticalList).performScrollToNode(hasText("禁止联网"))
                 compose.onNodeWithText("禁止联网").performSemanticsAction(SemanticsActions.OnClick){it()}
                 assertFalse(stub.requests.any{it.optString("operation")=="client_access"})
                 compose.onNodeWithText("执行").performSemanticsAction(SemanticsActions.OnClick){it()}
@@ -247,9 +253,9 @@ class NetworkManagementUiTest {
                 enter(page)
                 waitFor{page.supported && !page.busy && page.snapshots.isNotEmpty()}
                 compose.onNodeWithText("请开启热点并刷新").assertDoesNotExist()
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("选择热点网卡"))
+                compose.onNode(verticalList).performScrollToNode(hasText("选择热点网卡"))
                 compose.onNodeWithText("选择热点网卡").performSemanticsAction(SemanticsActions.OnClick){it()}
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("使用 本地连接* 9"))
+                compose.onNode(verticalList).performScrollToNode(hasText("使用 本地连接* 9"))
                 compose.onNodeWithText("使用 本地连接* 9").performSemanticsAction(SemanticsActions.OnClick){it()}
                 assertFalse(stub.requests.any{it.optString("action")=="submit"})
                 compose.onNodeWithText("执行").performSemanticsAction(SemanticsActions.OnClick){it()}
@@ -320,13 +326,13 @@ class NetworkManagementUiTest {
             try {
                 enter(page);page.selectArea("bluetooth");waitFor{!page.busy && page.snapshots.containsKey("bluetooth")}
                 compose.onNodeWithText("展开设备级启停").performSemanticsAction(SemanticsActions.OnClick){it()}
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("选择 测试设备"))
+                compose.onNode(verticalList).performScrollToNode(hasText("选择 测试设备"))
                 compose.onNodeWithText("选择 测试设备").performSemanticsAction(SemanticsActions.OnClick){it()}
                 compose.onNodeWithText("选择 测试设备").assertIsOn()
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("选择 第二设备"))
+                compose.onNode(verticalList).performScrollToNode(hasText("选择 第二设备"))
                 compose.onNodeWithText("选择 第二设备").performSemanticsAction(SemanticsActions.OnClick){it()}
                 compose.onNodeWithText("选择 第二设备").assertIsOn()
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("批量停用"))
+                compose.onNode(verticalList).performScrollToNode(hasText("批量停用"))
                 compose.onNodeWithText("批量停用").performSemanticsAction(SemanticsActions.OnClick){it()}
                 assertFalse(stub.requests.any{it.optString("action")=="submit"})
                 compose.onNodeWithText("执行").performSemanticsAction(SemanticsActions.OnClick){it()}
@@ -335,7 +341,7 @@ class NetworkManagementUiTest {
                 assertEquals("device_batch",q.getString("operation"));assertEquals("bluetooth",q.getString("area"))
                 assertEquals(setOf("bt-device","bt-two"),q.getJSONObject("params").getJSONArray("instances").let{a->(0 until a.length()).map{a.getString(it)}.toSet()})
                 assertFalse(q.getJSONObject("params").getBoolean("enabled"))
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("驱动拒绝请求"))
+                compose.onNode(verticalList).performScrollToNode(hasText("驱动拒绝请求"))
                 compose.onNodeWithText("已确认设备停用").assertExists();compose.onNodeWithText("驱动拒绝请求").assertExists()
             } finally{c.pause().stop().destroy()}
         }
@@ -345,7 +351,7 @@ class NetworkManagementUiTest {
             stub.install();val c=Robolectric.buildActivity(NetworkManagementActivity::class.java).setup();val page=c.get()
             try {
                 enter(page);page.selectArea("adapters");waitFor{!page.busy && page.snapshots.containsKey("adapters")}
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("全选"))
+                compose.onNode(verticalList).performScrollToNode(hasText("全选"))
                 compose.onNodeWithText("全选").performSemanticsAction(SemanticsActions.OnClick){it()}
                 compose.onNodeWithText("批量启用").performSemanticsAction(SemanticsActions.OnClick){it()}
                 compose.onNodeWithText("执行").performSemanticsAction(SemanticsActions.OnClick){it()}
@@ -353,7 +359,7 @@ class NetworkManagementUiTest {
                 val adapter=stub.requests.single{it.optString("operation")=="adapter_batch"}
                 assertEquals(2,adapter.getJSONObject("params").getJSONArray("adapters").length())
                 page.selectArea("hotspot")
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("全选客户端"))
+                compose.onNode(verticalList).performScrollToNode(hasText("全选客户端"))
                 compose.onNodeWithText("全选客户端").performSemanticsAction(SemanticsActions.OnClick){it()}
                 compose.onNodeWithText("批量禁止联网").performSemanticsAction(SemanticsActions.OnClick){it()}
                 compose.onNodeWithText("执行").performSemanticsAction(SemanticsActions.OnClick){it()}
@@ -382,7 +388,7 @@ class NetworkManagementUiTest {
             stub.install();val c=Robolectric.buildActivity(NetworkManagementActivity::class.java).setup();val page=c.get()
             try {
                 enter(page);page.restartDelay="75"
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("关闭并定时开启"))
+                compose.onNode(verticalList).performScrollToNode(hasText("关闭并定时开启"))
                 compose.onNodeWithText("关闭并定时开启").performSemanticsAction(SemanticsActions.OnClick){it()}
                 assertFalse(stub.requests.any{it.optString("operation")=="restart_after"})
                 compose.onNodeWithText("执行").performSemanticsAction(SemanticsActions.OnClick){it()}
@@ -391,7 +397,7 @@ class NetworkManagementUiTest {
                 assertEquals(75,q.getJSONObject("params").getInt("seconds"))
                 stub.timerState=JSONObject(stub.timerState.toString()).put("remaining_seconds",41)
                 awaitTimer{page.hotspotTimer?.optInt("remaining_seconds")==41}
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("剩余 41 秒"))
+                compose.onNode(verticalList).performScrollToNode(hasText("剩余 41 秒"))
                 compose.onNodeWithText("剩余 41 秒").assertExists()
                 compose.onNodeWithText("取消定时开启").performSemanticsAction(SemanticsActions.OnClick){it()}
                 assertFalse(stub.requests.any{it.optString("operation")=="cancel_restart"})
@@ -409,7 +415,7 @@ class NetworkManagementUiTest {
             try {
                 enter(page);awaitTimer{page.hotspotTimer?.optInt("remaining_seconds")==22}
                 page.restartDelay="0"
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("关闭并定时开启"))
+                compose.onNode(verticalList).performScrollToNode(hasText("关闭并定时开启"))
                 compose.onNodeWithText("关闭并定时开启").assertIsNotEnabled()
                 val saved=Bundle();c.saveInstanceState(saved);c.pause().stop().destroy()
                 c=Robolectric.buildActivity(NetworkManagementActivity::class.java).create(saved).start().resume().visible();page=c.get()

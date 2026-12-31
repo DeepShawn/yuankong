@@ -1,6 +1,7 @@
 package com.aicode.lancmd
 
 import android.content.Intent
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -14,34 +15,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun MainActivity.ConnectionFeedback() {
-    val summary = if (connected) listOf(deviceSub, latencyText).filter(String::isNotBlank).joinToString(" · ")
-        else overlayMessage
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
-        BasicComponent(
-            title = deviceName.ifBlank { "电脑连接" }, summary = summary.ifBlank { null },
-            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            startAction = { IconTile(AppIcons.Sidebar) },
-            endActions = {
-                if (overlayVisible && !overlayBusy) IconAction(AppIcons.Refresh, "立即重连", ::retryFromConsole)
-                if (overlayVisible && firewallHelpVisible) IconAction(AppIcons.Help, "连接帮助", ::showFirewallHelp)
-            }
-        )
-    }
-}
-
-@Composable
 internal fun MainActivity.ConsoleOutput(modifier: Modifier) {
+    ShellSelector()
     Card(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+        modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 6.dp)
             .semantics { contentDescription = "命令输出" },
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     ) {
@@ -67,17 +54,14 @@ internal fun MainActivity.ConsoleOutput(modifier: Modifier) {
 @Composable
 internal fun MainActivity.CommandComposer() {
     val diagnostics = shell == "diagnostics"
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            val shells = shellOptions()
-            ActionMenu("选择命令环境", AppIcons.ChevronDown, shells, shells.firstOrNull { it.selected }?.text ?: "CMD")
+    Column(Modifier.fillMaxWidth().padding(start = PageMargin, end = PageMargin, bottom = 10.dp)) {
+        // 单行排列，放不下时（大字号、窄屏）横向滑动，不折行。
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (diagnostics) {
-                Action("内核工具") { startActivity(Intent(this@CommandComposer, KernelStatsActivity::class.java)) }
+                QuickButton("内核工具") { startActivity(Intent(this@CommandComposer, KernelStatsActivity::class.java)) }
             } else {
-                ActionMenu("命令选项", AppIcons.More, commandOptions(), label = "命令选项")
+                commandOptions().forEach { option -> QuickButton(option.text, option.onClick) }
             }
         }
         if (diagnostics) Note("只读，每行一条 · ${KernelDiagnostics.COMMANDS}")
@@ -97,8 +81,33 @@ internal fun MainActivity.CommandComposer() {
                     leadingIcon = { Icon(AppIcons.Terminal, null, Modifier.padding(start = 12.dp, end = 7.dp).size(22.dp)) }
                 )
             }
-            Action(if (diagnostics) "查询" else "发送", enabled = connected, primary = true,
-                modifier = Modifier.widthIn(min = 72.dp), onClick = ::sendTyped)
+            InlineActions {
+                Action(if (diagnostics) "查询" else "发送", enabled = connected, primary = true,
+                    modifier = Modifier.widthIn(min = 72.dp), onClick = ::sendTyped)
+            }
         }
     }
+}
+
+/** 命令环境是三选一的模式，用分段控件和下方的操作按钮区分开。 */
+@Composable
+private fun MainActivity.ShellSelector() {
+    val options = shellOptions()
+    TabRowWithContour(
+        tabs = options.map { it.text },
+        selectedTabIndex = options.indexOfFirst { it.selected }.coerceAtLeast(0),
+        onTabSelected = { options[it].onClick() },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 4.dp),
+        maxWidth = 360.dp
+    )
+}
+
+@Composable
+private fun QuickButton(text: String, onClick: () -> Unit) {
+    TextButton(
+        text = text, onClick = onClick, minHeight = 44.dp, minWidth = 48.dp,
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        colors = ButtonDefaults.textButtonColors(color = MiuixTheme.colorScheme.surfaceContainer),
+        textStyle = MiuixTheme.textStyles.body2
+    )
 }

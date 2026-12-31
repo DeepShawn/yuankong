@@ -3,11 +3,11 @@
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
 电脑端由本机启动和停止。手机与电脑首次互相授权，后续通过双向 TLS 自动重连。
 
-**开发版变更**　Windows 接收端会识别失效的旧进程号。新认证与旧版本不兼容，升级时须同时更换两端并重新授权。新增可独立安装的 Miuix OS4 安卓版。下方 4.6.2 已发布的下载包尚未包含这些改动。
+**5.0.0** · 手机和电脑改用证书互相认证，**与旧版本不兼容**：请先升级电脑端，再升级手机并重新授权。安卓提供 TesseraUI 和 Miuix 两套界面，LiquidUI 停止提供。[查看升级说明](docs/releases/v5.0.0.md)
 
 ### 首次授权
 
-1. 在手机的「电脑列表 → 连接密钥」选择「保存公钥文件」或「分享公钥文件」。Miuix 版也可以直接从工作台进入「连接密钥」。
+1. 在手机的「电脑列表 → 连接密钥」选择「保存公钥文件」或「分享公钥文件」。Miuix 版在首次连接前可直接从首页进入「连接密钥」，之后位于设置页。
 2. 在 Windows 打开 `Start.exe`，点「打开公钥目录」，将手机导出的 `.der` 文件放入 `%APPDATA%\LanCmd\authorized_keys\`。启动接收端后目录改动即时生效，无需执行导入命令。
 3. 在手机上选择电脑或手动输入地址，逐行核对手机与 Windows 面板显示的电脑指纹。完全一致再点「信任并连接」。以后自动验证，Windows 不会弹出配对确认。
 
@@ -119,14 +119,14 @@
 
 1.9.0：触屏输入暂停、桌面程序管理、文件打开/解压/预览、顺序延迟命令列表，以及全屏等比显示和虚拟键盘更新。
 
-- [下载 TesseraUI 4.6.2 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/LanCmd-4.6.2.apk)
-- [下载 LiquidUI 4.6.2 APK](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/LanCmd-LiquidUI-4.6.2.apk)
-- [下载 Windows 4.6.2 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/LanCmd-Windows-4.6.2.zip)
-- [下载 4.6.2 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/SHA256SUMS-4.6.2.txt)
+- [下载 TesseraUI 5.0.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v5.0.0/LanCmd-5.0.0.apk)
+- [下载 Miuix 5.0.0 APK](https://github.com/DeepShawn/yuankong/releases/download/v5.0.0/LanCmd-Miuix-5.0.0.apk)
+- [下载 Windows 5.0.0 接收端](https://github.com/DeepShawn/yuankong/releases/download/v5.0.0/LanCmd-Windows-5.0.0.zip)
+- [下载 5.0.0 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v5.0.0/SHA256SUMS-5.0.0.txt)
 
-开发版的发布流程生成三个独立 APK。TesseraUI 使用 `LanCmd-<版本>.apk`，LiquidUI 使用 `LanCmd-LiquidUI-<版本>.apk`，Miuix OS4 使用 `LanCmd-Miuix-<版本>.apk`（`com.aicode.lancmd.miuix`）。三版可同时安装，各自检查同一变体的更新。每个包有独立的手机密钥，首次使用另一个包时，需要把该包导出的公钥文件也放进电脑的 `authorized_keys` 目录，并在手机上核对电脑指纹。
+发布生成两个 APK。TesseraUI 使用 `LanCmd-<版本>.apk`（`com.aicode.lancmd`），Miuix 使用 `LanCmd-Miuix-<版本>.apk`（`com.aicode.lancmd.miuix`）。两版可同时安装，各自检查同一变体的更新。手机密钥相互独立，使用另一个应用时，需要把它导出的公钥文件也放进电脑的 `authorized_keys` 目录，并在手机上核对电脑指纹。
 
-Miuix OS4 版的工作台、控制台、工具库和各功能页都使用 Miuix 组件，包括菜单、输入框、日期与时间选择器、确认弹窗、传输进度和虚拟键盘。「外观主题」可预览深浅色与高对比度，点「应用」后保存。支持图形效果的设备默认开启玻璃模糊和平滑圆角，其他设备自动使用纯色背景与标准圆角。文件选择和权限授权仍由 Android 系统处理。
+Miuix 版的界面使用开源组件库 [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix)（社区项目，并非小米官方），包括导航栏、顶栏、列表项、菜单、输入框、日期选择器、对话框和进度条；虚拟键盘等少数控件由库的基础组件拼成。设置页可切换颜色模式和高对比度。文件选择和权限授权仍由 Android 系统处理。
 
 - 首页「更多」进入录制与手势板，详见 [2.2.0 说明](docs/releases/v2.2.0.md)。录制遵循系统隐私权限和设备指示，不自动更改系统隐私设置。
 - 首页「U盘锁 / 设备」查看 USB 存储和 USB MTP/PTP 手机。可移动磁盘支持锁定、只读和恢复原策略；便携设备支持锁定和恢复。管理员接收端可修改策略或安全弹出设备，标准权限可查看。
@@ -217,7 +217,7 @@ adb install -r android/app/build/outputs/apk/miuix/debug/app-miuix-debug.apk
 
 ## 二、界面说明
 
-Miuix 版从「工作台 → 外观主题」进入设置。工作台显示电脑状态和常用工具，控制台保留输入草稿，工具库支持按分类或关键词查找功能。窄屏使用底部导航，宽屏使用侧栏。TesseraUI 和 LiquidUI 保留原有首页和外观设置。
+Miuix 版首页显示电脑状态、常用工具、最近使用、电源和电脑管理；控制台保留输入草稿；工具页按分类或关键词查找功能，点星标固定到首页；设置页管理外观、连接密钥、后台常驻和更新。窄屏使用底部导航，宽屏使用侧栏。TesseraUI 保留控制台和工具库两个页面，顶部进入外观主题和更多菜单。
 
 桌面页「运行中的桌面程序」可查看窗口标题、进程名和 PID，切换前台、最小化或正常关闭。文件管理菜单支持在电脑打开应用/文件/文件夹，手机预览文本、图片、ZIP 目录；ZIP 可解压到新文件夹，不覆盖目标，最多 2000 项、512 MB，不支持加密 ZIP 或 RAR/7z。
 
@@ -525,27 +525,27 @@ cd android
 
 调试包位于 `app/build/outputs/apk/miuix/debug/app-miuix-debug.apk`，测试截图位于 `app/build/ui-previews/`。界面组件放在 `app/src/miuix/`，可参照 [Miuix Skills](https://github.com/compose-miuix-ui/miuix-skills) 的 OS4 规范和项目锁定的 Miuix 版本开发。
 
-要构建和测试全部三个版本，在 `android/` 下运行以下命令。
+在 `android/` 下运行以下命令构建和测试。
 
 ```bash
-./gradlew :app:assembleTesseraRelease :app:assembleLiquidRelease :app:assembleMiuixRelease
-./gradlew :app:testTesseraDebugUnitTest :app:testLiquidDebugUnitTest :app:testMiuixDebugUnitTest
+./gradlew :app:assembleTesseraRelease :app:assembleMiuixRelease
+./gradlew :app:testTesseraDebugUnitTest :app:testMiuixDebugUnitTest
 ```
 
-没有测试接收端或未设置 `LANCMD_TEST_TLS_DIR` 时，依赖真实连接的用例会跳过。要覆盖这些用例，可在 Linux 上从仓库根目录运行 `export RUNNER_TEMP="$(mktemp -d)"`，再执行 [Android 工作流](.github/workflows/android-release.yml) 中 `Test Android with a live receiver` 的 Bash 脚本。脚本使用临时证书和回环接收端运行三版测试，避免改动日常使用的公钥和信任记录。
+没有测试接收端或未设置 `LANCMD_TEST_TLS_DIR` 时，依赖真实连接的用例会跳过。要覆盖这些用例，可在 Linux 上从仓库根目录运行 `export RUNNER_TEMP="$(mktemp -d)"`，再执行 [Android 工作流](.github/workflows/android-release.yml) 中 `Test Android with a live receiver` 的 Bash 脚本。脚本使用临时证书和回环接收端运行两版测试，避免改动日常使用的公钥和信任记录。
 
 本地签名通过 `android/keystore.properties` 指向私有密钥库，口令与密钥都不入库。未配置签名时，Release APK 为未签名文件，直接安装请使用调试包。
-构建和单元测试使用 JDK 21，应用字节码目标为 Java 17。Android SDK 需要 `platforms;android-37.2` 和 `build-tools;37.0.0`。LiquidUI 版还需要 Node.js 24 和 npm。Gradle 按锁定的依赖构建并打包本地界面，APK 可离线加载首页。构建产物位于 `app/build/outputs/apk/<界面>/<构建类型>/`，界面目录为 `tessera`、`liquid` 或 `miuix`。
+构建和单元测试使用 JDK 21，应用字节码目标为 Java 17。Android SDK 需要 `platforms;android-37.2` 和 `build-tools;37.0.0`。构建产物位于 `app/build/outputs/apk/<界面>/<构建类型>/`，界面目录为 `tessera` 或 `miuix`。
 
-发布前会检查 Miuix 组件、Tessera 组件和 LiquidUI 网页资源的打包范围。
+发布前会检查两套界面组件的打包范围。
 
 配置仓库 Actions Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
 `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。维护此项目的发布应沿用 1.4.10 的密钥；独立分发可使用自己的密钥。
 可在有 Secrets 管理权限的环境中运行 `python3 tools/import_signing_secrets.py --keystore <私有JKS路径> --properties <私有配置路径>`，脚本通过 GitHub CLI 加密写入，不输出密钥或口令。
-在 Actions 中运行 **Android signed APK**，或推送与应用版本一致的 `v*` 标签，会生成三个已签名 APK 和校验文件。工作流运行三版 Android 测试，核对包名、版本与证书指纹，并在构建后清理临时密钥。
-**Windows feature checks** 运行 Windows 原生回归并构建完整 Windows ZIP。发布工作流校验同一标签提交上的三个 APK、Windows ZIP 和相应测试结果，再把四个安装包和 SHA-256 文件上传到同一 Release。
+在 Actions 中运行 **Android signed APK**，或推送与应用版本一致的 `v*` 标签，会生成两个已签名 APK 和校验文件。工作流运行两版 Android 测试，核对包名、版本与证书指纹，并在构建后清理临时密钥。
+**Windows feature checks** 运行 Windows 原生回归并构建完整 Windows ZIP。发布工作流校验同一标签提交上的两个 APK、Windows ZIP 和相应测试结果，再把安装包和 SHA-256 文件上传到同一 Release。
 
-**ABI**　三种 APK 的发布构建都面向 arm64-v8a，最低支持 Android 7.0。
+**ABI**　APK 的发布构建面向 arm64-v8a，最低支持 Android 7.0。
 
 从源码运行接收端需要安装依赖。以下测试使用隔离的本地证书和回环地址。
 
@@ -577,8 +577,8 @@ lan-cmd/
 │   │       ├── Discovery.kt          UDP 广播发现
 │   │       └── Protocol.kt           常量与路径工具
 │   ├── app/src/miuix/             Miuix OS4 组件、界面与主题资源
-│   ├── app/src/classic/           TesseraUI 和 LiquidUI 共用的界面组件与资源
-│   ├── liquid-ui/                 LiquidUI 首页资源
+│   ├── app/src/tessera/           TesseraUI 界面组件与资源
+│   ├── tessera/                   TesseraUI 组件库
 │   └── app/src/test/              跨界面单测与协议、重连集成测试
 ├── windows/
 │   ├── lan_command_agent.py       接收端与看护线程

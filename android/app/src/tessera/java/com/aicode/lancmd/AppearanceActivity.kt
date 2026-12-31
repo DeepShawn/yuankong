@@ -34,7 +34,7 @@ import com.tesseraui.foundation.TesseraShape
 import com.tesseraui.foundation.shapeOf
 import com.tesseraui.icons.TesseraIcons
 
-/** Appearance options for the native pages shared by TesseraUI and LiquidUI. */
+/** Appearance options for the native pages of TesseraUI. */
 class AppearanceActivity : WorkspaceActivity() {
     private var draft by mutableStateOf(Appearance())
 

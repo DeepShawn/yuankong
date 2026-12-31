@@ -67,16 +67,10 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     internal var toolsVisible by mutableStateOf(false)
     internal var toolCategory by mutableStateOf<ToolCategory?>(null)
     internal var toolQuery by mutableStateOf("")
-    internal var liquidUnavailable by mutableStateOf(false)
-    internal var liquidSearchReset by mutableStateOf(0)
-    internal var liquidFileDelay by mutableStateOf("")
     internal val toolBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             when {
-                toolQuery.isNotEmpty() -> {
-                    toolQuery = ""
-                    liquidSearchReset++
-                }
+                toolQuery.isNotEmpty() -> toolQuery = ""
                 toolCategory != null -> toolCategory = null
                 else -> openConsole()
             }
@@ -130,7 +124,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         if (result.resultCode == RESULT_OK) recreate()
     }
 
-    internal fun showAppearance() = appearancePicker.launch(Intent(this, AppearanceActivity::class.java))
+    internal fun showAppearance() = appearancePicker.launch(Intent().setClassName(this, "com.aicode.lancmd.AppearanceActivity"))
 
     private val pickFiles = registerForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -161,7 +155,6 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             shell = state.getString(STATE_SHELL) ?: "cmd"
         }
         uploadDir = Prefs.uploadDir(this)
-        if (BuildConfig.FLAVOR == "liquid") liquidFileDelay = FileDelay.label(this)
         content { Home() }
         ConnectionManager.addListener(this)
         try { render(ConnectionManager.snapshot()) }
@@ -208,8 +201,12 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     @Composable
     internal fun ConsoleWorkspace(modifier: Modifier) {
         BoxWithConstraints(modifier) {
-            val hasExtra = updateRelease != null || delayProgress.isNotBlank() || (overlayVisible && (!overlayBusy || firewallHelpVisible))
-            val minimum = (if (hasExtra) 480f else 275f) + (if (shell == "diagnostics") 140f else 0f)
+            val miuix = BuildConfig.FLAVOR == "miuix"
+            // Miuix 版的重连和帮助按钮在电脑卡片里，不另占高度；命令环境和常用操作排成两行，基准更高。
+            val hasExtra = updateRelease != null || delayProgress.isNotBlank() ||
+                (!miuix && overlayVisible && (!overlayBusy || firewallHelpVisible))
+            val base = if (miuix) { if (hasExtra) 520f else 420f } else { if (hasExtra) 480f else 275f }
+            val minimum = base + (if (shell == "diagnostics") 140f else 0f)
             val compact = maxHeight.value < minimum * LocalDensity.current.fontScale.coerceAtLeast(1f)
             Column(Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
                 WorkspaceFeedback()
@@ -235,39 +232,18 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     @Composable
     private fun UpdateCard() {
         val release = updateRelease ?: return
-        val secondary = secondaryTextColor()
         SectionCard("应用更新") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconTile(AppIcons.Download, size = 34.dp)
-                Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text(
-                        "发现新版本 ${release.version}",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        when {
-                            updateDownloading -> "正在下载 ${(updateProgress * 100).toInt()}%"
-                            updateStatus.isNotBlank() -> updateStatus
-                            updateFile != null -> "已下载，等待安装"
-                            else -> "当前 ${UpdateChecker.currentVersion()}" +
-                                if (release.size > 0) " · ${UpdateChecker.formatSize(release.size)}" else ""
-                        },
-                        fontSize = 11.5.sp,
-                        color = secondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 3.dp)
-                    )
-                }
-            }
-            if (updateDownloading) {
-                Spacer(Modifier.height(5.dp))
-                Progress(updateProgress)
-            }
-            Spacer(Modifier.height(7.dp))
+            UpdateSummary(
+                "发现新版本 ${release.version}",
+                when {
+                    updateDownloading -> "正在下载 ${(updateProgress * 100).toInt()}%"
+                    updateStatus.isNotBlank() -> updateStatus
+                    updateFile != null -> "已下载，等待安装"
+                    else -> "当前 ${UpdateChecker.currentVersion()}" +
+                        if (release.size > 0) " · ${UpdateChecker.formatSize(release.size)}" else ""
+                },
+                updateProgress.takeIf { updateDownloading }
+            )
             ActionRow {
                 when {
                     updateDownloading -> {
@@ -662,7 +638,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
 
     // ------------------------------------------------------------ 功能面板
 
-    private fun showInfo() {
+    internal fun showInfo() {
         run("info", JSONObject()) { r ->
             val text = buildString {
                 append("主机  ").append(r.optString("host")).append('\n')
@@ -723,7 +699,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         }
     }
 
-    private fun doLock() {
+    internal fun doLock() {
         run("lock", JSONObject()) { log("✓ 电脑已锁屏", LogKind.OK) }
     }
 
@@ -789,10 +765,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                 ConnectionManager.stop()
                 log("已断开（不再自动重连）", LogKind.INFO)
             },
-            "清除连接记录" to {
-                ConnectionManager.forget(this)
-                log("已清除连接记录和信任的电脑指纹", LogKind.INFO)
-            },
+            "清除连接记录" to { confirmForget() },
             "电脑信息" to { showInfo() },
             "测试连接" to { pingOnce() },
             "外观主题" to { showAppearance() },
@@ -811,6 +784,19 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             .setNegativeButton("关闭", null).show()
     }
 
+    /** 清除后要重新核对电脑指纹，误点代价大，先确认。 */
+    internal fun confirmForget() {
+        safeDialog {
+            setTitle("清除连接记录？")
+                .setMessage("会断开当前连接，并删除已信任的电脑指纹。下次连接需要重新核对指纹。")
+                .setPositiveButton("清除") { _, _ ->
+                    ConnectionManager.forget(this@MainActivity)
+                    log("已清除连接记录和信任的电脑指纹", LogKind.INFO)
+                }
+                .setNegativeButton("取消", null)
+        }
+    }
+
     internal fun showProcesses() {
         if (!ConnectionManager.isConnected()) {
             toast("未连接，正在重连…")
@@ -820,7 +806,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         ProcessDialog(this, lifecycleScope) { text, kind -> log(text, kind) }.show()
     }
 
-    private fun manualDialog() {
+    internal fun manualDialog() {
         val input = dialogInput(
             hint = "192.168.1.10 或 192.168.1.10:$TCP_PORT",
             text = Prefs.target(this)?.host ?: ""
@@ -836,7 +822,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             }.setNegativeButton("取消", null).show()
     }
 
-    private fun toggleResident() {
+    internal fun toggleResident() {
         if (LanCmdService.isRunning) {
             LanCmdService.stop(this)
             log("已关闭后台常驻，App 退到后台后可能掉线", LogKind.INFO)
@@ -874,7 +860,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     }
 
     /** 把最近一次崩溃连同设备信息展示出来，便于反馈问题。 */
-    private fun showCrashLog() {
+    internal fun showCrashLog() {
         val text = CrashLog.latest(this)
         if (text.isNullOrBlank()) {
             safeDialog {
@@ -893,7 +879,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         }
     }
 
-    private fun about() {
+    internal fun about() {
         WorkspaceDialog.Builder(this).setTitle("LanCmd ${BuildConfig.VERSION_NAME}")
             .setMessage(
                 "手机控制同一局域网内的电脑。\n\n" +
@@ -964,7 +950,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             }
             State.STOPPED -> {
                 deviceName = "已断开"
-                deviceSub = "点击「立即重连」或「更多」菜单恢复"
+                deviceSub = "点击「立即重连」恢复"
                 latencyText = ""
                 showOverlay("已手动断开，不会自动重连", busy = false)
             }

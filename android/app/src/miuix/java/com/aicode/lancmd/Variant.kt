@@ -1,30 +1,33 @@
 package com.aicode.lancmd
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.aicode.lancmd.net.ConnectionManager
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.NavigationBar
+import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.basic.NavigationRail
+import top.yukonga.miuix.kmp.basic.NavigationRailItem
+import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.*
-import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal class HomeNotices(private val activity: MainActivity) {
     val state = SnackbarHostState()
@@ -33,154 +36,194 @@ internal class HomeNotices(private val activity: MainActivity) {
     }
 }
 
+private const val HOME = 0
+private const val CONSOLE = 1
+private const val TOOLS = 2
+private const val SETTINGS = 3
+
 private val tabs = listOf(
-    GlassNavigationItem(AppIcons.Home, "工作台"),
-    GlassNavigationItem(AppIcons.Terminal, "控制台"),
-    GlassNavigationItem(AppIcons.Grid, "工具库")
+    "首页" to AppIcons.Home,
+    "控制台" to AppIcons.Terminal,
+    "工具" to AppIcons.Grid,
+    "设置" to AppIcons.Settings
 )
 
 @Composable
 internal fun MainActivity.Home() {
-    val activity = this
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableIntStateOf(HOME) }
+    var group by rememberSaveable { mutableStateOf("") }
+    var pins by remember { mutableStateOf(HomeCatalog.pins(this)) }
+    var recent by remember { mutableStateOf(HomeCatalog.recent(this)) }
     val focus = LocalFocusManager.current
     val select: (Int) -> Unit = { focus.clearFocus(); page = it }
-    val nested = page == 2 && (toolCategory != null || toolQuery.isNotEmpty())
-    val back: () -> Unit = {
+    val open: (HomeCatalog.Entry) -> Unit = { entry ->
+        focus.clearFocus()
+        val usable = connected || !entry.requiresConnection
+        if (usable) recent = HomeCatalog.opened(this, entry.title)
+        if (entry.choose && usable) chooseTool(this, entry, ::openTool)
+        else openTool(entry.target(connected))
+    }
+    BackHandler(enabled = page != HOME) {
         focus.clearFocus()
         when {
-            page == 2 && toolQuery.isNotEmpty() -> toolQuery = ""
-            page == 2 && toolCategory != null -> toolCategory = null
-            else -> page = 0
+            page == TOOLS && toolQuery.isNotEmpty() -> toolQuery = ""
+            page == TOOLS && group.isNotEmpty() -> group = ""
+            else -> page = HOME
         }
     }
-    BackHandler(enabled = page != 0, onBack = back)
     val dashboard = rememberLazyListState()
     val directory = rememberLazyListState()
-    val blur = LocalBlurEnabled.current
-    BoxWithConstraints(
-        Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .imePadding()
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         val wide = maxWidth >= 780.dp && maxHeight >= 360.dp
-        val railWidth = if (wide) GlassNavigationRailDefaults.ExpandedWidth + GlassNavigationRailDefaults.Margin else 0.dp
-        val backdrop = if (blur) rememberLayerBackdrop() else null
-        val body = if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop)
-        val bottom = if (wide) 0.dp else GlassNavigationBarDefaults.Height + 24.dp
-        Column(
-            body.fillMaxSize().background(MiuixTheme.colorScheme.surface)
-                .padding(start = railWidth),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            WorkspaceHeader(
-                title = if (nested && toolQuery.isBlank()) toolCategory?.title ?: "工具库" else tabs[page].label.orEmpty(),
-                back = if (nested) back else null
-            ) {
-                IconAction(AppIcons.More, "更多", ::showMenu)
+        Row(Modifier.fillMaxSize()) {
+            if (wide) NavigationRail(expanded = true) {
+                tabs.forEachIndexed { index, (label, icon) ->
+                    NavigationRailItem(page == index, { select(index) }, icon, label,
+                        Modifier.semantics { contentDescription = label })
+                }
             }
-            val pane = Modifier.widthIn(max = 860.dp).fillMaxSize().navigationBarsPadding()
-            when (page) {
-                0 -> LazyColumn(
-                    modifier = pane, state = dashboard,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom)
-                ) {
-                    item { ComputerCard(activity) }
-                    item { WorkspaceFeedback(showConnection = false) }
-                    item { SmallTitle(text = "常用工具") }
-                    item {
-                        Card(Modifier.fillMaxWidth()) {
-                            for (tool in shortcuts) ToolRow(tool, ::openTool)
-                        }
-                    }
-                    item { SmallTitle(text = "本机设置") }
-                    item {
-                        Card(Modifier.fillMaxWidth()) {
-                            ArrowPreference(title = "外观主题", startAction = { IconTile(AppIcons.Layers, color = Violet) },
-                                onClick = ::showAppearance)
-                            ArrowPreference(title = "检查更新", summary = "LanCmd Miuix  " + BuildConfig.VERSION_NAME,
-                                enabled = !updateChecking, modifier = Modifier.preferenceEnabled(!updateChecking),
-                                startAction = { IconTile(AppIcons.ShieldCheck, color = Green) },
-                                onClick = { checkForUpdate(true) })
+            MiuixScaffold(
+                modifier = Modifier.weight(1f),
+                contentWindowInsets = WindowInsets(0),
+                snackbarHost = { SnackbarHost(notices.state) },
+                bottomBar = {
+                    if (!wide) NavigationBar {
+                        tabs.forEachIndexed { index, (label, icon) ->
+                            NavigationBarItem(page == index, { select(index) }, icon, label,
+                                Modifier.semantics { contentDescription = label })
                         }
                     }
                 }
-                1 -> ConsoleWorkspace(pane.padding(bottom = bottom))
-                2 -> ToolDirectory(
-                    groups = ToolNavigator.groups, category = toolCategory, onSelect = { toolCategory = it },
-                    query = toolQuery, onQueryChange = { toolQuery = it }, onOpen = ::openTool,
-                    modifier = pane, bottom = bottom, directoryState = directory
-                )
+            ) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    when (page) {
+                        HOME -> TabPage("LanCmd") {
+                            Dashboard(dashboard, pins, recent, open, showConsole = { select(CONSOLE) }) {
+                                group = ""
+                                toolQuery = ""
+                                select(TOOLS)
+                            }
+                        }
+                        CONSOLE -> Scaffold(topBar = { WorkspaceHeader("控制台") }) {
+                            ConsoleWorkspace(Modifier.widthIn(max = 860.dp).fillMaxSize())
+                        }
+                        TOOLS -> TabPage("工具") {
+                            ToolList(
+                                catalog = HomeCatalog.groups, connected = connected, group = group,
+                                onGroup = { group = it }, query = toolQuery, onQueryChange = { toolQuery = it },
+                                onOpen = open, listState = directory, pins = pins,
+                                onPin = { entry ->
+                                    val next = HomeCatalog.togglePin(this@Home, entry.title)
+                                    if (next == null) notices.show("常用最多固定 ${HomeCatalog.MAX_PINS} 个")
+                                    else pins = next
+                                },
+                                header = { WorkspaceFeedback(showConnection = false) }
+                            )
+                        }
+                        else -> TabPage("设置") { SettingsPane() }
+                    }
+                }
             }
         }
-        SnackbarHost(
-            state = notices.state,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                .padding(start = railWidth, bottom = bottom).widthIn(max = 560.dp)
-        )
-        if (wide) {
-            GlassNavigationRail(
-                items = tabs, selectedIndex = page, onSelect = select, backdrop = backdrop,
-                stroke = if (blur) GlassNavigationRailDefaults.stroke() else null,
-                shadow = if (blur) GlassShadows.Float else null,
-                state = rememberGlassNavigationRailState(initialExpanded = true), showToggle = false
-            )
-        } else {
-            GlassNavigationBar(
-                items = tabs, selectedIndex = page, onSelect = select, backdrop = backdrop,
-                stroke = if (blur) GlassNavigationBarDefaults.stroke() else null,
-                shadow = if (blur) GlassShadows.Float else null,
-                capsuleMaxWidth = GlassNavigationBarDefaults.maxWidth(tabs.size),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp)
-            )
-        }
     }
 }
 
-private val Green = Color(0xFF16886B)
-private val Violet = Color(0xFF8062D9)
-private val Blue = Color(0xFF3977E6)
-private val accents = listOf(Blue, Color(0xFFCC7816), Violet, Green)
-private fun accent(group: ToolCategory) = accents[group.ordinal % accents.size]
-private val shortcuts by lazy {
-    val tools = ToolNavigator.groups.values.flatten().associateBy { it.title }
-    ToolNavigator.shortcutTitles.mapNotNull(tools::get)
-}
-
+/** 一个标签页：大标题顶栏加内容。 */
 @Composable
-private fun ComputerCard(activity: MainActivity) = with(activity) {
-    val detail = if (connected) listOf(deviceSub, latencyText).filter(String::isNotBlank).joinToString(" · ")
-        else overlayMessage.lineSequence().firstOrNull().orEmpty().ifBlank { "选择电脑开始连接" }
-    Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        ArrowPreference(
-            title = if (connected) deviceName.ifBlank { "我的电脑" } else "选择电脑",
-            summary = detail, onClick = ::switchComputer,
-            startAction = { IconTile(AppIcons.Sidebar, color = if (connected) Green else Blue) }
-        )
-        ArrowPreference(
-            title = "连接密钥", summary = "导出手机公钥或管理已信任的电脑",
-            startAction = { IconTile(AppIcons.Key, color = Violet) },
-            onClick = { startActivity(Intent(activity, ComputersActivity::class.java).putExtra(ComputersActivity.OPEN_KEYS, true)) }
-        )
-        if (overlayVisible && !overlayBusy) {
-            ArrowPreference(title = "立即重连", startAction = { IconTile(AppIcons.Refresh, color = Green) },
-                onClick = { com.aicode.lancmd.net.ConnectionManager.retryNow() })
-        }
-        if (overlayVisible && firewallHelpVisible) {
-            ArrowPreference(title = "连接帮助", startAction = { IconTile(AppIcons.Help, color = Blue) },
-                onClick = ::showFirewallHelp)
-        }
+private fun TabPage(title: String, content: @Composable () -> Unit) {
+    Scaffold(topBar = { WorkspaceHeader(title) }, largeTitle = true) {
+        Box(Modifier.widthIn(max = 860.dp).fillMaxSize()) { content() }
     }
 }
 
+/** 离线时变灰但仍可点，点了会提示并尝试重连。 */
+private fun Modifier.unavailable(usable: Boolean) =
+    if (usable) this else alpha(.45f).semantics { stateDescription = "未连接" }
+
 @Composable
-private fun ToolRow(tool: ToolNavigator.Tool, onOpen: (ToolNavigator.Tool) -> Unit) {
+internal fun ToolRow(
+    entry: HomeCatalog.Entry, usable: Boolean, summary: Boolean = true,
+    endActions: @Composable RowScope.() -> Unit = {}, onClick: () -> Unit
+) {
     ArrowPreference(
-        title = tool.title, summary = tool.detail,
-        startAction = { IconTile(tool.icon, color = Blue) }, onClick = { onOpen(tool) }
+        title = entry.title, summary = entry.detail.takeIf { summary },
+        modifier = Modifier.unavailable(usable),
+        startAction = { IconTile(entry.icon, Modifier.padding(end = 6.dp)) },
+        endActions = endActions, onClick = onClick
     )
 }
 
+private fun chooseTool(
+    context: android.content.Context, entry: HomeCatalog.Entry, onOpen: (ToolNavigator.Tool) -> Unit
+) {
+    WorkspaceDialog.Builder(context).setTitle(entry.title)
+        .setItems(entry.tools.map { it.title }.toTypedArray()) { _, index -> onOpen(entry.tools[index]) }
+        .setNegativeButton("取消", null).show()
+}
+
+@Composable
+private fun ToolList(
+    catalog: Map<String, List<HomeCatalog.Entry>>, connected: Boolean,
+    group: String, onGroup: (String) -> Unit, query: String, onQueryChange: (String) -> Unit,
+    onOpen: (HomeCatalog.Entry) -> Unit, listState: LazyListState,
+    pins: List<String> = emptyList(), onPin: ((HomeCatalog.Entry) -> Unit)? = null,
+    header: @Composable ColumnScope.() -> Unit = {}
+) {
+    val search = query.trim()
+    val available = remember(catalog) { catalog.values.flatten().map { it.title }.toSet() }
+    val filtered = remember(catalog, search, group) {
+        when {
+            search.isNotEmpty() -> HomeCatalog.search(search)
+                .mapValues { (_, list) -> list.filter { it.title in available } }
+                .filterValues { it.isNotEmpty() }
+            group.isNotEmpty() -> catalog.filterKeys { it == group }
+            else -> catalog
+        }
+    }
+    val results = rememberLazyListState()
+    val nested = search.isNotEmpty() || group.isNotEmpty()
+    LaunchedEffect(search, group) { results.scrollToItem(0) }
+    val categories = listOf("全部") + catalog.keys
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(), state = if (nested) results else listState,
+        contentPadding = PaddingValues(bottom = 12.dp)
+    ) {
+        item { Column(content = header) }
+        item {
+            SearchInput(query, onQueryChange,
+                Modifier.fillMaxWidth().padding(horizontal = PageMargin).padding(bottom = 8.dp), "搜索工具或功能")
+        }
+        if (search.isEmpty()) item {
+            TabRow(
+                tabs = categories,
+                selectedTabIndex = (categories.indexOf(group)).coerceAtLeast(0),
+                onTabSelected = { onGroup(if (it == 0) "" else categories[it]) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin).padding(bottom = 4.dp),
+                maxWidth = 128.dp
+            )
+        }
+        if (filtered.isEmpty()) item { EmptyNote("没有匹配的工具") }
+        filtered.forEach { (name, list) ->
+            item(key = name) {
+                SectionLabel(name)
+                Card(Modifier.fillMaxWidth().padding(horizontal = PageMargin).padding(bottom = 6.dp)) {
+                    list.forEach { entry ->
+                        val pinned = entry.title in pins
+                        ToolRow(entry, connected || !entry.requiresConnection, endActions = {
+                            if (onPin != null) IconAction(
+                                if (pinned) AppIcons.StarFill else AppIcons.Star,
+                                (if (pinned) "从常用移除 " else "加入常用 ") + entry.title,
+                                { onPin(entry) }
+                            )
+                        }) { onOpen(entry) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 独立工具库页面使用；分组与首页一致，只显示 [groups] 里能直接打开的工具。 */
 @Composable
 internal fun ToolDirectory(
     groups: Map<ToolCategory, List<ToolNavigator.Tool>>,
@@ -189,47 +232,23 @@ internal fun ToolDirectory(
     query: String,
     onQueryChange: (String) -> Unit,
     onOpen: (ToolNavigator.Tool) -> Unit,
-    modifier: Modifier = Modifier,
-    bottom: androidx.compose.ui.unit.Dp = 12.dp,
-    directoryState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState()
+    modifier: Modifier = Modifier
 ) {
-    val focus = LocalFocusManager.current
-    val search = query.trim()
-    val nested = search.isNotEmpty() || category != null
-    val filtered = remember(groups, search, category) {
-        when {
-            search.isNotEmpty() -> searchTools(groups, search)
-            category != null -> groups.filterKeys { it == category }
-            else -> groups
-        }
+    val context = LocalContext.current
+    var group by rememberSaveable { mutableStateOf("") }
+    val connected = ConnectionManager.isConnected()
+    val catalog = remember(groups) {
+        val openable = groups.values.flatten().toSet()
+        HomeCatalog.groups.mapValues { (_, list) -> list.filter { entry -> entry.tools.any { it in openable } } }
+            .filterValues { it.isNotEmpty() }
     }
-    val results = rememberLazyListState()
-    LaunchedEffect(search, category) { results.scrollToItem(0) }
-    LazyColumn(
-        modifier = modifier, state = if (nested) results else directoryState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom)
-    ) {
-        item {
-            SearchInput(query, onQueryChange, Modifier.fillMaxWidth().padding(vertical = 10.dp), "搜索工具或功能")
-        }
-        if (filtered.isEmpty()) item { EmptyNote("没有匹配的工具") }
-        if (!nested) item {
-            Card(Modifier.fillMaxWidth()) {
-                filtered.keys.forEach { group ->
-                    ArrowPreference(
-                        title = group.title, summary = group.examples,
-                        startAction = { IconTile(group.icon, color = accent(group)) },
-                        onClick = { focus.clearFocus(); onSelect(group) }
-                    )
-                }
-            }
-        } else filtered.forEach { (group, tools) ->
-            item(key = group.name) {
-                SmallTitle(text = group.title)
-                Card(Modifier.fillMaxWidth()) {
-                    for (tool in tools) ToolRow(tool, onOpen)
-                }
-            }
-        }
+    BackHandler(enabled = group.isNotEmpty() && query.isEmpty()) { group = "" }
+    Box(modifier) {
+        ToolList(
+            catalog = catalog, connected = connected, group = group, onGroup = { group = it },
+            query = query, onQueryChange = onQueryChange,
+            onOpen = { if (it.choose) chooseTool(context, it, onOpen) else onOpen(it.target(connected)) },
+            listState = rememberLazyListState()
+        )
     }
 }

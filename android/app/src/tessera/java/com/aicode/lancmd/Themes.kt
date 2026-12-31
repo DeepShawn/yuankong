@@ -113,7 +113,7 @@ internal fun readAppearance(prefs: android.content.SharedPreferences): Appearanc
     val shape = savedShape ?: when (prefs.getString("ui_style", null)) {
         "miuix" -> TesseraShape.Round
         "glass" -> TesseraShape.Flow
-        else -> if (BuildConfig.FLAVOR == "liquid") TesseraShape.Flow else TesseraShape.Tile
+        else -> TesseraShape.Tile
     }
     val colorMode = savedMode ?: when (prefs.getString("theme_tone", null)) {
         "paper", "porcelain" -> ColorMode.LIGHT

@@ -1,26 +1,20 @@
 package com.aicode.lancmd
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.PopupLayout
 
 @Composable
 internal fun FilterField(label: String, value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) =
@@ -47,11 +41,9 @@ internal fun DirectoryTrail(items: List<String>, onSelect: (Int) -> Unit) {
 
 @Composable
 internal fun SegmentedTabs(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
-    // The control is drawn on a stationary, opaque panel. Never sample its own indicator.
-    GlassSegmentedTabRow(
-        tabs = options, selectedIndex = selectedIndex, onSelect = onSelect,
-        modifier = Modifier.fillMaxWidth(), backdrop = rememberLayerBackdrop(),
-        surfaceAlpha = 0f, shadow = null, stroke = null, height = 54.dp
+    TabRowWithContour(
+        tabs = options, selectedTabIndex = selectedIndex, onTabSelected = onSelect,
+        modifier = Modifier.fillMaxWidth(), maxWidth = 480.dp
     )
 }
 
@@ -59,9 +51,8 @@ internal fun SegmentedTabs(options: List<String>, selectedIndex: Int, onSelect: 
 internal fun ModeSelector(
     labels: List<String>, selected: Int, inDock: Boolean = false, onSelect: (Int) -> Unit
 ) {
-    val inset = if (inDock) Modifier.padding(horizontal = 12.dp) else Modifier
-    BoxWithConstraints(inset.fillMaxWidth().padding(vertical = 4.dp)) {
-        // Glass tabs keep 16dp on each side of a label. Wrap long, scaled labels as buttons.
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 4.dp)) {
+        // Tabs keep 16dp on each side of a label. Wrap long, scaled labels as buttons.
         val tabWidth = (labels.maxOf { it.length } * 16 * LocalDensity.current.fontScale + 32).dp
         if (maxWidth >= tabWidth * labels.size + 8.dp * (labels.size - 1) + 6.dp) {
             SegmentedTabs(labels, selected, onSelect)
@@ -73,14 +64,6 @@ internal fun ModeSelector(
             }
         }
     }
-}
-
-@Composable
-private fun menuVisuals() = if (LocalBlurEnabled.current) {
-    GlassPopupDefaults.visuals()
-} else {
-    // A null backdrop disables sampling but still draws the default GPU shadow.
-    GlassPopupDefaults.visuals(shadow = null, stroke = null)
 }
 
 @Composable
@@ -103,40 +86,18 @@ fun ChoiceField(
         else -> null
     }
     val available = enabled && choices.isNotEmpty() && select != null
-    GlassDropdownPreference(
-        visuals = menuVisuals(), entry = DropdownEntry(choices), title = title,
+    OverlayDropdownPreference(
+        entry = DropdownEntry(choices), title = title,
         modifier = modifier.fillMaxWidth().preferenceEnabled(available, Role.DropdownList),
         summary = listOfNotNull(hint, summary).joinToString("\n").ifBlank { null },
-        enabled = available, backdrop = LocalPageBackdrop.current,
-        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 13.dp)
+        enabled = available
     )
 }
 
-/** Anchor at the control, draw in the page popup host so the scroll parent cannot clip the menu. */
+/** 图标按钮加下拉菜单。 */
 @Composable
-internal fun ActionMenu(description: String, icon: ImageVector, items: List<MenuAction>, label: String? = null) {
-    var bounds by remember { mutableStateOf(Rect.Zero) }
-    var mounted by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf(false) }
+internal fun ActionMenu(description: String, icon: ImageVector, items: List<MenuAction>) {
     val focus = LocalFocusManager.current
-    val anchor = Modifier.onGloballyPositioned { bounds = it.boundsInWindow() }
-    val open = {
-        focus.clearFocus()
-        expanded = true
-        mounted = true
-    }
-    if (label == null) {
-        IconAction(icon, description, open, anchor)
-    } else {
-        Button(onClick = open, modifier = anchor.semantics { contentDescription = description },
-            insideMargin = PaddingValues(horizontal = 13.dp, vertical = 9.dp)) {
-            MiuixText(label, style = MiuixTheme.textStyles.body2)
-            Spacer(Modifier.width(5.dp))
-            Icon(icon, null, Modifier.size(18.dp))
-        }
-    }
-    if (!mounted) return
-    val page = LocalPageBackdrop.current
     val entry = DropdownEntry(items.map { item ->
         DropdownItem(
             text = item.text, selected = item.selected, enabled = item.enabled,
@@ -144,17 +105,7 @@ internal fun ActionMenu(description: String, icon: ImageVector, items: List<Menu
             onClick = item.onClick
         )
     })
-    PopupLayout(
-        visible = remember { mutableStateOf(true) },
-        enableWindowDim = false, enableBackHandler = false, enableTouchBlocking = expanded,
-        enterTransition = EnterTransition.None, exitTransition = ExitTransition.None
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            GlassDropdownPopup(
-                visuals = menuVisuals(), entry = entry, show = expanded, anchorBounds = bounds, backdrop = page,
-                onDismissRequest = { expanded = false },
-                onDismissFinished = { if (!expanded) mounted = false }
-            )
-        }
+    OverlayIconDropdownMenu(entry = entry, onExpandedChange = { if (it) focus.clearFocus() }) {
+        Icon(icon, description, Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
     }
 }

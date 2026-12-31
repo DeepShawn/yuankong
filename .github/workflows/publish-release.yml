@@ -57,7 +57,7 @@ jobs:
           if identity['tag'] != tag or not all(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', identity[key]) for key in ('display_version','windows_build_version')):
               raise SystemExit('Release tag is not bound to the tagged version metadata')
           android_uis = identity.get('android_uis', ['tessera'])
-          if android_uis not in (['tessera'], ['tessera', 'liquid'], ['tessera', 'liquid', 'miuix']):
+          if android_uis not in (['tessera'], ['tessera', 'liquid'], ['tessera', 'liquid', 'miuix'], ['tessera', 'miuix']):
               raise SystemExit('Unrecognized Android interface variants')
           with open(os.environ['GITHUB_ENV'], 'a') as env:
               env.write('EXPECTED_DISPLAY_VERSION=' + identity['display_version'] + '\n')
@@ -193,10 +193,10 @@ jobs:
           notes="docs/releases/$RELEASE_TAG.md"
           primary_apk="dist/LanCmd-$version.apk"
           assets=("dist/LanCmd-Windows-$version.zip" "dist/SHA256SUMS-$version.txt")
-          if [[ "$EXPECTED_ANDROID_UIS" == "tessera,liquid"* ]]; then
+          if [[ ",$EXPECTED_ANDROID_UIS," == *",liquid,"* ]]; then
             assets+=("dist/LanCmd-LiquidUI-$version.apk")
           fi
-          if [[ "$EXPECTED_ANDROID_UIS" == "tessera,liquid,miuix" ]]; then
+          if [[ ",$EXPECTED_ANDROID_UIS," == *",miuix,"* ]]; then
             assets+=("dist/LanCmd-Miuix-$version.apk")
           fi
           # Older app versions select the first APK returned by GitHub.

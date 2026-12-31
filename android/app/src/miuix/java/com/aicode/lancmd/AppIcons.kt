@@ -44,4 +44,6 @@ internal object AppIcons {
     val Book by lazy { MiuixIcons.Symbol.Book.toImageVector() }
     val Trash by lazy { MiuixIcons.Symbol.Delete.toImageVector() }
     val Upload by lazy { MiuixIcons.Symbol.UploadCloud.toImageVector() }
+    val Star by lazy { MiuixIcons.Symbol.Star.toImageVector() }
+    val StarFill by lazy { MiuixIcons.Symbol.StarFill.toImageVector() }
 }
