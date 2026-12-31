@@ -122,8 +122,8 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     }
 
     private var toolsVisible by mutableStateOf(false)
-    private var toolCategory by mutableStateOf<ToolCategory?>(null)
-    private var toolQuery by mutableStateOf("")
+    internal var toolCategory by mutableStateOf<ToolCategory?>(null)
+    internal var toolQuery by mutableStateOf("")
     private var liquidUnavailable by mutableStateOf(false)
     private var liquidSearchReset by mutableStateOf(0)
     private var liquidFileDelay by mutableStateOf("")
@@ -187,7 +187,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         if (result.resultCode == RESULT_OK) recreate()
     }
 
-    private fun showAppearance() = appearancePicker.launch(Intent(this, AppearanceActivity::class.java))
+    internal fun showAppearance() = appearancePicker.launch(Intent(this, AppearanceActivity::class.java))
 
     private val pickFiles = registerForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -220,7 +220,11 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         uploadDir = Prefs.uploadDir(this)
         if (BuildConfig.FLAVOR == "liquid") liquidFileDelay = FileDelay.label(this)
         content {
-            if (BuildConfig.FLAVOR == "liquid" && !liquidUnavailable) LiquidScreen() else Screen()
+            when {
+                variantUi != null -> variantUi.Home(this)
+                BuildConfig.FLAVOR == "liquid" && !liquidUnavailable -> LiquidScreen()
+                else -> Screen()
+            }
         }
         ConnectionManager.addListener(this)
         try { render(ConnectionManager.snapshot()) }
@@ -292,7 +296,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
         }
     }
 
-    private fun switchComputer() = startActivity(Intent(this, ComputersActivity::class.java)
+    internal fun switchComputer() = startActivity(Intent(this, ComputersActivity::class.java)
         .putExtra(ComputersActivity.SWITCH_MODE, true))
 
     @Composable
@@ -446,7 +450,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     }
 
     @Composable
-    private fun ConsoleWorkspace(modifier: Modifier) {
+    internal fun ConsoleWorkspace(modifier: Modifier) {
         BoxWithConstraints(modifier) {
             val hasExtra = updateRelease != null || delayProgress.isNotBlank() || (overlayVisible && (!overlayBusy || firewallHelpVisible))
             val minimum = (if (hasExtra) 480f else 275f) + (if (shell == "diagnostics") 140f else 0f)
@@ -484,7 +488,14 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     }
 
     @Composable
-    private fun WorkspaceFeedback() {
+    internal fun WorkspaceFeedback(showConnection: Boolean = true) {
+        if (showConnection) ConnectionFeedback()
+        if (updateRelease != null) UpdateCard()
+        if (delayProgress.isNotBlank()) StatusNote(delayProgress, false)
+    }
+
+    @Composable
+    private fun ConnectionFeedback() {
         if (overlayVisible && '\n' in overlayMessage) StatusNote(overlayMessage, false)
         if (overlayVisible && (!overlayBusy || firewallHelpVisible)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -495,8 +506,6 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                 if (firewallHelpVisible) Action("连不上？", onClick = ::showFirewallHelp)
             }
         }
-        if (updateRelease != null) UpdateCard()
-        if (delayProgress.isNotBlank()) StatusNote(delayProgress, false)
     }
 
     @Composable

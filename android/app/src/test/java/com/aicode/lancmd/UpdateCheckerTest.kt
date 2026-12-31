@@ -78,13 +78,16 @@ class UpdateCheckerTest {
 
     @Test
     fun updateSelectsTheInstalledUiEvenIfTheOtherApkAppearsFirst() {
-        val other = if (BuildConfig.FLAVOR == "liquid") "LanCmd-3.20.0.apk" else "LanCmd-LiquidUI-3.20.0.apk"
-        val otherOnly = releaseJson("v3.20.0", apkUrl = assetBase + other, assetName = other)
-        assertNull(UpdateChecker.parseRelease(otherOnly, "3.19.1"))
-        val both = JSONObject(otherOnly)
-        both.getJSONArray("assets").put(JSONObject().put("name", expectedAsset).put("browser_download_url", assetBase + expectedAsset))
-        assertEquals(assetBase + expectedAsset, UpdateChecker.parseRelease(both.toString(), "3.19.1")?.apkUrl)
-        assertNull(UpdateChecker.pendingVersion(File(other)))
+        val assets = listOf("LanCmd-3.20.0.apk", "LanCmd-LiquidUI-3.20.0.apk", "LanCmd-Miuix-3.20.0.apk")
+        assertTrue(expectedAsset in assets)
+        for (other in assets - expectedAsset) {
+            val otherOnly = releaseJson("v3.20.0", apkUrl = assetBase + other, assetName = other)
+            assertNull(UpdateChecker.parseRelease(otherOnly, "3.19.1"))
+            val both = JSONObject(otherOnly)
+            both.getJSONArray("assets").put(JSONObject().put("name", expectedAsset).put("browser_download_url", assetBase + expectedAsset))
+            assertEquals(assetBase + expectedAsset, UpdateChecker.parseRelease(both.toString(), "3.19.1")?.apkUrl)
+            assertNull(UpdateChecker.pendingVersion(File(other)))
+        }
     }
 
     @Test

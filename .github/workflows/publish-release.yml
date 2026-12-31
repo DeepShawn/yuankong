@@ -57,7 +57,7 @@ jobs:
           if identity['tag'] != tag or not all(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', identity[key]) for key in ('display_version','windows_build_version')):
               raise SystemExit('Release tag is not bound to the tagged version metadata')
           android_uis = identity.get('android_uis', ['tessera'])
-          if android_uis not in (['tessera'], ['tessera', 'liquid']):
+          if android_uis not in (['tessera'], ['tessera', 'liquid'], ['tessera', 'liquid', 'miuix']):
               raise SystemExit('Unrecognized Android interface variants')
           with open(os.environ['GITHUB_ENV'], 'a') as env:
               env.write('EXPECTED_DISPLAY_VERSION=' + identity['display_version'] + '\n')
@@ -123,7 +123,7 @@ jobs:
           version = tag[1:]
           output = Path('dist')
           variants = os.environ['EXPECTED_ANDROID_UIS'].split(',')
-          prefixes = {'tessera': 'LanCmd-', 'liquid': 'LanCmd-LiquidUI-'}
+          prefixes = {'tessera': 'LanCmd-', 'liquid': 'LanCmd-LiquidUI-', 'miuix': 'LanCmd-Miuix-'}
           apks = [output / (prefixes[variant] + version + '.apk') for variant in variants]
           archive = output / ('LanCmd-Windows-' + version + '.zip')
           android_checksums = {apk.name: hashlib.sha256(apk.read_bytes()).hexdigest() for apk in apks}
@@ -193,8 +193,11 @@ jobs:
           notes="docs/releases/$RELEASE_TAG.md"
           primary_apk="dist/LanCmd-$version.apk"
           assets=("dist/LanCmd-Windows-$version.zip" "dist/SHA256SUMS-$version.txt")
-          if [[ "$EXPECTED_ANDROID_UIS" == "tessera,liquid" ]]; then
+          if [[ "$EXPECTED_ANDROID_UIS" == "tessera,liquid"* ]]; then
             assets+=("dist/LanCmd-LiquidUI-$version.apk")
+          fi
+          if [[ "$EXPECTED_ANDROID_UIS" == "tessera,liquid,miuix" ]]; then
+            assets+=("dist/LanCmd-Miuix-$version.apk")
           fi
           # Older app versions select the first APK returned by GitHub.
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then

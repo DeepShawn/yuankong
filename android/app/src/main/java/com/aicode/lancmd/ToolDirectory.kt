@@ -70,7 +70,7 @@ private data class DirectoryPage(val category: ToolCategory?, val searching: Boo
 private val words = Regex("\\s+")
 private fun String.searchKey() = lowercase(Locale.ROOT).filterNot { it.isWhitespace() || it in "-‑" }
 
-private fun searchTools(groups: Map<ToolCategory, List<ToolNavigator.Tool>>, query: String): Map<ToolCategory, List<ToolNavigator.Tool>> {
+internal fun searchTools(groups: Map<ToolCategory, List<ToolNavigator.Tool>>, query: String): Map<ToolCategory, List<ToolNavigator.Tool>> {
     val terms = query.split(words).map { it.searchKey() }.filter { it.isNotEmpty() }
     if (terms.isEmpty()) return emptyMap()
     val exact = query.searchKey()

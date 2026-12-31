@@ -5,7 +5,6 @@ import org.gradle.process.CommandLineArgumentProvider
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -46,7 +45,7 @@ val buildLiquidUi = tasks.register<BuildLiquidUiAssets>("buildLiquidUi") {
 
 android {
     namespace = "com.aicode.lancmd"
-    compileSdk = 36
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "com.aicode.lancmd"
@@ -65,6 +64,10 @@ android {
     productFlavors {
         create("tessera") {
             dimension = "ui"
+        }
+        create("miuix") {
+            dimension = "ui"
+            applicationIdSuffix = ".miuix"
         }
         create("liquid") {
             dimension = "ui"
@@ -139,6 +142,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     implementation(project(":tessera"))
+    val miuixVersion = "0.9.5-rc08"
+    add("miuixImplementation", "androidx.activity:activity-compose:1.13.1")
+    for (module in listOf("ui", "glass", "preference")) {
+        add("miuixImplementation", "top.yukonga.miuix.kmp:miuix-$module-android:$miuixVersion")
+    }
     implementation("androidx.compose.foundation:foundation:1.10.3")
     implementation("androidx.compose.ui:ui:1.10.3")
     implementation("androidx.compose.ui:ui-text:1.10.3")

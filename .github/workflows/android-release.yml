@@ -18,7 +18,7 @@ concurrency:
 jobs:
   signed-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Check signing secrets
         env:
@@ -51,7 +51,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$SDK/cmdline-tools/latest/bin/sdkmanager" --install \
-            'platforms;android-36' 'build-tools;35.0.0' 'platform-tools'
+            'platforms;android-37.2' 'build-tools;37.0.0' 'build-tools;36.0.0' 'build-tools;35.0.0' 'platform-tools'
           echo "$SDK/build-tools/35.0.0" >> "$GITHUB_PATH"
       - uses: gradle/actions/setup-gradle@v4
       - uses: actions/setup-node@v4
@@ -61,7 +61,7 @@ jobs:
           cache-dependency-path: android/liquid-ui/package-lock.json
       - name: Test Android with a live receiver
         shell: bash
-        timeout-minutes: 12
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           export XDG_CONFIG_HOME="$RUNNER_TEMP/lancmd-test-config"
@@ -86,7 +86,7 @@ jobs:
               raise SystemExit('Test receiver did not start')
           PY
           cd android
-          bash gradlew :app:testTesseraDebugUnitTest :app:testLiquidDebugUnitTest --console=plain --max-workers=2
+          bash gradlew :app:testTesseraDebugUnitTest :app:testLiquidDebugUnitTest :app:testMiuixDebugUnitTest --console=plain --max-workers=2
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -134,10 +134,10 @@ jobs:
           config = Path('android/keystore.properties')
           config.write_text(''.join(name + '=' + escape(value) + '\n' for name, value in values.items()))
           config.chmod(0o600)
-      - name: Build both signed APKs
+      - name: Build all signed APKs
         working-directory: android
-        run: bash gradlew :app:assembleTesseraRelease :app:assembleLiquidRelease --console=plain --max-workers=2
-      - name: Verify signatures and prepare both APKs
+        run: bash gradlew :app:assembleTesseraRelease :app:assembleLiquidRelease :app:assembleMiuixRelease --console=plain --max-workers=2
+      - name: Verify signatures and prepare all APKs
         shell: python
         run: |
           import hashlib
@@ -156,9 +156,10 @@ jobs:
           variants = {
               'tessera': ('com.aicode.lancmd', 'LanCmd-'),
               'liquid': ('com.aicode.lancmd.liquid', 'LanCmd-LiquidUI-'),
+              'miuix': ('com.aicode.lancmd.miuix', 'LanCmd-Miuix-'),
           }
           if identity['android_uis'] != list(variants):
-              raise SystemExit('A release requires both Android interface variants')
+              raise SystemExit('A release requires all Android interface variants')
           certificate = '0e3f1973d35093280b1bf018af86bafb957a1048b529cfe1954638f10f4a1fed'
           liquid_assets = {'assets/liquid-ui/' + name for name in ('index.html', 'home.css', 'home.js', 'LiquidUI-LICENSE.txt')}
           output = Path('dist')
