@@ -17,6 +17,7 @@ import com.aicode.lancmd.net.ConnectionManager
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,6 +129,25 @@ class MiuixHomeTest {
         compose.onNodeWithContentDescription("控制台").performClick()
         compose.onNodeWithText("发送").assertIsDisplayed()
         preview("console-small")
+        assertConsoleLayout()
+    }
+
+    @Test @Config(sdk = [33], qualifiers = "w360dp-h640dp-night-mdpi")
+    fun darkConsoleKeepsTheSameLayout() {
+        compose.onNodeWithContentDescription("控制台").performClick()
+        preview("console-dark")
+        assertConsoleLayout()
+    }
+
+    /** 环境切换在输出上方；常用操作排成一行并紧挨输入框。 */
+    private fun assertConsoleLayout() {
+        fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+        val output = compose.onNodeWithContentDescription("命令输出").fetchSemanticsNode().boundsInRoot
+        val rows = listOf("常用命令", "命令历史", "传文件", "延迟").map(::top)
+        assertTrue(top("CMD") < output.top)
+        assertEquals(1, rows.toSet().size)
+        assertTrue(rows.first() >= output.bottom)
+        assertTrue(top("发送") > rows.first())
     }
 
     @Test fun clearingConnectionRecordsAsksFirst() {
