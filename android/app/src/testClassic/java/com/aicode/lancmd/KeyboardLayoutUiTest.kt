@@ -1,6 +1,7 @@
 package com.aicode.lancmd
 
 import android.app.Application
+import android.graphics.Rect
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
@@ -53,10 +54,14 @@ class KeyboardLayoutUiTest {
                 compose.runOnIdle {
                     assertTrue("The former 300dp host must measure the complete keyboard",keyboard.height>=400)
                     assertTrue("The workspace must be able to scroll to the lower rows",scroll.maxValue>=keyboard.height-260)
-                    for(label in listOf("退格","删除","Enter","→")) {
-                        val key=buttons(keyboard).single{it.text==label}
-                        val bounds=android.graphics.Rect();key.getDrawingRect(bounds);keyboard.offsetDescendantRectToMyCoords(key,bounds)
-                        assertTrue("$size / $section / $label clipped: $bounds height=${keyboard.height}",bounds.top>=0 && bounds.bottom<=keyboard.height)
+                    val panel = Rect(0, 0, keyboard.width, keyboard.height)
+                    for (label in listOf("退格", "删除", "Enter", "→")) {
+                        val key = buttons(keyboard).single { it.text == label }
+                        val bounds = Rect()
+                        key.getDrawingRect(bounds)
+                        keyboard.offsetDescendantRectToMyCoords(key, bounds)
+                        assertTrue("$size / $section / $label clipped: $bounds in $panel",
+                            !bounds.isEmpty && panel.contains(bounds))
                     }
                     buttons(keyboard).single{it.text=="退格"}.performClick()
                     buttons(keyboard).single{it.text=="删除"}.performClick()
