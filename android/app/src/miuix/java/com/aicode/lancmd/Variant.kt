@@ -253,9 +253,9 @@ private fun ToolList(
     val available = remember(catalog) { catalog.values.flatten().map { it.title }.toSet() }
     val filtered = remember(catalog, search, group) {
         when {
-            search.isNotEmpty() -> HomeCatalog.search(search).mapValues { (_, list) ->
-                list.mapNotNull { found -> found.takeIf { it.title in available } }
-            }.filterValues { it.isNotEmpty() }
+            search.isNotEmpty() -> HomeCatalog.search(search)
+                .mapValues { (_, list) -> list.filter { it.title in available } }
+                .filterValues { it.isNotEmpty() }
             group.isNotEmpty() -> catalog.filterKeys { it == group }
             else -> catalog
         }
@@ -273,7 +273,7 @@ private fun ToolList(
             SearchInput(query, onQueryChange, Modifier.fillMaxWidth().then(side).padding(vertical = 8.dp), "搜索工具或功能")
         }
         if (search.isEmpty()) item {
-            FlowRow(Modifier.fillMaxWidth().then(side), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SelectionAction("全部", group.isEmpty()) { onGroup("") }
                 catalog.keys.forEach { name -> SelectionAction(name, group == name) { onGroup(name) } }
             }

@@ -208,9 +208,11 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
     @Composable
     internal fun ConsoleWorkspace(modifier: Modifier) {
         BoxWithConstraints(modifier) {
-            val hasExtra = updateRelease != null || delayProgress.isNotBlank() || (overlayVisible && (!overlayBusy || firewallHelpVisible))
-            // Miuix 版把命令环境和常用操作排成两行按钮，需要更高的基准。
-            val base = if (BuildConfig.FLAVOR == "miuix") { if (hasExtra) 520f else 420f } else { if (hasExtra) 480f else 275f }
+            val miuix = BuildConfig.FLAVOR == "miuix"
+            // Miuix 版的重连和帮助按钮在电脑卡片里，不另占高度；命令环境和常用操作排成两行，基准更高。
+            val hasExtra = updateRelease != null || delayProgress.isNotBlank() ||
+                (!miuix && overlayVisible && (!overlayBusy || firewallHelpVisible))
+            val base = if (miuix) { if (hasExtra) 520f else 420f } else { if (hasExtra) 480f else 275f }
             val minimum = base + (if (shell == "diagnostics") 140f else 0f)
             val compact = maxHeight.value < minimum * LocalDensity.current.fontScale.coerceAtLeast(1f)
             Column(Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {

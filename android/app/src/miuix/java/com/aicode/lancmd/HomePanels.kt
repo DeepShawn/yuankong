@@ -6,12 +6,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aicode.lancmd.net.ConnectionManager
 import com.aicode.lancmd.net.ConnectionManager.LogKind
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -34,13 +35,16 @@ internal fun MainActivity.DeviceCard(quickActions: Boolean) {
                 IconTile(AppIcons.Sidebar, color = if (connected) ConnectedGreen else MiuixTheme.colorScheme.primary)
             },
             endActions = {
-                if (quickActions && overlayVisible && !overlayBusy) {
-                    IconAction(AppIcons.Refresh, "立即重连", ::retryFromConsole)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (quickActions && overlayVisible && !overlayBusy) {
+                        IconAction(AppIcons.Refresh, "立即重连", ::retryFromConsole)
+                    }
+                    if (quickActions && overlayVisible && firewallHelpVisible) {
+                        IconAction(AppIcons.Help, "连接帮助", ::showFirewallHelp)
+                    }
+                    MiuixText("管理", Modifier.padding(start = 4.dp).semantics { contentDescription = "管理电脑" },
+                        style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary)
                 }
-                if (quickActions && overlayVisible && firewallHelpVisible) {
-                    IconAction(AppIcons.Help, "连接帮助", ::showFirewallHelp)
-                }
-                Icon(AppIcons.ChevronDown, "管理电脑", Modifier.size(20.dp), tint = secondaryTextColor())
             },
             onClick = { notices.sheetOpen = true }
         )
@@ -80,7 +84,8 @@ internal fun MainActivity.ComputerSheet(showResult: () -> Unit) {
             DialogActions(1) { DialogAction("关闭", Modifier.fillMaxWidth(), onClick = close) }
         }) {
             Note(connectionDetail)
-            ActionRow {
+            // 两列两行：四个一行时四字按钮会折行。
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Action(if (connected) "重连" else "立即重连", modifier = Modifier.weight(1f)) {
                     pick(::retryFromConsole)
                 }
@@ -90,6 +95,8 @@ internal fun MainActivity.ComputerSheet(showResult: () -> Unit) {
                         log("已断开（不再自动重连）", LogKind.INFO)
                     }
                 }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Action("电脑信息", enabled = connected, modifier = Modifier.weight(1f)) { pick(::showInfo) }
                 Action("测试连接", enabled = connected, modifier = Modifier.weight(1f)) {
                     pick { showResult(); pingOnce() }

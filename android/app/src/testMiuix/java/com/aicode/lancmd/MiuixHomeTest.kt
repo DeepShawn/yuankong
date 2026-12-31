@@ -3,6 +3,7 @@ package com.aicode.lancmd
 import android.app.Application
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -101,6 +102,32 @@ class MiuixHomeTest {
         preview("sheet")
         compose.onNodeWithText("关闭").performClick()
         compose.onNodeWithText("切换电脑").assertDoesNotExist()
+    }
+
+    @Test fun connectedHomeEnablesPowerActionsAndListsRecentTools() {
+        compose.runOnIdle {
+            HomeCatalog.opened(compose.activity, "任务管理器")
+            compose.activity.recreate()
+        }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            ConnectionManager.stop()
+            compose.activity.onStatus(ConnectionManager.Status(state = ConnectionManager.State.CONNECTED,
+                name = "书房电脑", host = "192.168.1.10", port = 47823, latencyMs = 12))
+        }
+        compose.onNodeWithText("最近使用").assertIsDisplayed()
+        compose.onNodeWithText("任务管理器").assertIsDisplayed()
+        preview("home-connected")
+        compose.onNodeWithContentDescription("管理电脑").performClick()
+        compose.onNodeWithText("关机").assertIsEnabled()
+        preview("sheet-connected")
+    }
+
+    @Test @Config(sdk = [33], qualifiers = "w360dp-h640dp-mdpi")
+    fun smallScreenConsoleKeepsTheCommandFieldReachable() {
+        compose.onNodeWithContentDescription("控制台").performClick()
+        compose.onNodeWithText("发送").assertIsDisplayed()
+        preview("console-small")
     }
 
     @Test fun clearingConnectionRecordsAsksFirst() {

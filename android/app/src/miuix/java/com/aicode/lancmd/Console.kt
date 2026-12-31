@@ -60,7 +60,8 @@ internal fun MainActivity.CommandComposer() {
                 Action("内核工具") { startActivity(Intent(this@CommandComposer, KernelStatsActivity::class.java)) }
             } else {
                 commandOptions().forEach { option ->
-                    Action(option.text, modifier = Modifier.weight(1f), onClick = option.onClick)
+                    // 不均分宽度：360dp 屏幕上均分会把四字标签折成两行。
+                    Action(option.text, onClick = option.onClick)
                 }
             }
         }
