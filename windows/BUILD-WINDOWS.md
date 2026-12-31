@@ -16,7 +16,7 @@ LanCmd-Windows/
 └── 使用说明.txt
 ```
 
-整个目录需一起保留。使用 `Start.exe` 或 `LanCmdCtl.exe --stop` 停止服务。首次使用请按 [首次授权](../README.md#首次授权) 导入手机公钥证书并在手机核对电脑指纹。
+整个目录需一起保留。使用 `Start.exe` 或 `LanCmdCtl.exe --stop` 停止服务。首次使用请按 [首次授权](../README.md#首次授权) 将手机导出的 `.der` 文件放进公钥目录，在手机核对电脑指纹。
 
 ## Linux 交叉编译
 

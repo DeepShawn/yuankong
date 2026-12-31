@@ -1501,12 +1501,7 @@ def serve_client(sock, addr, cfg):
     global CLIENT_COUNT
     state = ClientState(sock, addr)
     try:
-        sock.settimeout(10)
-        if cfg.get("_panel_ready", True) and sock.recv(1, socket.MSG_PEEK) == b"P":
-            sock.recv(1)
-            device_tls.enroll(APP_DIR, sock)
-            return
-        sock, state.client_id = device_tls.accept(APP_DIR, sock)
+        sock, state.client_id, grant = device_tls.accept(APP_DIR, sock)
         state.sock = sock
         sock.settimeout(None)
         rf = sock.makefile("rb")
@@ -1524,7 +1519,7 @@ def serve_client(sock, addr, cfg):
                 continue
             if req is None:
                 break
-            if not device_tls.key_path(APP_DIR, state.client_id).is_file():
+            if not device_tls.still_authorized(grant, state.client_id):
                 break
             rid = req.get("id")
             cmd = str(req.get("cmd") or "")
@@ -1954,12 +1949,8 @@ def manage_keys(argv):
         if argv == ["--list-keys"]:
             for ident, _ in device_tls.authorized(APP_DIR):
                 print("手机证书 SHA-256: " + ident)
-        elif len(argv) == 2 and argv[0] == "--authorize-key":
-            with open(argv[1], encoding="utf-8-sig") as stream:
-                ident = device_tls.authorize(APP_DIR, stream.read(8193))
-            print("已授权手机 SHA-256: " + ident)
         elif len(argv) == 2 and argv[0] == "--revoke-key":
-            device_tls.key_path(APP_DIR, argv[1]).unlink()
+            device_tls.revoke(APP_DIR, argv[1])
             print("已撤销手机授权，后续请求将被拒绝")
         else:
             print(USAGE)
@@ -2042,7 +2033,7 @@ USAGE = r"""LanCmd Agent v%s
     LanCmdCtl.exe --recover-file-locks   本机管理员恢复文件锁原权限（保留备份）
     LanCmdCtl.exe --status               查看运行状态、端口、已登记设备
     LanCmdCtl.exe --stop                 停止接收端
-    LanCmdCtl.exe --authorize-key 手机.txt  导入手机导出的 Base64 公钥证书
+    从手机导出 .der 公钥文件，放入启动面板的公钥目录即可授权。
     LanCmdCtl.exe --list-keys              查看本机和已授权手机的证书指纹
     LanCmdCtl.exe --revoke-key 手机指纹     撤销一台手机的授权
     LanCmdCtl.exe --firewall-status      检查防火墙是否放行 47823/47824
@@ -2080,9 +2071,9 @@ def main(argv):
         print(USAGE)
         return 0
     cfg = load_cfg()
-    if argv and argv[0] in ("--authorize-key", "--list-keys", "--revoke-key"):
+    if argv and argv[0] in ("--list-keys", "--revoke-key"):
         return manage_keys(argv)
-    if any(flag in argv for flag in ("--auto-accept", "--no-auto-accept", "--reset-pairing")):
+    if any(flag in argv for flag in ("--auto-accept", "--no-auto-accept", "--reset-pairing", "--authorize-key")):
         print("旧配对参数已移除，请使用 --list-keys 查看授权")
         return 2
     _cfg_cache = cfg
@@ -2155,13 +2146,11 @@ def main(argv):
     except Exception as exc:
         log.error("电脑证书无法加载，已保留原文件: %s", exc)
         return 1
-    # Invalidate pending invitations across restarts, even if Windows reuses the PID.
     try:
-        (Path(APP_DIR) / "pairing.code").unlink(missing_ok=True)
+        device_tls.key_dir(APP_DIR).mkdir(mode=0o700, exist_ok=True)
         (Path(APP_DIR) / "host.sha256").write_text(host_pin, encoding="ascii")
     except OSError as exc:
-        cfg["_panel_ready"] = False
-        log.warning("配对面板初始化失败，本次启动仅接受已授权设备: %s", exc)
+        log.warning("无法准备公钥目录或面板指纹，请检查配置目录权限: %s", exc)
     with io.open(PID_PATH, "w") as f:
         f.write(str(os.getpid()))
 

@@ -61,10 +61,7 @@ class ComputersUiTest {
             assertTrue(views.filterIsInstance<android.widget.TextView>().any {
                 it.text.toString().contains("0123 4567 89ab cdef")
             })
-            val input = views.filterIsInstance<EditText>().single()
-            input.setText("123")
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-            assertNotNull(input.error)
+            assertTrue(views.filterIsInstance<EditText>().isEmpty())
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
             page.offerTrust(waiting)
             assertSame(dialog, latest())
@@ -73,30 +70,45 @@ class ComputersUiTest {
         } finally { controller.pause().stop().destroy() }
     }
 
-    @Test fun onlyAnExplicitComputerFingerprintCanBeTrusted() {
+    @Test fun acceptingTheDisplayedFingerprintSavesTheFullPinWithoutTyping() {
         val controller = Robolectric.buildActivity(ComputersActivity::class.java).setup()
         try {
-            val phone = "1".repeat(64)
-            controller.get().showKeyDialog("public-example", phone)
+            val pin = "0123456789abcdef".repeat(4)
+            val page = controller.get()
+            page.connect(ComputerBook.Computer(key = "test", host = "127.0.0.1", port = 48999,
+                reportedName = "test", agentId = ""))
+            page.offerTrust(ConnectionManager.Status(ConnectionManager.State.WAITING,
+                host = "127.0.0.1", port = 48999, untrustedPin = pin))
             shadowOf(Looper.getMainLooper()).idle()
             val dialog = latest()
-            val input = all(dialog.window!!.decorView).filterIsInstance<EditText>().single()
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
-            assertEquals("public-example", ctx.getSystemService(android.content.ClipboardManager::class.java)
-                .primaryClip?.getItemAt(0)?.text.toString())
-            for (value in listOf("", "abc", phone)) {
-                input.setText(value)
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-                assertTrue(dialog.isShowing)
-                assertTrue(Prefs.trustedHosts(ctx).isEmpty())
-            }
-            input.setText("A".repeat(64))
+            assertTrue(all(dialog.window!!.decorView).filterIsInstance<EditText>().isEmpty())
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             assertFalse(dialog.isShowing)
-            assertEquals(setOf("a".repeat(64)), Prefs.trustedHosts(ctx))
-        } finally {
-            controller.pause().stop().destroy()
-        }
+            assertEquals(setOf(pin), Prefs.trustedHosts(ctx))
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun shareOnlyThePublicCertificateWithReadAccess() {
+        val controller = Robolectric.buildActivity(ComputersActivity::class.java).setup()
+        try {
+            val page = controller.get()
+            page.showKeys()
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = latest()
+            assertTrue(all(dialog.window!!.decorView).filterIsInstance<EditText>().isEmpty())
+            assertEquals("保存公钥文件", dialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+            assertEquals("分享公钥文件", dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())
+            dialog.dismiss()
+            val der = okhttp3.tls.HeldCertificate.Builder().commonName("phone").build().certificate.encoded
+            val send = page.shareKey(der)
+            assertEquals(Intent.ACTION_SEND, send.action)
+            assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, send.flags)
+            val uri = send.clipData!!.getItemAt(0).uri
+            assertEquals("${page.packageName}.publickeys", uri.authority)
+            assertEquals(ClientTls.fileName(der), uri.lastPathSegment)
+            assertTrue(uri.lastPathSegment!!.endsWith(".der"))
+            assertArrayEquals(der, File(page.cacheDir, "public-keys/${ClientTls.fileName(der)}").readBytes())
+        } finally { controller.pause().stop().destroy() }
     }
 
     @Test fun inventoryAndNameEditsSurviveRecreationWithoutSendingRpcOrClosingTheCurrentClient(){

@@ -701,7 +701,7 @@ object ConnectionManager {
     }
 
     /** 选一个能到局域网物理网络（Wi-Fi / 网线优先，移动网络兜底）。 */
-    internal fun physicalNetwork(): Network? {
+    private fun physicalNetwork(): Network? {
         val cm = ctx().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return null
         var fallback: Network? = null

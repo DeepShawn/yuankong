@@ -239,7 +239,7 @@ private fun ComputerCard(activity: MainActivity) = with(activity) {
             startAction = { Badge(TesseraIcons.Sidebar, if (connected) Green else Blue) }
         )
         ArrowPreference(
-            title = "连接密钥", summary = "配对新电脑或管理已信任的电脑",
+            title = "连接密钥", summary = "导出手机公钥或管理已信任的电脑",
             startAction = { Badge(TesseraIcons.Key, Violet) },
             onClick = { startActivity(Intent(activity, ComputersActivity::class.java).putExtra(ComputersActivity.OPEN_KEYS, true)) }
         )

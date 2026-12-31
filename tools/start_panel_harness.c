@@ -1,6 +1,5 @@
 /* Exercise the panel's native token/stop helpers without opening UAC or a GUI. */
 #define _WIN32_WINNT 0x0601
-#define _CRT_RAND_S
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
@@ -29,24 +28,11 @@ static BOOL WINAPI fake_destroy(HWND hwnd)
     ++destroyed;
     return TRUE;
 }
-#define ID_TEST_OFFER 9001
-/* Capture the pairing label exactly as it would appear in the local panel. */
-static wchar_t offer_text[128];
-static BOOL WINAPI capture_label(HWND hwnd, LPCWSTR text)
-{
-    if (hwnd == (HWND)(UINT_PTR)ID_TEST_OFFER) {
-        wcsncpy(offer_text, text, 127);
-        offer_text[127] = 0;
-    }
-    return TRUE;
-}
-#define SetWindowTextW capture_label
 #define ShellExecuteExW fake_shell
 #define MessageBoxW fake_message
 #define DestroyWindow fake_destroy
 #define wWinMain panel_unused_entry
 #include "../windows/start_panel.c"
-#undef SetWindowTextW
 #undef ShellExecuteExW
 #undef MessageBoxW
 #undef DestroyWindow
@@ -69,13 +55,5 @@ __declspec(dllexport) int panel_request_admin(int approve)
     return result == approve && shell_calls == 1 && destroyed == approve && valid && wcscmp(requested_verb, L"runas") == 0;
 }
 
-__declspec(dllexport) int panel_offer(int pid) { return new_offer(pid); }
-__declspec(dllexport) void panel_cancel_offer(void) { cancel_offer(); }
-__declspec(dllexport) const wchar_t *panel_offer_label(int pid)
-{
-    offer_text[0] = 0;
-    g_offer = (HWND)(UINT_PTR)ID_TEST_OFFER;
-    refresh_offer(pid);
-    g_offer = NULL;
-    return offer_text;
-}
+__declspec(dllexport) int panel_fingerprint(wchar_t *out) { return host_fingerprint(out); }
+__declspec(dllexport) int panel_key_dir(wchar_t *out) { return public_key_dir(out); }

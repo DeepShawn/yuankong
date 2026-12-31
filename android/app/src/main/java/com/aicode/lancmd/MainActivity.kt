@@ -1359,7 +1359,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                 "手机控制同一局域网内的电脑。\n\n" +
                     "· 电脑端常驻后台，手机断线不影响它\n" +
                     "· 掉线后自动重连，网络恢复立即重试\n" +
-                    "· 首次连接在电脑点「添加手机」，在手机核对指纹并填入配对码\n" +
+                    "· 将手机公钥文件放进电脑的公钥目录，首次连接时核对电脑指纹\n" +
                     "· 授权后可控制电脑、访问文件和摄像头，可在电脑停止接收端\n" +
                     "· 每天自动检查安卓更新，从 GitHub Release 下载并校验官方签名\n\n" +
                     "电脑端：pythonw lan_command_agent.py"

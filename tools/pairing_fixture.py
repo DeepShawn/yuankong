@@ -1,5 +1,4 @@
 """Ephemeral credentials for a loopback-only receiver and JVM/Python tests."""
-import base64
 import datetime
 import json
 from pathlib import Path
@@ -40,7 +39,9 @@ def seed(config_dir):
     bundle = folder / "test.pem"
     bundle.write_bytes(cert.public_bytes(enc.Encoding.PEM) +
                        key.private_bytes(enc.Encoding.PEM, enc.PrivateFormat.PKCS8, enc.NoEncryption()))
-    device_tls.authorize(folder, base64.b64encode(der).decode("ascii"))
+    grants = device_tls.key_dir(folder)
+    grants.mkdir(exist_ok=True)
+    (grants / "test-phone.der").write_bytes(der)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.load_verify_locations(cafile=str(folder / "host.pem"))

@@ -2,11 +2,9 @@ package com.aicode.lancmd.net
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.Base64
 import java.io.IOException
 import java.math.BigInteger
 import java.net.Socket
-import java.net.InetSocketAddress
 import java.security.*
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
@@ -46,10 +44,10 @@ internal object ClientTls {
     fun fingerprint(der: ByteArray) = MessageDigest.getInstance("SHA-256")
         .digest(der).joinToString("") { "%02x".format(it) }
 
-    fun publicCertificate(): Pair<String, String> {
-        val der = identity().certificate.encoded
-        return Base64.encodeToString(der, Base64.NO_WRAP) to fingerprint(der)
-    }
+    /** Only the DER-encoded public certificate is ever exported. */
+    fun publicCertificate(): ByteArray = entry.certificate.encoded
+
+    fun fileName(der: ByteArray) = "LanCmd-${fingerprint(der).take(16)}.der"
 
     // Cache only the certificate and the Keystore handle. Re-read host pins on every connection.
     private val entry by lazy { identity() }
@@ -90,29 +88,6 @@ internal object ClientTls {
         }
     }
 
-    // A one-shot channel, pinned to exactly the certificate just compared on the
-    // phone. No commands and no invitation secret before successful host verification.
-    fun enroll(host: String, port: Int, pin: String, code: String,
-               via: android.net.Network?, phone: Pair<String, String> = publicCertificate()) {
-        require(code.matches(Regex("[0-9]{8}")))
-        val factory = factory(setOf(pin), key = null)
-        Socket().use { socket ->
-            via?.bindSocket(socket)
-            socket.connect(InetSocketAddress(host, port), 6000)
-            socket.getOutputStream().write('P'.code)
-            connect(socket, host, port, factory).use { tls ->
-                tls.soTimeout = 6000
-                val out = tls.outputStream
-                out.write("$code ${phone.first}\n".toByteArray(Charsets.US_ASCII))
-                out.flush()
-                val response = tls.inputStream
-                for (expected in phone.second + "\n") {
-                    if (response.read() != expected.code) throw IOException("配对码错误或已失效，请核对后重试")
-                }
-            }
-        }
-    }
-
     fun connect(socket: Socket, host: String, port: Int, factory: SSLSocketFactory): SSLSocket {
         val tls = factory.createSocket(socket, host, port, true) as SSLSocket
         try {
@@ -125,7 +100,7 @@ internal object ClientTls {
             tls.close()
             val unknown = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<UnknownHost>().firstOrNull()
             if (unknown != null) throw IOException("电脑指纹未信任或已变更，请在电脑列表点「连接」核对", unknown)
-            throw IOException("认证失败，请确认电脑已启动「添加手机」或检查授权", e)
+            throw IOException("认证失败，请把本机导出的 .der 公钥文件放进电脑的公钥目录", e)
         }
     }
 }

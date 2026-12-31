@@ -68,8 +68,6 @@ class IsolatedStartupTest(unittest.TestCase):
         (config / "agent.json").write_text(json.dumps(dict(bind="127.0.0.1", port=port,
                                                           discovery_port=0)), encoding="utf-8")
         context = seed(config)
-        invitation = config / "pairing.code"
-        invitation.write_bytes(b"stale")
         pairs = config / "paired.json"
         legacy = "6" * 32
         pairs.write_text(json.dumps({"saved-phone": dict(token=legacy)}), encoding="utf-8")
@@ -89,7 +87,6 @@ class IsolatedStartupTest(unittest.TestCase):
                             self.fail("Isolated receiver did not listen: " +
                                       (self.root / "output.log").read_text(errors="replace"))
                         time.sleep(.1)
-                self.assertFalse(invitation.exists())
                 self.assertEqual((config / "pin.txt").read_text(), (config / "host.sha256").read_text())
                 connection.settimeout(10)
                 with context.wrap_socket(connection) as secure, secure.makefile("rwb") as stream:

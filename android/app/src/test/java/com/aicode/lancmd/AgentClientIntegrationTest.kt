@@ -65,31 +65,22 @@ class AgentClientIntegrationTest {
     }
 
     @Test
-    fun invitationPinsServerBeforeSendingCodeAndReconnectsWithKey() {
+    fun droppingThePublicFileAndTrustingTheHostOnceEnablesReconnects() {
         val dir = System.getenv("LANCMD_TEST_TLS_DIR")
         org.junit.Assume.assumeNotNull(dir)
         val folder = java.io.File(dir!!)
         require(JSONObject(folder.resolve("agent.json").readText()).getString("bind") == "127.0.0.1")
-        val pid = folder.resolve("agent.pid").readText().trim().toLong()
-        val pin = folder.resolve("pin.txt").readText().trim()
-        val key = okhttp3.tls.HeldCertificate.Builder().commonName("invited").build()
+        val key = okhttp3.tls.HeldCertificate.Builder().commonName("phone").build()
         val der = key.certificate.encoded
-        val ident = ClientTls.fingerprint(der)
-        val phone = java.util.Base64.getEncoder().encodeToString(der) to ident
-        val invitation = folder.resolve("pairing.code")
-        val grant = folder.resolve("authorized_keys/$ident.der")
+        val grant = folder.resolve("authorized_keys/${ClientTls.fileName(der)}")
         val previous = ClientTls.provider
         try {
-            invitation.writeText("$pid ${System.currentTimeMillis() / 1000 + 90} 01234567")
-            fun enroll(server: String, code: String) =
-                ClientTls.enroll("127.0.0.1", TCP_PORT, server, code, null, phone)
-            org.junit.Assert.assertThrows(java.io.IOException::class.java) { enroll("a".repeat(64), "01234567") }
-            org.junit.Assert.assertThrows(java.io.IOException::class.java) { enroll(pin, "00000000") }
-            assertFalse(grant.exists())
-            assertTrue(invitation.exists())
-            enroll(pin, "01234567")
-            assertFalse(invitation.exists())
-            org.junit.Assert.assertArrayEquals(der, grant.readBytes())
+            grant.writeBytes(der)
+            ClientTls.provider = { ClientTls.factory(emptySet()) }
+            val first = AgentClient("127.0.0.1", TCP_PORT)
+            val error = org.junit.Assert.assertThrows(java.io.IOException::class.java) { first.connect() }
+            val pin = (error.cause as ClientTls.UnknownHost).pin
+            assertEquals(folder.resolve("host.sha256").readText(), pin)
             val identity = java.security.KeyStore.PrivateKeyEntry(key.keyPair.private, arrayOf(key.certificate))
             ClientTls.provider = { ClientTls.factory(setOf(pin), identity) }
             repeat(2) {
@@ -101,7 +92,6 @@ class AgentClientIntegrationTest {
             }
         } finally {
             ClientTls.provider = previous
-            invitation.delete()
             grant.delete()
         }
     }

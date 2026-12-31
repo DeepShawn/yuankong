@@ -1,6 +1,11 @@
 package com.aicode.lancmd
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import com.aicode.lancmd.net.ClientTls
+import java.io.File
 import android.content.SharedPreferences
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.layout.*
@@ -97,7 +102,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
             }
             if (tab == 0) {
                 val summary = if (lastScan > 0) "上次发现 ${time(lastScan)} · ${found.size} 台响应"
-                    else "首次连接请在电脑端点「添加手机」。"
+                    else "首次连接请先导出手机公钥。"
                 ActionRow {
                     Note(summary, modifier = Modifier.weight(1f))
                     Action("连接密钥") { showKeys() }
@@ -178,11 +183,36 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         dialog.show()
     }
 
+    private val saveKey = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        task {
+            withContext(Dispatchers.IO) {
+                val certificate = ClientTls.publicCertificate()
+                val stream = contentResolver.openOutputStream(uri, "wt") ?: error("无法保存公钥文件")
+                stream.use { it.write(certificate) }
+            }
+            status("公钥已保存。放入电脑的公钥目录后，点「连接」核对指纹。")
+        }
+    }
+
     internal fun showKeys() {
         val dialog = WorkspaceDialog.Builder(this).setTitle("连接密钥")
-            .setMessage("在电脑启动面板点「添加手机」，然后选择电脑，核对两边指纹并输入 8 位配对码。以后会自动重连。")
-            .setPositiveButton("选择电脑") { _, _ -> tab = 0; query = ""; scan() }
-            .setNeutralButton("手动导入或导出公钥") { _, _ -> manualKeys() }
+            .setMessage("在 Windows 启动面板点「打开公钥目录」，把手机导出的 .der 文件放进去。\n\n" +
+                "首次连接时核对电脑指纹即可。私钥始终保存在本机。")
+            .setPositiveButton("保存公钥文件") { _, _ ->
+                task {
+                    val name = withContext(Dispatchers.IO) { ClientTls.fileName(ClientTls.publicCertificate()) }
+                    saveKey.launch(name)
+                }
+            }
+            .setNeutralButton("分享公钥文件") { _, _ ->
+                task {
+                    val send = withContext(Dispatchers.IO) { shareKey(ClientTls.publicCertificate()) }
+                    startActivity(Intent.createChooser(send, "分享手机公钥"))
+                }
+            }
         val pins = Prefs.trustedHosts(this)
         if (pins.isNotEmpty()) dialog.setNegativeButton("管理电脑") { _, _ ->
             manageHosts(pins.sorted().toTypedArray())
@@ -190,50 +220,17 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         dialog.show()
     }
 
-    private fun manualKeys() {
-        task {
-            val (certificate, fingerprint) = withContext(Dispatchers.IO) {
-                com.aicode.lancmd.net.ClientTls.publicCertificate()
-            }
-            showKeyDialog(certificate, fingerprint)
+    internal fun shareKey(certificate: ByteArray): Intent {
+        val directory = File(cacheDir, "public-keys").apply { mkdirs() }
+        val file = File(directory, ClientTls.fileName(certificate))
+        file.writeBytes(certificate)
+        val uri = FileProvider.getUriForFile(this, "$packageName.publickeys", file)
+        return Intent(Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-    }
-
-    internal fun showKeyDialog(certificate: String, fingerprint: String) {
-        val input = dialogInput(hint = "电脑证书 SHA-256 指纹")
-        val pins = Prefs.trustedHosts(this@ComputersActivity)
-        val dialog = WorkspaceDialog.Builder(this@ComputersActivity).setTitle("连接密钥")
-            .setMessage("仅用于手动授权。将手机公钥证书保存为 phone.txt，运行 .\\LanCmdCtl.exe --authorize-key phone.txt，核对手机指纹后粘贴电脑完整指纹。\n\n手机指纹\n$fingerprint\n已信任 ${pins.size} 台电脑")
-            .setView(input)
-            .setNegativeButton("管理电脑", null)
-            .setNeutralButton("复制手机公钥", null)
-            .setPositiveButton("信任电脑", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                val clipboard = getSystemService(android.content.ClipboardManager::class.java)
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("LanCmd 手机公钥证书", certificate))
-                android.widget.Toast.makeText(this@ComputersActivity, "公钥证书已复制", android.widget.Toast.LENGTH_SHORT).show()
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pin = input.text.toString().trim().lowercase()
-                if (!pin.matches(Regex("[a-f0-9]{64}")) || pin == fingerprint) {
-                    input.error = "请填写电脑的 64 位指纹"
-                    return@setOnClickListener
-                }
-                Prefs.trustHost(this@ComputersActivity, pin)
-                dialog.dismiss()
-                status("已保存电脑指纹")
-                ConnectionManager.retryNow()
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
-                isEnabled = pins.isNotEmpty()
-                setOnClickListener {
-                    dialog.dismiss()
-                    manageHosts(pins.sorted().toTypedArray())
-                }
-            }
-        }
-        dialog.show()
     }
 
     private fun manageHosts(entries: Array<String>) {
@@ -254,3 +251,6 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
     private fun clearBook(){WorkspaceDialog.Builder(this).setTitle("清空电脑记录与备注？").setMessage("删除本手机保存的电脑信息、备注和连接历史。连接凭据与当前连接保留，下次刷新会重新列出接收端。")
         .setNegativeButton("取消",null).setPositiveButton("清空"){_,_->scanJob?.cancel();task{withContext(Dispatchers.IO){ComputerBook.clear(this@ComputersActivity)};reload();found=emptySet();status("电脑记录、备注与历史已清空")}}.show()}
 }
+
+/** Isolate read-only sharing of the public certificate from document and update files. */
+class PublicKeyProvider : FileProvider()

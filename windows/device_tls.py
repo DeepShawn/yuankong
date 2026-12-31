@@ -1,14 +1,10 @@
 """Mutual TLS with a local, explicit allowlist of phone certificates."""
-import base64
 import datetime
 import hashlib
 import os
 from pathlib import Path
 import re
 import ssl
-import secrets
-import threading
-import time
 import tempfile
 
 from cryptography import x509
@@ -54,115 +50,83 @@ def host_identity(folder):
     return cert.fingerprint(hashes.SHA256()).hex()
 
 
-def key_path(folder, ident):
-    if not re.fullmatch("[0-9a-f]{64}", ident):
-        raise ValueError("需要 64 位手机证书 SHA-256 指纹")
-    return Path(folder) / "authorized_keys" / (ident + ".der")
+def key_dir(folder):
+    return Path(folder) / "authorized_keys"
 
 
-def authorize(folder, text):
-    if len(text) > 8192:
-        raise ValueError("手机证书过长")
-    der = base64.b64decode(text.strip(), validate=True)
-    cert = x509.load_der_x509_certificate(der)
-    public = cert.public_key()
-    if not isinstance(public, ec.EllipticCurvePublicKey) or not isinstance(public.curve, ec.SECP256R1):
-        raise ValueError("需要手机导出的 P-256 公钥证书")
-    cert.verify_directly_issued_by(cert)
-    if not cert.not_valid_before_utc <= datetime.datetime.now(datetime.timezone.utc) < cert.not_valid_after_utc:
-        raise ValueError("手机证书已过期或尚未生效，请检查时间")
-    ident = fingerprint(der)
-    path = key_path(folder, ident)
-    path.parent.mkdir(exist_ok=True, mode=0o700)
-    if not path.exists():
-        with path.open("xb") as stream:
-            stream.write(der)
-    if path.read_bytes() != der:
-        raise ValueError("已登记证书损坏，请先撤销")
-    return ident
+def _read_key(path):
+    # A file being copied or replaced must not interrupt unrelated devices.
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        with path.open("rb") as stream:
+            der = stream.read(8193)
+        return der if 0 < len(der) <= 8192 else None
+    except OSError:
+        return None
+
+
+def _certificates(folder):
+    """Trust only self-signed P-256 public certificates that the owner placed here."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    for path in sorted(key_dir(folder).glob("*.der")):
+        der = _read_key(path)
+        if not der:
+            continue
+        try:
+            cert = x509.load_der_x509_certificate(der)
+            public = cert.public_key()
+            if not isinstance(public, ec.EllipticCurvePublicKey) or not isinstance(public.curve, ec.SECP256R1):
+                continue
+            cert.verify_directly_issued_by(cert)
+            if not cert.not_valid_before_utc <= now < cert.not_valid_after_utc:
+                continue
+        except (ValueError, InvalidSignature, UnsupportedAlgorithm):
+            continue
+        yield path, der
 
 
 def authorized(folder):
-    for path in sorted((Path(folder) / "authorized_keys").glob("*.der")):
-        der = path.read_bytes()
-        if fingerprint(der) == path.stem:
-            yield path.stem, der
+    # File transfer apps may rename a file. Identity comes from its contents.
+    return {fingerprint(der): der for _, der in _certificates(folder)}.items()
+
+
+def revoke(folder, ident):
+    if not re.fullmatch("[0-9a-f]{64}", ident):
+        raise ValueError("需要 64 位手机证书 SHA-256 指纹")
+    matches = [path for path, der in _certificates(folder) if fingerprint(der) == ident]
+    if not matches:
+        raise ValueError("未找到该手机的公钥文件")
+    for path in matches:
+        if still_authorized(path, ident):
+            path.unlink()
+
+
+def still_authorized(path, ident):
+    # Checking only existence would leave old sessions valid after replacement.
+    der = _read_key(path)
+    return bool(der) and fingerprint(der) == ident
 
 
 def accept(folder, sock):
-    # Fresh trust store and session keys for each handshake, including after revocation.
+    # A fresh trust store for each handshake picks up file changes without a restart.
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(Path(folder) / "host.pem")
     context.verify_mode = ssl.CERT_REQUIRED
-    pins = dict(authorized(folder))
-    for der in pins.values():
-        context.load_verify_locations(cadata=der)
+    pins = {}
+    for path, der in _certificates(folder):
+        try:
+            context.load_verify_locations(cadata=der)
+        except ssl.SSLError:
+            continue
+        pins[fingerprint(der)] = path
     sock.settimeout(10)
     secure = context.wrap_socket(sock, server_side=True)
     ident = fingerprint(secure.getpeercert(binary_form=True))
     # A certificate issued by a registered key must never inherit its access.
-    if ident not in pins or not key_path(folder, ident).is_file():
+    path = pins.get(ident)
+    if path is None or not still_authorized(path, ident):
         secure.close()
         raise ssl.SSLError("未授权的手机证书")
-    return secure, ident
-
-
-# An invitation is issued only by a local user. The one-shot TLS connection
-# cannot dispatch RPCs. All subsequent connections still require client TLS.
-_invite_lock = threading.Lock()
-_failed = (None, 0)
-
-
-def invitation(folder):
-    try:
-        path = Path(folder) / "pairing.code"
-        with path.open("rb") as stream:
-            data = stream.read(96)
-        match = re.fullmatch(rb"(\d+) (\d+) ([0-9]{8})", data)
-        if match and int(match[1]) == os.getpid() and 0 < int(match[2]) - time.time() <= 120:
-            return data
-    except OSError:
-        pass
-    return None
-
-
-def redeem(folder, offer, code, certificate):
-    global _failed
-    path = Path(folder) / "pairing.code"
-    with _invite_lock:
-        if not offer or invitation(folder) != offer:
-            return None
-        current = (path, fingerprint(offer))
-        failures = _failed[1] if _failed[0] == current else 0
-        if failures >= 5:
-            return None
-        if not secrets.compare_digest(offer.split()[-1], code):
-            _failed = (current, failures + 1)
-            if failures + 1 == 5:
-                path.unlink(missing_ok=True)
-            return None
-        # Consume before granting access, including when the certificate is invalid.
-        path.unlink()
-        _failed = (None, 0)
-        return authorize(folder, certificate)
-
-
-def enroll(folder, sock):
-    offer = invitation(folder)
-    if offer is None:
-        return
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
-    context.load_cert_chain(Path(folder) / "host.pem")
-    with context.wrap_socket(sock, server_side=True) as secure:
-        with secure.makefile("rb") as stream:
-            line = stream.readline(8203)
-        request = re.fullmatch(rb"([0-9]{8}) ([A-Za-z0-9+/=]{1,8192})\n", line)
-        if not request:
-            return
-        try:
-            ident = redeem(folder, offer, request[1], request[2])
-        except (ValueError, OSError, InvalidSignature, UnsupportedAlgorithm):
-            ident = None
-        secure.sendall((ident or "denied").encode("ascii") + b"\n")
+    return secure, ident, path
