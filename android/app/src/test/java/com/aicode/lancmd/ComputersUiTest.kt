@@ -1,5 +1,6 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
@@ -7,8 +8,6 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -22,7 +21,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.*
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -37,14 +35,84 @@ class ComputersUiTest {
     private fun disconnect(){ConnectionManager.stop();runBlocking{(ConnectionManager::class.java.getDeclaredField("loopJob").apply{isAccessible=true}.get(ConnectionManager) as? Job)?.join()};shadowOf(Looper.getMainLooper()).idle()}
     private fun waitFor(check:()->Boolean){val end=System.currentTimeMillis()+8000;while(System.currentTimeMillis()<end){shadowOf(Looper.getMainLooper()).idle();if(check())return;Thread.sleep(10)};fail("电脑列表未完成")}
     private fun all(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap{all(v.getChildAt(it))}else emptyList()
-    private fun latest()=ShadowDialog.getLatestDialog() as AlertDialog
+    private fun latest()=ShadowDialog.getLatestDialog() as WorkspaceDialog
     private fun render(v:View,name:String="lan-computers.png"){
         v.measure(View.MeasureSpec.makeMeasureSpec(411,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(891,View.MeasureSpec.EXACTLY));v.layout(0,0,411,891)
         val b=Bitmap.createBitmap(411,891,Bitmap.Config.ARGB_8888);v.draw(Canvas(b))
         File("build/ui-previews/$name").apply{parentFile!!.mkdirs()}.outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)};b.recycle()
     }
+    @Test fun manualConnectAsksOnceAndCancelDoesNotTrustThePin() {
+        val controller = Robolectric.buildActivity(ComputersActivity::class.java).setup()
+        try {
+            val page = controller.get()
+            val observed = "0123456789abcdef".repeat(4)
+            val waiting = ConnectionManager.Status(ConnectionManager.State.WAITING, host = "127.0.0.1",
+                port = 48999, untrustedPin = observed)
+            val previous = ShadowDialog.getLatestDialog()
+            page.offerTrust(waiting)
+            assertSame(previous, ShadowDialog.getLatestDialog())
+            page.connect(ComputerBook.Computer(key = "test", host = waiting.host, port = waiting.port,
+                reportedName = "test", agentId = ""))
+            page.offerTrust(waiting)
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = latest()
+            compose.waitForIdle()
+            assertTrue(dialog.renderedText().contains("0123 4567 89ab cdef"))
+            compose.waitForIdle()
+            assertTrue(dialog.inputs().isEmpty())
+            dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+            page.offerTrust(waiting)
+            assertSame(dialog, latest())
+            assertFalse(dialog.isShowing)
+            assertTrue(Prefs.trustedHosts(ctx).isEmpty())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun acceptingTheDisplayedFingerprintSavesTheFullPinWithoutTyping() {
+        val controller = Robolectric.buildActivity(ComputersActivity::class.java).setup()
+        try {
+            val pin = "0123456789abcdef".repeat(4)
+            val page = controller.get()
+            page.connect(ComputerBook.Computer(key = "test", host = "127.0.0.1", port = 48999,
+                reportedName = "test", agentId = ""))
+            page.offerTrust(ConnectionManager.Status(ConnectionManager.State.WAITING,
+                host = "127.0.0.1", port = 48999, untrustedPin = pin))
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = latest()
+            compose.waitForIdle()
+            assertTrue(dialog.inputs().isEmpty())
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            assertFalse(dialog.isShowing)
+            assertEquals(setOf(pin), Prefs.trustedHosts(ctx))
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun shareOnlyThePublicCertificateWithReadAccess() {
+        val controller = Robolectric.buildActivity(ComputersActivity::class.java).setup()
+        try {
+            val page = controller.get()
+            page.showKeys()
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = latest()
+            compose.waitForIdle()
+            assertTrue(dialog.inputs().isEmpty())
+            assertEquals("保存公钥文件", dialog.getButton(DialogInterface.BUTTON_POSITIVE).text.toString())
+            assertEquals("分享公钥文件", dialog.getButton(DialogInterface.BUTTON_NEUTRAL).text.toString())
+            dialog.dismiss()
+            val der = okhttp3.tls.HeldCertificate.Builder().commonName("phone").build().certificate.encoded
+            val send = page.shareKey(der)
+            assertEquals(Intent.ACTION_SEND, send.action)
+            assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, send.flags)
+            val uri = send.clipData!!.getItemAt(0).uri
+            assertEquals("${page.packageName}.publickeys", uri.authority)
+            assertEquals(ClientTls.fileName(der), uri.lastPathSegment)
+            assertTrue(uri.lastPathSegment!!.endsWith(".der"))
+            assertArrayEquals(der, File(page.cacheDir, "public-keys/${ClientTls.fileName(der)}").readBytes())
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun inventoryAndNameEditsSurviveRecreationWithoutSendingRpcOrClosingTheCurrentClient(){
-        ServerSocket(0).use{server->
+        testTlsServer().use{server->
             val requests=CopyOnWriteArrayList<String>()
             val thread=Thread{runCatching{server.accept().use{s->val input=s.getInputStream().bufferedReader();while(true)requests.add(input.readLine()?:break)}}}.apply{isDaemon=true;start()}
             val client=AgentClient("127.0.0.1",server.localPort)
@@ -56,10 +124,12 @@ class ComputersUiTest {
             try{
                 p.scan();waitFor{!p.scanning && p.book.computers.any{it.agentId=="pc-one"}}
                 p.rename(p.book.computers.single{it.agentId=="pc-one"});shadowOf(Looper.getMainLooper()).idle()
-                val d=latest();val input=all(d.window!!.decorView).filterIsInstance<EditText>().single()
-                input.setText("x".repeat(41));d.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                compose.waitForIdle()
+                val d=latest();val input=d.inputs().single()
+                input.setText("x".repeat(41));d.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+                compose.waitForIdle()
                 assertTrue(d.isShowing);assertNotNull(input.error)
-                input.setText("办公室电脑");d.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                input.setText("办公室电脑");d.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor{p.book.computers.any{it.alias=="办公室电脑"}}
                 p.query="办公室";render(p.window.decorView)
                 c.recreate();p=c.get()
@@ -75,20 +145,20 @@ class ComputersUiTest {
     @Test fun clearingHistoryRequiresConfirmationAndLeavesNamesAndCredentials(){
         val t=Target("192.168.1.2",47823,"Original PC","pc-one")
         ComputerBook.rename(ctx,t,"备注");val id=ComputerBook.connected(ctx,t,1000);ComputerBook.ended(ctx,id,2000)
-        Prefs.saveToken(ctx,t.host,t.port,"TEST_CREDENTIAL")
+        Prefs.trustHost(ctx, "a".repeat(64))
         val c=Robolectric.buildActivity(ComputersActivity::class.java).setup();val p=c.get()
         try{
             waitFor{p.book.history.size==1};p.tab=1
             val next=ComputerBook.connected(ctx,t,3000);ComputerBook.ended(ctx,next,4000)
             waitFor{p.book.history.size==2 && p.book.history.first().ended==4000L}
             p.clearHistory();shadowOf(Looper.getMainLooper()).idle()
-            latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            latest().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
             assertEquals(2,ComputerBook.read(ctx).history.size)
             p.clearHistory();shadowOf(Looper.getMainLooper()).idle()
-            latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor{p.book.history.isEmpty()}
             assertEquals("备注",p.book.computers.single().alias)
-            assertEquals("TEST_CREDENTIAL",Prefs.token(ctx,t.host,t.port))
+            assertEquals(setOf("a".repeat(64)), Prefs.trustedHosts(ctx))
         }finally{c.pause().stop().destroy()}
     }
     @Test fun twoOnlineComputersCanBeExplicitlySwitchedAndReturningDoesNotDisconnect(){
@@ -129,21 +199,21 @@ class ComputersUiTest {
             val controller=Robolectric.buildActivity(MainActivity::class.java).setup();val page=controller.get()
             try{
                 page.confirmPower("restart","重启")
-                latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 val power=latest()
                 ConnectionManager.selectTarget(ctx,b.target)
                 waitFor{ConnectionManager.snapshot().connected && ConnectionManager.snapshot().port==b.target.port}
-                power.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                power.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor{page.consoleText.contains("连接已结束或电脑已切换")}
                 assertTrue(a.requests.none{it.optString("cmd")=="power"})
                 assertTrue(b.requests.none{it.optString("cmd")=="power"})
                 page.showClipboard()
-                waitFor{latest().isShowing && latest().getButton(AlertDialog.BUTTON_POSITIVE).text.toString()=="写回电脑"}
+                waitFor{latest().isShowing && latest().getButton(DialogInterface.BUTTON_POSITIVE).text.toString()=="写回电脑"}
                 val clipboard=latest()
                 ConnectionManager.selectTarget(ctx,a.target)
                 waitFor{ConnectionManager.snapshot().connected && ConnectionManager.snapshot().port==a.target.port}
                 val errors=page.consoleText.split("连接已结束或电脑已切换").size
-                clipboard.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                clipboard.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor{page.consoleText.split("连接已结束或电脑已切换").size>errors}
                 assertTrue(a.requests.none{it.optString("cmd")=="clip"})
                 assertTrue(b.requests.filter{it.optString("cmd")=="clip"}.all{it.optString("action")=="get"})

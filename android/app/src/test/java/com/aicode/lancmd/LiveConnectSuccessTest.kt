@@ -58,10 +58,7 @@ class LiveConnectSuccessTest {
         }
 
         val ctx = ApplicationProvider.getApplicationContext<Application>()
-        System.getenv("LANCMD_TEST_PAIR_KEY")?.let { key ->
-            ctx.getSharedPreferences("lancmd", 0).edit().putString("client_id", "jvm-live").commit()
-            Prefs.saveToken(ctx, "127.0.0.1", 47823, key)
-        }
+        useLiveTls()
         val seen = CopyOnWriteArrayList<State>()
         val listener = object : ConnectionManager.Listener {
             override fun onStatus(status: Status) { seen.add(status.state) }

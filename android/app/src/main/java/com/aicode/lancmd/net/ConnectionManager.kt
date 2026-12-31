@@ -55,7 +55,8 @@ object ConnectionManager {
         /** 连接超时（无响应），大概率是电脑防火墙拦了端口，UI 给出修复步骤。 */
         val needFirewallCheck: Boolean = false,
         val agentId: String = "",
-        val uuid: String = ""
+        val uuid: String = "",
+        val untrustedPin: String? = null
     ) {
         val connected: Boolean get() = state == State.CONNECTED
         val identity: String get() = uuid.ifBlank { agentId }
@@ -106,9 +107,7 @@ object ConnectionManager {
     fun snapshot(): Status = status
 
     /** 启动常驻自动连接；重复调用无副作用。 */
-    fun start(ctx: Context) = startLoop(ctx, null)
-
-    private fun startLoop(ctx: Context, replacePairing: Target?) = synchronized(controlLock) {
+    fun start(ctx: Context) = synchronized(controlLock) {
         appCtx = ctx.applicationContext
         if(switching)return@synchronized
         if (running) {
@@ -118,7 +117,7 @@ object ConnectionManager {
         running = true
         registerNetworkCallback()
         val previous=loopJob
-        loopJob = scope.launch { previous?.join();currentCoroutineContext().ensureActive();connectLoop(replacePairing) }
+        loopJob = scope.launch { previous?.join();currentCoroutineContext().ensureActive();connectLoop() }
     }
 
     /** 立即重试（跳过等待倒计时）。 */
@@ -147,7 +146,7 @@ object ConnectionManager {
     }
 
     /** Explicit foreground selection. Close/join the previous loop before committing a new target. */
-    fun selectTarget(context:Context,target:Target,replacePairing:Boolean=false):Boolean = synchronized(controlLock) {
+    fun selectTarget(context:Context,target:Target):Boolean = synchronized(controlLock) {
         require(target.host.isNotBlank() && target.host.length<=253 && target.host.none{it.isISOControl() || it.isWhitespace()} && target.port in 1..65535){"电脑地址或端口无效"}
         val ctx=context.applicationContext
         appCtx=ctx
@@ -155,7 +154,7 @@ object ConnectionManager {
         val active=client
         val sameIdentity=target.identity.isNotBlank() && status.connected && status.identity==target.identity
         val sameAddress=active?.host==target.host && (target.identity.isBlank() || target.identity==saved?.identity)
-        if(!replacePairing && active?.closed==false && active.port==target.port && (sameIdentity || sameAddress)) {
+        if(active?.closed==false && active.port==target.port && (sameIdentity || sameAddress)) {
             val verified=saved?.takeIf{it.host==active.host && it.port==active.port}
                 ?: Target(active.host,active.port,status.name.ifBlank{target.name},status.agentId.ifBlank{target.agentId},status.uuid)
             Prefs.selectTarget(ctx,verified)
@@ -177,7 +176,7 @@ object ConnectionManager {
                     Prefs.selectTarget(ctx,target)
                     reconnects=0
                     switching=false
-                    startLoop(ctx, target.takeIf { replacePairing })
+                    start(ctx)
                 }
             } catch(e:CancellationException){throw e}
             catch(e:Exception){synchronized(controlLock){
@@ -206,9 +205,7 @@ object ConnectionManager {
             }
             feature.connect(via = physicalNetwork())
             val expected = Prefs.target(ctx()) ?: throw IOException("连接记录已清除，请重新连接")
-            val token = Prefs.token(ctx(), expected, feature.host)
-            if (token.isBlank()) throw IOException("连接凭据丢失，请重新连接")
-            val hello = feature.handshake(Prefs.clientId(ctx()), deviceLabel(), token, expected.uuid, resumeOnly = true)
+            val hello = feature.handshake(expected.uuid)
             if (!hello.optBoolean("ok")) throw IOException(hello.optString("error", "无法连接电脑"))
             if (client !== origin || origin.closed ||
                 (expected.identity.isNotEmpty() && !sameMachine(expected, hello))) {
@@ -220,15 +217,15 @@ object ConnectionManager {
         }
     }
 
-    fun forget(ctx: Context) {
+    fun forget(ctx: Context) = synchronized(controlLock) {
+        stop()
         Prefs.forget(ctx)
         reconnects = 0
     }
 
     // ---------------------------------------------------------------- 主循环
 
-    private suspend fun connectLoop(replacePairing: Target?) {
-        var pendingReplacement = replacePairing
+    private suspend fun connectLoop() {
         val worker=currentCoroutineContext()[Job]!!
         fun update(next:Status)=publishConnection(worker,next)
         var fails = 0
@@ -252,10 +249,10 @@ object ConnectionManager {
             }
 
             val wanted = Target(target.host, target.port, target.name, target.agentId, target.uuid)
-            val phoneId = Prefs.clientId(ctx())
             update(
                 status.copy(
                     state = State.CONNECTING,
+                    untrustedPin = null,
                     name = target.name,
                     host = target.host,
                     port = target.port,
@@ -284,12 +281,7 @@ object ConnectionManager {
                         via = via
                     )
                     worker.ensureActive()
-                    val stored = Prefs.token(ctx(), wanted, candidate)
-                    // A foreground request is good for one handshake on this target.
-                    // A rejection, timeout or subsequent reconnect must never rotate keys.
-                    val replacing = pendingReplacement == wanted
-                    pendingReplacement = null
-                    val resp = candidateClient.handshake(phoneId, deviceLabel(), stored, wanted.uuid, replacing)
+                    val resp = candidateClient.handshake(wanted.uuid)
                     if (!resp.optBoolean("ok")) {
                         val msg = resp.optString("message")
                             .ifEmpty { resp.optString("error", "连接被拒绝") }
@@ -324,6 +316,7 @@ object ConnectionManager {
                         state = State.WAITING,
                         latencyMs = -1,
                         attempt = fails,
+                        untrustedPin = (err?.cause as? ClientTls.UnknownHost)?.pin,
                         message = if (timedOut) timeoutMessage(target) else buildFailureMessage(
                             err ?: IOException("无法连接 ${target.host}:${target.port}"),
                             target
@@ -352,10 +345,9 @@ object ConnectionManager {
             try {
                 synchronized(controlLock) {
                 worker.ensureActive()
-                Prefs.saveConnection(ctx(), verified, hs.optString("token"))
+                Prefs.saveTarget(ctx(), verified)
 
                 client = c
-                val paired = !hs.optBoolean("fresh") && hs.optString("token").isNotEmpty()
                 fails = 0
                 update(
                     Status(
@@ -365,7 +357,7 @@ object ConnectionManager {
                         port = verified.port,
                         agentId = verified.agentId,
                         uuid = verified.uuid,
-                        paired = paired,
+                        paired = true,
                         reconnects = reconnects
                     )
                 )
@@ -761,9 +753,8 @@ object ConnectionManager {
         }
     }
 
-    private fun deviceLabel(): String {
-        // Do not send the phone's manufacturer, model or user-assigned device name.
-        // The persistent client_id still identifies pairing and audit records.
-        return "LanCmd 手机"
+    internal fun tlsFactory(): javax.net.ssl.SSLSocketFactory {
+        val pins = Prefs.trustedHosts(ctx())
+        return ClientTls.factory(pins)
     }
 }

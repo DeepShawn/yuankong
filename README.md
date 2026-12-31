@@ -1,9 +1,21 @@
 # LanCmd — 局域网命令控制（安卓 → Windows）
 
 手机在同一个局域网下直接控制电脑：执行命令、查看屏幕和摄像头、发送消息和按键、管理磁盘文件、锁屏与剪贴板。
-电脑端由本机启动、停止接收服务；手机端开机即自动发现、**首次配对在电脑确认**、**掉线自动重连**。
+电脑端由本机启动和停止。手机与电脑首次互相授权，后续通过双向 TLS 自动重连。
 
-**未发布修复** · Windows 启动时忽略重启后被其他进程复用的旧进程号。安卓按电脑 UUID 保存凭据。若仍提示凭据不符，请更新双端，在手机「局域网电脑与历史 → 电脑列表 → 详情 → 重新配对」发起请求，核对手机编号后在电脑确认。有效凭据继续使用。下方 4.6.2 下载包尚未包含这些改动。
+**开发版变更**　Windows 接收端会识别失效的旧进程号。新认证与旧版本不兼容，升级时须同时更换两端并重新授权。新增可独立安装的 Miuix OS4 安卓版。下方 4.6.2 已发布的下载包尚未包含这些改动。
+
+### 首次授权
+
+1. 在手机的「电脑列表 → 连接密钥」选择「保存公钥文件」或「分享公钥文件」。Miuix 版也可以直接从工作台进入「连接密钥」。
+2. 在 Windows 打开 `Start.exe`，点「打开公钥目录」，将手机导出的 `.der` 文件放入 `%APPDATA%\LanCmd\authorized_keys\`。启动接收端后目录改动即时生效，无需执行导入命令。
+3. 在手机上选择电脑或手动输入地址，逐行核对手机与 Windows 面板显示的电脑指纹。完全一致再点「信任并连接」。以后自动验证，Windows 不会弹出配对确认。
+
+**只放入自己的手机公钥文件。** 目录里的每份有效手机证书都授予对应手机完整控制权限。文件只包含公开的 P-256 证书，手机私钥始终保存在 Android Keystore。文件名可改，需保留 `.der` 扩展名。每个安卓包和重装后的应用分别生成密钥。
+
+从目录中移走该手机的全部证书副本即可撤销授权。已发出的操作可能继续执行，下一条请求会被拒绝。也可以用 `.\LanCmdCtl.exe --list-keys` 查看双方指纹，用 `.\LanCmdCtl.exe --revoke-key <手机指纹>` 撤销指定手机。手机端在「连接密钥 → 管理电脑」移除已信任的指纹。
+
+电脑的 `%APPDATA%\LanCmd\host.pem` 包含私钥，请勿分享。重启、换 IP 和覆盖程序目录会保留电脑身份和授权目录。指纹意外变化时先取消连接，在电脑上核实原因后再信任。旧 `paired.json` 不再读取。
 
 **4.6.2** · 修复打包版应用冻结工作进程缺少脚本目录导致启动失败（此前会留下“冻结恢复未确认完成”并一直阻止本地升级）；本地升级不再被该残留状态永久卡住；应用中心新增「解除冻结锁定」。[查看升级说明](docs/releases/v4.6.2.md)
 
@@ -112,7 +124,9 @@
 - [下载 Windows 4.6.2 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/LanCmd-Windows-4.6.2.zip)
 - [下载 4.6.2 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/SHA256SUMS-4.6.2.txt)
 
-从 4.3.0 起，每个 Release 同时提供 TesseraUI 版 `LanCmd-<版本>.apk` 和 LiquidUI 版 `LanCmd-LiquidUI-<版本>.apk`。TesseraUI 版可覆盖安装现有 LanCmd。两版可同时安装，各自保存连接、设置和历史，并在应用内更新到对应版本。LiquidUI 版的首页导航、连接卡片与工具库使用 [DeepShawn/LiquidUI](https://github.com/DeepShawn/LiquidUI)，命令输入、共享画面和各项功能页由安卓原生组件承载。
+开发版的发布流程生成三个独立 APK。TesseraUI 使用 `LanCmd-<版本>.apk`，LiquidUI 使用 `LanCmd-LiquidUI-<版本>.apk`，Miuix OS4 使用 `LanCmd-Miuix-<版本>.apk`（`com.aicode.lancmd.miuix`）。三版可同时安装，各自检查同一变体的更新。每个包有独立的手机密钥，首次使用另一个包时，需要把该包导出的公钥文件也放进电脑的 `authorized_keys` 目录，并在手机上核对电脑指纹。
+
+Miuix OS4 版的工作台、控制台、工具库和各功能页都使用 Miuix 组件，包括菜单、输入框、日期与时间选择器、确认弹窗、传输进度和虚拟键盘。「外观主题」可预览深浅色与高对比度，点「应用」后保存。支持图形效果的设备默认开启玻璃模糊和平滑圆角，其他设备自动使用纯色背景与标准圆角。文件选择和权限授权仍由 Android 系统处理。
 
 - 首页「更多」进入录制与手势板，详见 [2.2.0 说明](docs/releases/v2.2.0.md)。录制遵循系统隐私权限和设备指示，不自动更改系统隐私设置。
 - 首页「U盘锁 / 设备」查看 USB 存储和 USB MTP/PTP 手机。可移动磁盘支持锁定、只读和恢复原策略；便携设备支持锁定和恢复。管理员接收端可修改策略或安全弹出设备，标准权限可查看。
@@ -123,7 +137,7 @@
 - 修复 Android 未知大小文件上传失败后的缓存残留，缓存复制期间支持取消。
 - 保留屏幕及摄像头 JPEG 预览、桌面消息、组合按键、文字输入和可视化文件管理。
 - 手机对外统一显示「LanCmd 手机」，保留原有设备 ID，不再发送手机型号或机名。
-- 新设备首次连接时，请在电脑核对手机编号并确认配对。摄像头访问提醒无需电脑确认，电脑端不弹窗；在手机上停止、断线或切换电脑即结束。停止接收服务可终止连接。
+- 首次连接请先按上方步骤互相授权。摄像头访问提醒与主连接使用相同的双向 TLS 认证。
 - Android 3.5.3 沿用 1.4.10 及之后版本签名，可覆盖安装；1.4.9 用户需要先卸载再安装。
 
 ```
@@ -185,25 +199,25 @@ ver
 - **开机自启**：`install_autostart.bat`，或在 `Start.exe` 里点「开机自启」
 
 通过 `Start.exe` 或 `LanCmdCtl.exe --stop` 可停止接收服务。画面与按键会话没有额外的本机确认窗口。
-配置与日志在 `%APPDATA%\LanCmd\`（`agent.json`、`agent.log`、`paired.json`）。
+配置与日志在 `%APPDATA%\LanCmd\`（`agent.json`、`agent.log`、`host.pem`、`authorized_keys\`）。
 
-首次登记和更换凭据需要在电脑上确认。请核对请求来源和手机显示的编号，只接受自己发起的请求。拒绝或 60 秒内未确认会保留原凭据。已配对设备自动验证重连。连接后手机可执行命令、管理文件、使用摄像头和控制屏幕。旧参数 `--auto-accept` / `--no-auto-accept` 不影响连接行为。
+仅本机管理员或接收端运行账户应能修改授权列表。授权后手机可以执行命令、访问文件、摄像头和桌面。
 
 ### 2. 手机端（Android 7.0+，arm64-v8a）
 
-从上方链接下载 `LanCmd-4.5.0.apk` 后安装：
+选择与电脑接收端配套的 Android 安装包。使用开发版时，请按照[首次授权](#首次授权)操作。下面以本地构建的 Miuix 调试包为例。
 
 ```bash
-adb install -r LanCmd-4.5.0.apk
+adb install -r android/app/build/outputs/apk/miuix/debug/app-miuix-debug.apk
 ```
 
-打开 App 自动扫描并连上唯一的那台电脑；有多台时弹列表让你选。
+更新时使用相同包名、相同签名的 APK，可以保留应用数据与本机密钥。卸载应用或清除应用数据后，请重新导出手机公钥，并从电脑移走旧公钥。
 
 ---
 
 ## 二、界面说明
 
-首页「外观主题」提供 12 种主题色、4 种深色背景，以及「瓷白」「暖纸」两种亮色背景。页面、弹窗、输入框、键盘和系统栏随选择更新，主题设置保存在手机。
+Miuix 版从「工作台 → 外观主题」进入设置。工作台显示电脑状态和常用工具，控制台保留输入草稿，工具库支持按分类或关键词查找功能。窄屏使用底部导航，宽屏使用侧栏。TesseraUI 和 LiquidUI 保留原有首页和外观设置。
 
 桌面页「运行中的桌面程序」可查看窗口标题、进程名和 PID，切换前台、最小化或正常关闭。文件管理菜单支持在电脑打开应用/文件/文件夹，手机预览文本、图片、ZIP 目录；ZIP 可解压到新文件夹，不覆盖目标，最多 2000 项、512 MB，不支持加密 ZIP 或 RAR/7z。
 
@@ -266,9 +280,9 @@ adb install -r LanCmd-4.5.0.apk
 | 网络恢复（切 Wi-Fi、重连热点） | `ConnectivityManager` 回调，跳过倒计时立刻重试 |
 | 心跳超时 | 每 20s ping，连续 3 次 10s 超时 → 主动断开触发重连；有命令执行中时暂停心跳判定 |
 | 电脑 IP 变化 | 每 3 次失败重新 UDP 广播，优先按 UUID 核对电脑，旧接收端使用 `agent_id` |
-| 新设备首次连接 | 在电脑确认后登记凭据 |
-| 已登记设备重连 | 使用保存的凭据验证，无需确认 |
-| 电脑端进程重启 | token 持久化在 `paired.json`，重连照旧无需确认 |
+| 新设备首次连接 | 将手机导出的 .der 文件放进电脑公钥目录，在手机上核对并信任电脑指纹 |
+| 已登记设备重连 | 双向 TLS 验证双方证书与私钥持有权 |
+| 电脑端进程重启 | 保留身份文件与证书目录即可自动重连 |
 
 ### 后台不掉线
 
@@ -501,32 +515,44 @@ cd windows && ./build_windows_exe.sh
 
 ## 六、构建（源码）
 
+先将 `ANDROID_HOME` 设为本机 Android SDK 的路径。只开发 Miuix OS4 版时，无需安装 Node.js 和 npm。在仓库根目录运行以下命令可以构建调试包，检查 Android API 兼容性，并验证 Miuix 页面和虚拟键盘。
+
 ```bash
 cd android
-export ANDROID_HOME=<你的 SDK>
-./gradlew :app:assembleTesseraRelease :app:assembleLiquidRelease
-./gradlew :app:testTesseraDebugUnitTest :app:testLiquidDebugUnitTest
+./gradlew :app:assembleMiuixDebug :app:lintMiuixDebug
+./gradlew :app:testMiuixDebugUnitTest --tests '*Miuix*Test' --tests '*KeyboardLayoutUiTest'
 ```
 
-本地签名通过 `android/keystore.properties` 指向私有密钥库，口令与密钥都不入库。
-构建和单元测试使用 JDK 21，应用字节码目标为 Java 17。Android SDK 需要 `platforms;android-36` 和 `build-tools;35.0.0`。LiquidUI 版还需要 Node.js 24 和 npm。Gradle 按锁定的依赖构建并打包本地界面，APK 可离线加载首页。产物分别位于 `app/build/outputs/apk/tessera/release/` 和 `app/build/outputs/apk/liquid/release/`。
-从首页右上角「外观主题」可选择浅色、深色、跟随系统和增强对比度。原生界面可选择拼贴、圆融或流韵。流韵在不满足要求的设备上使用圆融。
+调试包位于 `app/build/outputs/apk/miuix/debug/app-miuix-debug.apk`，测试截图位于 `app/build/ui-previews/`。界面组件放在 `app/src/miuix/`，可参照 [Miuix Skills](https://github.com/compose-miuix-ui/miuix-skills) 的 OS4 规范和项目锁定的 Miuix 版本开发。
+
+要构建和测试全部三个版本，在 `android/` 下运行以下命令。
+
+```bash
+./gradlew :app:assembleTesseraRelease :app:assembleLiquidRelease :app:assembleMiuixRelease
+./gradlew :app:testTesseraDebugUnitTest :app:testLiquidDebugUnitTest :app:testMiuixDebugUnitTest
+```
+
+没有测试接收端或未设置 `LANCMD_TEST_TLS_DIR` 时，依赖真实连接的用例会跳过。要覆盖这些用例，可在 Linux 上从仓库根目录运行 `export RUNNER_TEMP="$(mktemp -d)"`，再执行 [Android 工作流](.github/workflows/android-release.yml) 中 `Test Android with a live receiver` 的 Bash 脚本。脚本使用临时证书和回环接收端运行三版测试，避免改动日常使用的公钥和信任记录。
+
+本地签名通过 `android/keystore.properties` 指向私有密钥库，口令与密钥都不入库。未配置签名时，Release APK 为未签名文件，直接安装请使用调试包。
+构建和单元测试使用 JDK 21，应用字节码目标为 Java 17。Android SDK 需要 `platforms;android-37.2` 和 `build-tools;37.0.0`。LiquidUI 版还需要 Node.js 24 和 npm。Gradle 按锁定的依赖构建并打包本地界面，APK 可离线加载首页。构建产物位于 `app/build/outputs/apk/<界面>/<构建类型>/`，界面目录为 `tessera`、`liquid` 或 `miuix`。
+
+发布前会检查 Miuix 组件、Tessera 组件和 LiquidUI 网页资源的打包范围。
 
 配置仓库 Actions Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
 `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。维护此项目的发布应沿用 1.4.10 的密钥；独立分发可使用自己的密钥。
 可在有 Secrets 管理权限的环境中运行 `python3 tools/import_signing_secrets.py --keystore <私有JKS路径> --properties <私有配置路径>`，脚本通过 GitHub CLI 加密写入，不输出密钥或口令。
-在 Actions 中运行 **Android signed APK**，或推送与应用版本一致的 `v*` 标签，会生成两个已签名 APK 和校验文件。工作流运行两版 Android 测试，核对包名、版本与证书指纹，并在构建后清理临时密钥。
-**Windows feature checks** 运行 Windows 原生回归并构建完整 Windows ZIP。发布工作流校验同一标签提交上的两个 APK、Windows ZIP 和相应测试结果，再把三个安装包和 SHA-256 文件上传到同一 Release。
+在 Actions 中运行 **Android signed APK**，或推送与应用版本一致的 `v*` 标签，会生成三个已签名 APK 和校验文件。工作流运行三版 Android 测试，核对包名、版本与证书指纹，并在构建后清理临时密钥。
+**Windows feature checks** 运行 Windows 原生回归并构建完整 Windows ZIP。发布工作流校验同一标签提交上的三个 APK、Windows ZIP 和相应测试结果，再把四个安装包和 SHA-256 文件上传到同一 Release。
 
-**ABI**　两种 APK 的发布构建都面向 arm64-v8a，最低支持 Android 7.0。
+**ABI**　三种 APK 的发布构建都面向 arm64-v8a，最低支持 Android 7.0。
 
-电脑端 Python 逻辑只依赖标准库；屏幕与摄像头需要编译 `capture.cpp` 或使用完整 Windows 包。验证协议：
+从源码运行接收端需要安装依赖。以下测试使用隔离的本地证书和回环地址。
 
 ```bash
-python3 windows/lan_command_agent.py --console   # 终端 A
-python3 tools/test_client.py 127.0.0.1          # 基础功能（10 项）
-python3 tools/test_transfer.py 127.0.0.1        # 分块传输 + 进程管理（25 项）
-python3 tools/test_reconnect.py 127.0.0.1 8     # 断线重连（8 轮 RST 风暴）
+python3 -m pip install -r windows/requirements.txt
+python3 -m unittest discover -s tools -p test_pairing.py -v
+python3 -m unittest discover -s tools -p test_agent_startup.py -v
 python3 -m unittest discover -s tools -p test_remote_features.py -v
 python3 -m unittest discover -s tools -p test_file_operations.py -v
 ```
@@ -537,20 +563,23 @@ python3 -m unittest discover -s tools -p test_file_operations.py -v
 
 ```
 lan-cmd/
-├── android/                       安卓工程（Kotlin + Compose + TesseraUI）
+├── android/                       安卓工程（Kotlin + Compose）
 │   ├── app/src/main/java/com/aicode/lancmd/
 │   │   ├── LanCmdApp.kt           Application 级启动（Activity 重建不断连）
 │   │   ├── LanCmdService.kt       前台常驻服务，防后台冻结
 │   │   ├── MainActivity.kt        控制台界面与全部功能面板
 │   │   ├── ProcessDialog.kt       进程管理 GUI（搜索/排序/多选/结束）
-│   │   ├── Prefs.kt               设备 ID、上次电脑、连接凭据、上传目录
+│   │   ├── Prefs.kt               上次电脑、信任的电脑指纹、上传目录
 │   │   └── net/
 │   │       ├── ConnectionManager.kt  连接状态机：发现→握手→心跳→退避重连
 │   │       ├── FileTransfer.kt       分块上传下载 + 进度与取消
 │   │       ├── AgentClient.kt        单条长连接与请求匹配
 │   │       ├── Discovery.kt          UDP 广播发现
 │   │       └── Protocol.kt           常量与路径工具
-│   └── app/src/test/              路径单测 + 跨语言协议/重连集成测试
+│   ├── app/src/miuix/             Miuix OS4 组件、界面与主题资源
+│   ├── app/src/classic/           TesseraUI 和 LiquidUI 共用的界面组件与资源
+│   ├── liquid-ui/                 LiquidUI 首页资源
+│   └── app/src/test/              跨界面单测与协议、重连集成测试
 ├── windows/
 │   ├── lan_command_agent.py       接收端与看护线程
 │   ├── remote_features.py         会话、消息与输入逻辑
@@ -618,8 +647,8 @@ lan-cmd/
   局域网流量仍可能被劫持，需要在 VPN 里配置绕过规则。
 - **热点模式下手机走移动数据会失效**：连电脑热点时手机通常没有互联网，属正常现象；
   如果系统自动切回移动数据，会连不上，需要在 Wi-Fi 设置里关掉“自动切换”。
-- **传输未加密**：连接凭据和会话内容经明文 TCP 传输。仅在可信局域网使用，不应直接暴露到公网。
-- 重连时通过一次性随机数验证已登记设备。需要撤销访问时，在电脑上停止接收端并运行 `LanCmdCtl.exe --reset-pairing`。
+- TCP 控制与文件传输要求双向 TLS。UDP 发现仍为明文，只在可信网络内使用。
+- 需要撤销访问时按上方的「首次授权」说明操作。
 - 截屏、锁屏、剪贴板、开关机走 Windows API，只在 Windows 接收端生效；
   `sh` 模式是给 Linux/macOS 上跑同一份接收端调试用。
 - 前台服务保活不等于“永不掉线”：系统极端省电、强制停止 App、断网都会断开，
@@ -631,9 +660,9 @@ lan-cmd/
 |---|---|
 | App 一直转圈找不到电脑 | 确认同一 Wi-Fi；关路由器 AP 隔离；防火墙放行 `pythonw.exe` 的 47823/47824；手动输 IP |
 | 显示“已掉线，自动重连中”不动 | 电脑端是否在跑（`status.bat`）；点浮层「立即重连」或测延迟 |
-| 连接被拒绝并提示凭据无效 | 更新双端，在电脑列表打开目标电脑「详情 → 重新配对」，核对手机编号后在电脑确认。无需清除其他设备记录 |
+| 双向认证失败 | 更新双端，检查设备时钟，核对手机和电脑指纹以及授权列表 |
 | Windows 面板显示启动失败 | 检查完整解压目录，查看 `%APPDATA%\LanCmd\launcher.log` 最后几行及 `agent.log`，记录退出码。不要删除 `paired.json` 或 `uuid` |
 | 连接被拒绝 | 检查接收服务是否启动，以及 IP、端口和防火墙配置 |
 | 命令乱码 | 中文 Windows 的 GBK 已多级解码；仍乱码时切 PowerShell 模式 |
 | 后台常驻通知烦 | `⋮` →「关闭后台常驻」 |
-| 想彻底重置 | 手机 `⋮` → 清除连接记录；电脑 `python lan_command_agent.py --reset-pairing` |
+| 想撤销所有授权 | 手机清除连接记录，在电脑逐个撤销已授权的手机 |

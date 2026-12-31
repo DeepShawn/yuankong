@@ -54,3 +54,6 @@ __declspec(dllexport) int panel_request_admin(int approve)
     if (argv) LocalFree(argv);
     return result == approve && shell_calls == 1 && destroyed == approve && valid && wcscmp(requested_verb, L"runas") == 0;
 }
+
+__declspec(dllexport) int panel_fingerprint(wchar_t *out) { return host_fingerprint(out); }
+__declspec(dllexport) int panel_key_dir(wchar_t *out) { return public_key_dir(out); }

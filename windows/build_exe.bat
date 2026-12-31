@@ -10,7 +10,7 @@ echo.
 where python >nul 2>nul
 if errorlevel 1 (
     echo [X] Python not found.
-    echo     Install Python 3.8+ from https://www.python.org/downloads/
+    echo     Install Python 3.11 from https://www.python.org/downloads/
     echo     and tick "Add python.exe to PATH" during install.
     pause
     exit /b 1
@@ -41,7 +41,7 @@ if not exist LanCmdCapture.exe (
 
 echo.
 echo [1/3] Installing PyInstaller ...
-python -m pip install --upgrade pyinstaller
+python -m pip install --upgrade pyinstaller -r requirements.txt
 if errorlevel 1 (
     echo [X] pip install failed. Try a mirror:
     echo     python -m pip install pyinstaller -i https://pypi.tuna.tsinghua.edu.cn/simple

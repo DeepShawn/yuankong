@@ -1,12 +1,12 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -30,7 +30,6 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.Closeable
 import java.io.File
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(org.robolectric.RobolectricTestRunner::class)
@@ -47,7 +46,7 @@ class MultiSelectUiTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
     private fun all(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-    private fun latest()=ShadowDialog.getLatestDialog() as AlertDialog
+    private fun latest()=ShadowDialog.getLatestDialog() as WorkspaceDialog
     private fun waitFor(check:()->Boolean) {
         val end=System.currentTimeMillis()+8000
         while(System.currentTimeMillis()<end){shadowOf(Looper.getMainLooper()).idle();if(check())return;Thread.sleep(10)}
@@ -73,9 +72,9 @@ class MultiSelectUiTest {
             preview(root,"file-multiselect")
             for((label,operation) in listOf("复制" to "copy","移动" to "move")) {
                 a.beginBatch(operation)
-                waitFor { latest().getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled==true }
-                latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick();shadowOf(Looper.getMainLooper()).idle()
-                val confirmation=latest();confirmation.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                waitFor { latest().getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled==true }
+                latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick();shadowOf(Looper.getMainLooper()).idle()
+                val confirmation=latest();confirmation.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor { stub.requests.any { it.optString("action")=="create" && it.optString("operation")==operation } && a.note.startsWith("$label：成功 1，失败 1") && !a.operationsBusy }
                 assertFalse(confirmation.isShowing)
                 val q=stub.requests.last { it.optString("action")=="create" }
@@ -102,7 +101,7 @@ class MultiSelectUiTest {
             page.confirmTerminateMany(page.shown.map { JSONObject(it.toString()) })
             shadowOf(Looper.getMainLooper()).idle();val confirmation=latest()
             assertFalse(stub.requests.any { it.optString("action")=="terminate" })
-            confirmation.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            confirmation.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { page.note.contains("成功 2，失败 1，跳过/未执行 1") }
             assertFalse(confirmation.isShowing)
             val ended=stub.requests.filter { it.optString("action")=="terminate" }
@@ -169,7 +168,7 @@ class MultiSelectUiTest {
             )
             shadowOf(Looper.getMainLooper()).idle();val confirmation=latest()
             assertFalse(stub.requests.any { it.optString("action")=="force_disconnect" })
-            confirmation.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            confirmation.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { !page.busy && !page.connectionSupported }
             assertFalse(confirmation.isShowing)
             assertEquals(1,stub.requests.count { it.optString("action")=="force_disconnect" })
@@ -177,7 +176,7 @@ class MultiSelectUiTest {
         }
     }
     private class Stub:Closeable {
-        private val server=ServerSocket(0);private val client=AgentClient("127.0.0.1",server.localPort)
+        private val server=testTlsServer();private val client=AgentClient("127.0.0.1",server.localPort)
         val requests=CopyOnWriteArrayList<JSONObject>();var version="2.7.0";var reused=false;private var job:JSONObject?=null
         private val worker=Thread {
             try { server.accept().use { socket->

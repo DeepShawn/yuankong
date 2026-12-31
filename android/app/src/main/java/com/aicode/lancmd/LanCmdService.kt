@@ -130,7 +130,7 @@ class LanCmdService : Service(), ConnectionManager.Listener {
     /** Android 16 起带任务移除后仍尽量重建常驻服务。 */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        if (!isRunning) return
+        if (!isRunning || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         try {
             startForegroundService(Intent(applicationContext, LanCmdService::class.java))
         } catch (_: Throwable) {

@@ -1,5 +1,6 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -10,7 +11,6 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.PointerIcon
 import android.view.View
-import androidx.appcompat.app.AlertDialog
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +36,6 @@ import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
-import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -339,15 +338,7 @@ class DesktopUiTest {
             val virtual = activity.findViewById<VirtualKeyboard>(R.id.desktopVirtualKeyboard)
             assertTrue("Expanded keyboard must be laid out", virtual.height > 0)
             for(label in listOf("退格","删除")) {
-                fun buttons(view:View):List<com.google.android.material.button.MaterialButton> = when(view) {
-                    is com.google.android.material.button.MaterialButton->listOf(view)
-                    is android.view.ViewGroup->(0 until view.childCount).flatMap{buttons(view.getChildAt(it))}
-                    else->emptyList()
-                }
-                val key=buttons(virtual).single{it.text==label}
-                val bounds=android.graphics.Rect();key.getDrawingRect(bounds);virtual.offsetDescendantRectToMyCoords(key,bounds)
-                assertTrue("Bottom editing key must not be clipped: $label $bounds / ${virtual.height}",bounds.bottom<=virtual.height)
-                key.performClick()
+                pressVisibleVirtualKey(virtual, label)
             }
             waitUntil{stub.requests.any{it.second.optString("cmd")=="input" && it.second.optJSONArray("keys")?.optString(0)=="BACKSPACE"}
                 && stub.requests.any{it.second.optString("cmd")=="input" && it.second.optJSONArray("keys")?.optString(0)=="DELETE"}}
@@ -476,11 +467,11 @@ class DesktopUiTest {
             waitUntil { activity.localPauseEnabled }
             activity.changeLocalInput()
             shadowOf(Looper.getMainLooper()).idle()
-            val confirmation = ShadowDialog.getLatestDialog() as AlertDialog
+            val confirmation = ShadowDialog.getLatestDialog() as WorkspaceDialog
             assertFalse(stub.requests.any { it.second.optString("action") == "pause" })
-            assertEquals("开始暂停（手动解除）", confirmation.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
-            assertEquals(View.GONE, confirmation.getButton(AlertDialog.BUTTON_NEUTRAL).visibility)
-            confirmation.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            assertEquals("开始暂停（手动解除）", confirmation.getButton(DialogInterface.BUTTON_POSITIVE).text.toString())
+            assertFalse(confirmation.hasButton(DialogInterface.BUTTON_NEUTRAL))
+            confirmation.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitUntil { activity.localPauseLabel == "恢复本机输入" }
             val request = stub.requests.single { it.second.optString("action") == "pause" }.second
             assertEquals(0, request.getInt("seconds"))
@@ -544,7 +535,7 @@ class DesktopUiTest {
     }
 
     private class Stub(private val pointerSupported: Boolean = true, private val localSupported: Boolean = false, private val nativeTouchSupported:Boolean=true, private val touchReady:Boolean=true,private val holdSupported:Boolean=true) : Closeable {
-        private val server = ServerSocket(0)
+        private val server = testTlsServer()
         private val clients = CopyOnWriteArrayList<Socket>()
         private val workers = CopyOnWriteArrayList<Thread>()
         val requests = CopyOnWriteArrayList<Pair<Int, JSONObject>>()
@@ -570,7 +561,7 @@ class DesktopUiTest {
                                     val request = JSONObject(line); requests.add(connection to request)
                                     val result = JSONObject().put("ok", true).put("id", request.getInt("id"))
                                     when (request.optString("cmd")) {
-                                        "hello" -> result.put("agent_id", "desktop-test").put("token", "2".repeat(32))
+                                        "hello" -> result.put("agent_id", "desktop-test").put("pairing", 3)
                                         "capabilities" -> result.put("features", JSONArray(listOf("screen", "input") + (if(nativeTouchSupported)listOf("native_touch")else emptyList()) + (if(holdSupported)listOf("native_touch_hold")else emptyList()) + (if (pointerSupported) listOf("pointer") else emptyList()) + (if (localSupported) listOf("local_input", "touch_pause") else emptyList())))
                                         "touch" -> result.put("api",if(touchReady)"InjectTouchInput" else "unavailable").put("max_contacts",10).put("active",0)
                                         "local_input" -> {
@@ -593,7 +584,7 @@ class DesktopUiTest {
 
         fun install() {
             val app = RuntimeEnvironment.getApplication()
-            Prefs.saveConnection(app, Target(base.host, base.port, "测试电脑", "desktop-test"), "2".repeat(32))
+            Prefs.saveTarget(app, Target(base.host, base.port, "测试电脑", "desktop-test"))
             runBlocking { withContext(Dispatchers.IO) { base.connect() } }
             ConnectionManager::class.java.getDeclaredField("client").apply { isAccessible = true }.set(ConnectionManager, base)
         }

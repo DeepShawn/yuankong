@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.View
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.aicode.lancmd.net.AgentClient
@@ -33,7 +34,6 @@ import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.GraphicsMode
 import java.io.Closeable
 import java.io.File
-import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -121,6 +121,9 @@ class CameraAndKernelTest {
         try {
             Receiver().use { receiver ->
                 val page = controller.get()
+                if (BuildConfig.FLAVOR == "miuix") {
+                    compose.onNodeWithContentDescription("控制台").performClick()
+                }
                 page.shell = "diagnostics"
                 page.commandLine = "existing draft"
                 page.diagnosticDraft = "ver\nunknown"
@@ -200,7 +203,7 @@ class CameraAndKernelTest {
     }
 
     private inner class Receiver(val deny: Boolean = false) : Closeable {
-        private val server = ServerSocket(0)
+        private val server = testTlsServer()
         val requests = CopyOnWriteArrayList<JSONObject>()
         private val sockets = CopyOnWriteArrayList<Socket>()
         @Volatile var featureClosed = false
@@ -215,7 +218,7 @@ class CameraAndKernelTest {
                 }
             }.apply { isDaemon = true; start() }
             primary.connect()
-            Prefs.saveConnection(app, Target(primary.host, primary.port, "Test", "test"), "1".repeat(32))
+            Prefs.saveTarget(app, Target(primary.host, primary.port, "Test", "test"))
             ConnectionManager::class.java.getDeclaredField("client").apply { isAccessible = true }.set(ConnectionManager, primary)
         }
 
@@ -229,7 +232,7 @@ class CameraAndKernelTest {
                     requests.add(q)
                     val response = JSONObject().put("ok", true).put("id", q.getInt("id"))
                     when (q.getString("cmd")) {
-                        "hello" -> response.put("agent_id", "test").put("token", "1".repeat(32))
+                        "hello" -> response.put("agent_id", "test").put("pairing", 3)
                         "kernel_stats" -> response.put("stats", JSONObject().put("uptime_s", 90061)
                             .put("page_bytes", 4096).put("version", "10.0.26100")
                             .put("physical_bytes", 16L shl 30).put("available_bytes", 8L shl 30).put("cache_bytes", 1L shl 30)

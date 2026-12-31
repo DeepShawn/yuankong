@@ -1,11 +1,10 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
 import kotlinx.coroutines.*
@@ -22,7 +21,6 @@ import org.robolectric.annotation.*
 import org.robolectric.shadows.ShadowDialog
 import java.io.Closeable
 import java.io.IOException
-import java.net.ServerSocket
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -48,13 +46,13 @@ class ForceDeleteUiTest {
         while(System.currentTimeMillis()<end) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)); if(check())return; Thread.sleep(10) }
         fail("强制删除界面未更新")
     }
-    private fun latest() = ShadowDialog.getLatestDialog() as AlertDialog
+    private fun latest() = ShadowDialog.getLatestDialog() as WorkspaceDialog
     private fun all(view:View):List<View> = listOf(view) + if(view is ViewGroup)(0 until view.childCount).flatMap { all(view.getChildAt(it)) } else emptyList()
     private fun start(page:StorageActivity) {
         waitFor { page.visible.isNotEmpty() }
         page.act("强制删除", page.visible.first())
         shadowOf(Looper.getMainLooper()).idle()
-        latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     }
 
     @Test fun occupiedFileShowsRealApplicationAndNeedsASecondExplicitConfirmation() {
@@ -65,10 +63,10 @@ class ForceDeleteUiTest {
                 assertFalse(stub.requests.any { it.optString("action")=="confirm_force_delete" })
                 page.confirmForceDelete(); shadowOf(Looper.getMainLooper()).idle()
                 val confirmation=latest()
-                val text=all(confirmation.window!!.decorView).filterIsInstance<TextView>().joinToString { it.text.toString() }
+                val text=confirmation.renderedText()
                 assertTrue(text.contains("Document editor")); assertTrue(text.contains("C:\\apps\\editor.exe"))
                 assertTrue(text.contains("未保存内容可能丢失"))
-                confirmation.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                confirmation.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor { !page.operationsBusy && page.note.startsWith("强制删除：成功 1") }
                 val command=stub.requests.single { it.optString("action")=="confirm_force_delete" }
                 assertEquals("approval-1",command.getString("confirmation_id")); assertTrue(command.getBoolean("confirm_data_loss"))
@@ -109,7 +107,7 @@ class ForceDeleteUiTest {
                 start(page); waitFor { page.transferText.contains("等待在手机上确认") }
                 val scheduled=stub.requests.single { it.optString("cmd")=="file_schedule" && it.optString("action")=="add" }
                 assertEquals(12,scheduled.getInt("delay")); assertEquals("force_delete",scheduled.getJSONObject("params").getString("operation"))
-                page.confirmForceDelete(); shadowOf(Looper.getMainLooper()).idle(); latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                page.confirmForceDelete(); shadowOf(Looper.getMainLooper()).idle(); latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor { !page.operationsBusy }
                 assertEquals(1,stub.requests.count { it.optString("cmd")=="file_schedule" && it.optString("action")=="add" })
                 assertEquals(1,stub.requests.count { it.optString("cmd")=="file_jobs" && it.optString("action")=="confirm_force_delete" })
@@ -119,7 +117,7 @@ class ForceDeleteUiTest {
 
     private class Stub(private val supported:Boolean=true):Closeable {
         val requests=CopyOnWriteArrayList<JSONObject>()
-        private val server=ServerSocket(0); private val client=AgentClient("127.0.0.1",server.localPort)
+        private val server=testTlsServer(); private val client=AgentClient("127.0.0.1",server.localPort)
         private var job:JSONObject?=null
         private fun makeJob():JSONObject = JSONObject().put("id","force-job").put("operation","force_delete")
             .put("status","needs_confirmation").put("confirmation_id","approval-1")

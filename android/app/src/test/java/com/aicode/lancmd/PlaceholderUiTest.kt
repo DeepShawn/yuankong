@@ -1,5 +1,6 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
@@ -7,7 +8,6 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import androidx.appcompat.app.AlertDialog
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +31,6 @@ import org.robolectric.shadows.ShadowDialog
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(org.robolectric.RobolectricTestRunner::class)
@@ -52,8 +51,8 @@ class PlaceholderUiTest {
         fail("UI did not settle")
     }
     private fun all(view:View):List<View> = listOf(view)+if(view is ViewGroup)(0 until view.childCount).flatMap { all(view.getChildAt(it)) } else emptyList()
-    private fun latest()=ShadowDialog.getLatestDialog() as AlertDialog
-    private fun choose(index:Int) { latest().listView.performItemClick(null,index,index.toLong());shadowOf(Looper.getMainLooper()).idle() }
+    private fun latest()=ShadowDialog.getLatestDialog() as WorkspaceDialog
+    private fun choose(index:Int) { latest().clickPanelRow(index);shadowOf(Looper.getMainLooper()).idle() }
     private fun render(view:View,name:String) {
         view.measure(View.MeasureSpec.makeMeasureSpec(411,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(891,View.MeasureSpec.EXACTLY));view.layout(0,0,411,891)
         val bitmap=Bitmap.createBitmap(411,891,Bitmap.Config.ARGB_8888);view.draw(Canvas(bitmap))
@@ -78,10 +77,10 @@ class PlaceholderUiTest {
             page.sizeText="500"
             page.confirmCreate();shadowOf(Looper.getMainLooper()).idle()
             assertFalse(stub.requests.any { it.optString("action")=="create" })
-            latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();shadowOf(Looper.getMainLooper()).idle()
+            latest().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();shadowOf(Looper.getMainLooper()).idle()
             assertFalse(stub.requests.any { it.optString("action")=="create" })
             page.confirmCreate();shadowOf(Looper.getMainLooper()).idle()
-            latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { page.items.any { it.canCancel } && !page.busy }
             val request=stub.requests.single { it.optString("action")=="create" }
             assertEquals(500_000_000_000L,request.getLong("size"));assertEquals("E:\\LanCmd-placeholder.dat",request.getString("path"))
@@ -102,7 +101,7 @@ class PlaceholderUiTest {
             assertEquals(1,page.modeIndex)
             waitFor { !page.busy }
             page.confirmCreate();shadowOf(Looper.getMainLooper()).idle()
-            latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { stub.requests.any { it.optString("action")=="create" } }
             assertEquals("fast",stub.requests.single { it.optString("action")=="create" }.getString("mode"))
             controller.pause().stop().destroy()
@@ -123,7 +122,7 @@ class PlaceholderUiTest {
             // confirmation is open, even after its next scheduled poll.
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1700))
             assertEquals(reads,stub.requests.count { it.optString("cmd")=="placeholders" })
-            latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             try { waitFor { page.note.contains("旧版不支持稳定模式") } }
             catch(error:Throwable) { throw AssertionError("状态=${page.note}；RPC=${stub.requests}",error) }
             assertFalse(stub.requests.any { it.optString("action")=="create" })
@@ -184,17 +183,17 @@ class PlaceholderUiTest {
             waitFor { storage.visible.any { it.optString("name")=="reserve.dat" } }
             fun select(force:Boolean) {
                 storage.usbActions();shadowOf(Looper.getMainLooper()).idle();choose(if(force)1 else 0)
-                waitFor { latest().listView?.adapter?.count==1 };choose(0)
+                waitFor { latest().choiceLabels().size==1 };choose(0)
             }
             select(false);assertFalse(stub.requests.any { it.optString("action")=="eject" })
-            latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();shadowOf(Looper.getMainLooper()).idle()
-            select(false);latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            latest().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();shadowOf(Looper.getMainLooper()).idle()
+            select(false);latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { stub.requests.count { it.optString("cmd")=="ls" }>=2 }
             assertEquals("USBSTOR\\TEST",stub.requests.single { it.optString("action")=="eject" }.getString("device_id"))
             assertFalse(stub.requests.any { it.optString("action")=="force_disconnect" })
             select(true);assertFalse(stub.requests.any { it.optString("action")=="force_disconnect" })
-            assertEquals("仍然强制断开",latest().getButton(AlertDialog.BUTTON_POSITIVE).text)
-            latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            assertEquals("仍然强制断开",latest().getButton(DialogInterface.BUTTON_POSITIVE).text)
+            latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { stub.requests.any { it.optString("action")=="force_disconnect" } }
             val forced=stub.requests.single { it.optString("action")=="force_disconnect" }
             assertTrue(forced.getBoolean("confirm_data_loss"));assertEquals("USBSTOR\\TEST",forced.getString("device_id"))
@@ -210,7 +209,7 @@ class PlaceholderUiTest {
             )
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse(stub.requests.any { it.optString("action")=="restore_connection" })
-            latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { stub.requests.any { it.optString("action")=="restore_connection" } }
             assertEquals("USBSTOR\\TEST",stub.requests.single { it.optString("action")=="restore_connection" }.getString("device_id"))
             devices.pause().stop().destroy()
@@ -221,8 +220,8 @@ class PlaceholderUiTest {
             first.install();val controller=Robolectric.buildActivity(StorageActivity::class.java).setup();val page=controller.get()
             waitFor { page.visible.any { it.optString("name")=="reserve.dat" } }
             page.usbActions();shadowOf(Looper.getMainLooper()).idle();choose(1)
-            waitFor { latest().listView?.adapter?.count==1 };choose(0)
-            second.install();latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            waitFor { latest().choiceLabels().size==1 };choose(0)
+            second.install();latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { page.note.contains("电脑连接已改变") }
             assertFalse((first.requests+second.requests).any { it.optString("action")=="force_disconnect" })
             controller.pause().stop().destroy()
@@ -236,7 +235,7 @@ class PlaceholderUiTest {
             activity.act("删除",JSONObject().put("name","reserve.dat").put("dir",false))
             shadowOf(Looper.getMainLooper()).idle();val confirmation=latest()
             assertFalse(stub.requests.any { it.optString("cmd")=="rm" })
-            confirmation.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            confirmation.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { activity.note.contains("删除完成") }
             assertFalse(confirmation.isShowing)
             assertEquals("E:\\reserve.dat",stub.requests.single { it.optString("cmd")=="rm" }.getString("path"))
@@ -245,7 +244,7 @@ class PlaceholderUiTest {
     }
 
     private class Stub:Closeable {
-        private val server=ServerSocket(0);private val client=AgentClient("127.0.0.1",server.localPort)
+        private val server=testTlsServer();private val client=AgentClient("127.0.0.1",server.localPort)
         val requests=CopyOnWriteArrayList<JSONObject>();@Volatile var jobState="";@Volatile var slowCancel=false;var supportsModes=true;private var disconnected=false
         private val worker=Thread {
             try { server.accept().use { socket->

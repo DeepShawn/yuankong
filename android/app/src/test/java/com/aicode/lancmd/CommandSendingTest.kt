@@ -23,7 +23,6 @@ import org.robolectric.annotation.ConscryptMode
 import java.io.BufferedWriter
 import java.io.Closeable
 import java.io.IOException
-import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -34,7 +33,7 @@ import java.util.concurrent.TimeUnit
 class CommandSendingTest {
     /** Real TCP frames; enforce Android's main-thread network restriction on the JVM. */
     private class Agent(private val responseGate: CountDownLatch? = null) : Closeable {
-        private val server = ServerSocket(0)
+        private val server = testTlsServer()
         val received = CopyOnWriteArrayList<JSONObject>()
         val receivedRequest = CountDownLatch(1)
         val client = AgentClient("127.0.0.1", server.localPort)

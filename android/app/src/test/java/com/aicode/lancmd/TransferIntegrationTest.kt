@@ -36,9 +36,10 @@ class TransferIntegrationTest {
     fun chunkedUploadAndDownloadRoundTrip() = runBlocking {
         assumeTrue("接收端未运行，跳过", reachable())
         val c = AgentClient("127.0.0.1", TCP_PORT)
+        useLiveTls()
         c.connect()
         try {
-            val hs = c.handshake("jvm-transfer", "JUnit", System.getenv("LANCMD_TEST_PAIR_KEY").orEmpty())
+            val hs = c.handshake()
             assertTrue("握手应成功", hs.optBoolean("ok"))
 
             val dir = System.getProperty("java.io.tmpdir") + "/lancmd-jvm-" + System.nanoTime()
@@ -124,9 +125,10 @@ class TransferIntegrationTest {
     fun processListAndGuard() = runBlocking {
         assumeTrue("接收端未运行，跳过", reachable())
         val c = AgentClient("127.0.0.1", TCP_PORT)
+        useLiveTls()
         c.connect()
         try {
-            val hs = c.handshake("jvm-ps", "JUnit", System.getenv("LANCMD_TEST_PAIR_KEY").orEmpty())
+            val hs = c.handshake()
             assertTrue(hs.optBoolean("ok"))
 
             val ps = c.call("ps")

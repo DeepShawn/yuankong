@@ -31,6 +31,7 @@
 #define ID_QUIT     2007
 #define ID_FIREWALL 2008
 #define ID_ADMIN    2009
+#define ID_KEYS     2010
 #define TIMER_REFRESH 1
 #define WM_APP_FWCHECK  (WM_APP + 1)
 #define WM_APP_ADMINSTART (WM_APP + 2)
@@ -41,6 +42,7 @@ static HWND g_btn_start = NULL;
 static HWND g_btn_stop = NULL;
 static HWND g_btn_auto = NULL;
 static HWND g_btn_admin = NULL;
+static HWND g_fingerprint = NULL;
 static HFONT g_font = NULL;
 static HFONT g_font_bold = NULL;
 static wchar_t g_dir[MAX_PATH];
@@ -341,6 +343,37 @@ static DWORD WINAPI fw_thread(LPVOID param)
     return 0;
 }
 
+/* Display the same four rows as the phone. The panel never reads host.pem. */
+static int host_fingerprint(wchar_t *out)
+{
+    const wchar_t *profile = _wgetenv(L"APPDATA");
+    wchar_t path[MAX_PATH];
+    if (!profile || !*profile || wcslen(profile) + 24 >= MAX_PATH) return 0;
+    swprintf(path, MAX_PATH, L"%ls\\LanCmd\\host.sha256", profile);
+    FILE *f = _wfopen(path, L"rb");
+    if (!f) return 0;
+    char pin[66] = {0};
+    size_t n = fread(pin, 1, 65, f);
+    fclose(f);
+    if (n != 64 || strspn(pin, "0123456789abcdef") != 64) return 0;
+    for (int i = 0; i < 64; ++i) {
+        if (i && i % 4 == 0) *out++ = i % 16 ? L' ' : L'\n';
+        *out++ = pin[i];
+    }
+    *out = 0;
+    return 1;
+}
+
+static int public_key_dir(wchar_t *path)
+{
+    const wchar_t *profile = _wgetenv(L"APPDATA");
+    if (!profile || !*profile || wcslen(profile) + 25 >= MAX_PATH) return 0;
+    swprintf(path, MAX_PATH, L"%ls\\LanCmd", profile);
+    if (!CreateDirectoryW(path, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return 0;
+    wcscat(path, L"\\authorized_keys");
+    return CreateDirectoryW(path, NULL) || GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
 static void refresh(void)
 {
     int pid = running_pid();
@@ -364,6 +397,8 @@ static void refresh(void)
     EnableWindow(g_btn_admin, receiver_admin != 1 || panel_admin != 1);
 
     if (pid > 0 && (g_lastRunning != 1 || pid != g_lastPid)) {
+        wchar_t pin[80];
+        SetWindowTextW(g_fingerprint, host_fingerprint(pin) ? pin : L"请用 LanCmdCtl.exe --list-keys 查看");
         wchar_t ips[512];
         local_ips(ips, 512);
         wchar_t line[640];
@@ -373,6 +408,7 @@ static void refresh(void)
         SetWindowTextW(g_ipinfo, line);
     }
     if (pid <= 0) {
+        SetWindowTextW(g_fingerprint, L"启动接收端后显示");
         SetWindowTextW(g_ipinfo, L"点下面「启动接收端」开始，之后手机打开 App 即可");
     }
     g_lastRunning = pid > 0 ? 1 : 0;
@@ -563,9 +599,17 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP,
                                       286, 218, 82, 32, hwnd, (HMENU)ID_QUIT, NULL, NULL);
         g_fw = btn_fw;
+        HWND keys = CreateWindowW(L"BUTTON", L"打开公钥目录", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                                  18, 270, 139, 36, hwnd, (HMENU)ID_KEYS, NULL, NULL);
+        HWND tip = CreateWindowW(L"STATIC", L"仅放入自己的 .der 文件。\n放入即授予控制权限。",
+                                 WS_CHILD | WS_VISIBLE, 18, 315, 158, 48, hwnd, NULL, NULL, NULL);
+        HWND pin_title = CreateWindowW(L"STATIC", L"电脑指纹 · SHA-256", WS_CHILD | WS_VISIBLE,
+                                       178, 264, 190, 22, hwnd, NULL, NULL, NULL);
+        g_fingerprint = CreateWindowW(L"STATIC", L"", WS_CHILD | WS_VISIBLE,
+                                      178, 289, 190, 85, hwnd, NULL, NULL, NULL);
 
-        HWND all[] = {g_btn_start, g_btn_stop, g_btn_auto, btn_open, btn_quit, btn_fw, g_btn_admin};
-        for (int i = 0; i < 7; ++i)
+        HWND all[] = {g_btn_start, g_btn_stop, g_btn_auto, btn_open, btn_quit, btn_fw, g_btn_admin, keys, tip, pin_title, g_fingerprint};
+        for (int i = 0; i < (int)(sizeof(all) / sizeof(all[0])); ++i)
             SendMessageW(all[i], WM_SETFONT, (WPARAM)g_font, TRUE);
 
         // 防火墙状态异步查，不阻塞窗口显示
@@ -658,6 +702,13 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             }
             return 0;
         }
+        case ID_KEYS: {
+            wchar_t path[MAX_PATH];
+            if (!public_key_dir(path) ||
+                (INT_PTR)ShellExecuteW(hwnd, L"open", path, NULL, NULL, SW_SHOWNORMAL) <= 32)
+                MessageBoxW(hwnd, L"无法打开公钥目录，请检查配置目录权限。", L"LanCmd", MB_ICONWARNING);
+            return 0;
+        }
         case ID_OPEN_DIR: {
             wchar_t *appdata = _wgetenv(L"APPDATA");
             if (appdata && *appdata) {
@@ -731,7 +782,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR cmdline, int show)
     wc.hIconSm = wc.hIcon;
     if (!RegisterClassExW(&wc)) return 1;
 
-    int w = 386, h = 306;
+    int w = 386, h = 421;
     int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
     int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
 

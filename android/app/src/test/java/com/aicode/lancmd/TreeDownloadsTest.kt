@@ -32,7 +32,6 @@ import org.robolectric.shadows.ShadowContentResolver
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -130,7 +129,7 @@ class TreeDownloadsTest {
         }
     }
     private class Stub:Closeable {
-        private val server=ServerSocket(0);val client=AgentClient("127.0.0.1",server.localPort)
+        private val server=testTlsServer();val client=AgentClient("127.0.0.1",server.localPort)
         var truncate=false;var rejectEnd=false;private var empty=false
         val requests=CopyOnWriteArrayList<JSONObject>()
         private val worker=Thread {

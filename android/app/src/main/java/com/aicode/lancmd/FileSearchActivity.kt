@@ -2,14 +2,6 @@ package com.aicode.lancmd
 
 import android.content.Intent
 import android.os.Bundle
-import com.tesseraui.icons.TesseraIcons
-import com.tesseraui.Tessera
-import com.tesseraui.TesseraText
-import com.tesseraui.components.TesseraCard
-import com.tesseraui.components.TesseraIconButton
-import com.tesseraui.components.TesseraTextField
-import androidx.compose.ui.window.Dialog
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -17,17 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.runtime.remember
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -102,14 +89,13 @@ class FileSearchActivity : WorkspaceActivity() {
 
     @Composable
     private fun Screen() = FixedPage("文件搜索", actions = {
-        TesseraIconButton(TesseraIcons.Sliders, "筛选与索引", { settingsExpanded = true })
+        IconAction(AppIcons.Sliders, "筛选与索引", { settingsExpanded = true })
     }) {
-        TesseraTextField(
+        SearchInput(
             value = query,
             onValueChange = ::typed,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-            placeholder = "文件名、关键词或 *.docx",
-            leadingIcon = TesseraIcons.Search
+            placeholder = "文件名、关键词或 *.docx"
         )
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp),
@@ -124,7 +110,7 @@ class FileSearchActivity : WorkspaceActivity() {
                 RowItem(
                     entry.name,
                     "${entry.parent}\n${entry.detail}",
-                    leadingIcon = if (entry.dir) TesseraIcons.Folder else TesseraIcons.File
+                    leadingIcon = if (entry.dir) AppIcons.Folder else AppIcons.File
                 ) { actions(entry) }
             }
         }
@@ -134,9 +120,9 @@ class FileSearchActivity : WorkspaceActivity() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TesseraText(pageLabel, Modifier.weight(1f).padding(start = 6.dp), style = Tessera.type.label)
-                TesseraIconButton(TesseraIcons.ChevronLeft, "上一页", { offsetBy(-100) }, enabled = hasPrevious)
-                TesseraIconButton(TesseraIcons.ChevronRight, "下一页", { offsetBy(100) }, enabled = hasNext)
+                PageLabel(pageLabel, Modifier.weight(1f).padding(start = 6.dp))
+                IconAction(AppIcons.ChevronLeft, "上一页", { offsetBy(-100) }, enabled = hasPrevious)
+                IconAction(AppIcons.ChevronRight, "下一页", { offsetBy(100) }, enabled = hasNext)
             }
         }
         if (settingsExpanded) IndexSettings()
@@ -144,28 +130,22 @@ class FileSearchActivity : WorkspaceActivity() {
 
     @Composable
     private fun IndexSettings() {
-        Dialog(onDismissRequest = { settingsExpanded = false }) {
-            TesseraCard(Modifier.fillMaxWidth(), padding = 16.dp, elevated = true) {
-                TesseraText("筛选与索引", Modifier.padding(bottom = 8.dp), style = Tessera.type.title2)
-                Column(Modifier.weight(1f, fill = false).heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-                    ChoiceField(scopes, "搜索范围", scopeIndex) { scopeIndex = it; search(true) }
-                    ChoiceField(kinds, "结果类型", kindIndex) { kindIndex = it; search(true) }
-                    ChoiceField(sorts, "排序方式", sortIndex) { sortIndex = it; search(true) }
-                    Note(indexInfo)
-                    ActionRow {
-                        Action("索引范围", modifier = Modifier.weight(1f)) {
-                            settingsExpanded = false
-                            chooseRoots()
-                        }
-                        Action(buildLabel, enabled = canBuild, primary = true, modifier = Modifier.weight(1f)) {
-                            settingsExpanded = false
-                            build()
-                        }
-                    }
-                    if (canCancel) Action("取消建立") { cancelBuild() }
+        SettingsDialog("筛选与索引", onClose = { settingsExpanded = false }) {
+            ChoiceField(scopes, "搜索范围", scopeIndex) { scopeIndex = it; search(true) }
+            ChoiceField(kinds, "结果类型", kindIndex) { kindIndex = it; search(true) }
+            ChoiceField(sorts, "排序方式", sortIndex) { sortIndex = it; search(true) }
+            Note(indexInfo)
+            ActionRow {
+                Action("索引范围", modifier = Modifier.weight(1f)) {
+                    settingsExpanded = false
+                    chooseRoots()
                 }
-                Action("完成", modifier = Modifier.fillMaxWidth()) { settingsExpanded = false }
+                Action(buildLabel, enabled = canBuild, primary = true, modifier = Modifier.weight(1f)) {
+                    settingsExpanded = false
+                    build()
+                }
             }
+            if (canCancel) Action("取消建立") { cancelBuild() }
         }
     }
 

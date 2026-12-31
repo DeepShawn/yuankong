@@ -10,6 +10,7 @@ class LanCmdApp : Application() {
         AppVisibility.install(this)
         // 最先安装，后续任何崩溃都能留下记录
         CrashLog.install(this)
+        Prefs.discardOldTokens(this)
         ConnectionManager.start(this)
         // 常驻前台服务，避免后台被冻结导致掉线
         LanCmdService.start(this)

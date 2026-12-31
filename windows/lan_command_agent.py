@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """LanCmd Agent - 局域网命令接收端（Windows 后台静默运行，兼容 Linux/macOS 调试）。
 
-Python 部分只依赖标准库；画面采集使用同目录 LanCmdCapture.exe。
-首次连接或替换凭据需在电脑确认，之后重连需要通过一次性挑战验证凭据。
+Python 依赖见 requirements.txt；画面采集使用同目录 LanCmdCapture.exe。
+仅允许本机预先授权的手机通过双向 TLS 连接。
 
 常用:
     pythonw lan_command_agent.py                 # 静默启动（无控制台）
@@ -12,7 +12,7 @@ Python 部分只依赖标准库；画面采集使用同目录 LanCmdCapture.exe�
     python  lan_command_agent.py --uninstall-autostart
     python  lan_command_agent.py --status
     python  lan_command_agent.py --stop
-    python  lan_command_agent.py --reset-pairing
+    python  lan_command_agent.py --list-keys
 """
 
 import base64
@@ -42,6 +42,8 @@ import uuid
 # The portable Python runtime excludes the script directory from sys.path.
 # Initialize it before *any* sibling import, including storage_reads below.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import device_tls
 
 APP_ID = "LANCMD"
 VERSION = "4.6.2"
@@ -78,7 +80,6 @@ def _app_dir():
 APP_DIR = _app_dir()
 CFG_PATH = os.path.join(APP_DIR, "agent.json")
 UUID_PATH = os.path.join(APP_DIR, "uuid")
-PAIR_PATH = os.path.join(APP_DIR, "paired.json")
 PID_PATH = os.path.join(APP_DIR, "agent.pid")
 LOG_PATH = os.path.join(APP_DIR, "agent.log")
 
@@ -97,7 +98,6 @@ DEFAULT_CFG = {
 }
 
 _cfg_lock = threading.Lock()
-_pair_lock = threading.Lock()
 log = logging.getLogger("lancmd")
 
 
@@ -1421,24 +1421,6 @@ HANDLERS["delays"]=lambda q,st:_global_delays.request(q,st,RpcError)
 # ---------------------------------------------------------------- 连接登记与授权
 
 
-def load_pairs():
-    # A corrupt or temporarily inaccessible store must never look like a new installation.
-    try:
-        with io.open(PAIR_PATH, "r", encoding="utf-8-sig") as stream:
-            data = json.load(stream)
-        if not isinstance(data, dict):
-            raise ValueError("invalid pairing store")
-        return data
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as exc:
-        raise RpcError("电脑端 paired.json 无法读取，已保留原文件，请检查权限或恢复备份", 503) from exc
-
-
-def save_pairs(pairs):
-    save_json(PAIR_PATH, pairs)
-
-
 class ClientState(object):
     """一条连接的上下文，文件传输会话挂在连接上，断开即回收。"""
 
@@ -1447,10 +1429,8 @@ class ClientState(object):
         self.addr = addr
         self.peer = addr[0]
         self.authorized = False
-        self.challenge = None
         self.client_id = ""
         self.client_name = ""
-        self.token = ""
         self.uploads = {}
         self.downloads = {}
         self.last_active = time.time()
@@ -1500,135 +1480,30 @@ def write_frame(f, obj):
     f.flush()
 
 
-# Existing phones keep their saved keys across upgrades. Possession must still
-# be verified before a connection can use any command.
-
-
-def _pairing_key(record):
-    if not isinstance(record, dict):
-        return ""
-    key = record.get("token")
-    if not isinstance(key, str):
-        return ""
-    if record.get("approved") is True and re.fullmatch(r"lc2-[0-9a-f]{64}", key):
-        return key
-    if "approved" not in record and re.fullmatch(r"[0-9a-f]{32}", key):
-        return key
-    return ""
-
-
-_pair_prompt = threading.Lock()
-_next_pair_prompt = 0.0
-
-
-def _confirm_pairing(peer, cid, replacing):
-    title = "LanCmd · 确认设备配对"
-    action = "替换该设备原有的连接凭据" if replacing else "登记新设备"
-    message = (f"请求{action}\n来源地址　{peer}\n设备编号　{cid[-8:]}\n\n"
-               "允许这台设备远程控制电脑并在以后自动重连吗？\n"
-               "权限包括执行命令、管理文件、使用摄像头和控制屏幕。\n\n"
-               "仅在你正在连接且手机编号相符时选择“是”。60 秒内未确认将拒绝。")
-    if not IS_WIN:
-        if not sys.stdin or not sys.stdin.isatty():
-            return False
-        print(message, "请输入 YES 确认。", flush=True)
-        import select
-        return bool(select.select([sys.stdin], [], [], 60)[0]) and sys.stdin.readline().strip() == "YES"
-    from ctypes import wintypes as wt
-    ask = ctypes.WinDLL("wtsapi32", use_last_error=True).WTSSendMessageW
-    ask.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, wt.DWORD, wt.LPWSTR, wt.DWORD,
-                    wt.DWORD, wt.DWORD, ctypes.POINTER(wt.DWORD), wt.BOOL]
-    ask.restype = wt.BOOL
-    answer = wt.DWORD()
-    # Current session, Yes/No, warning icon, default No. Failure and timeout deny.
-    ok = ask(None, 0xffffffff, title, len(title.encode("utf-16-le")),
-             message, len(message.encode("utf-16-le")), 0x4 | 0x30 | 0x100, 60,
-             ctypes.byref(answer), True)
-    return bool(ok and answer.value == 6)
-
-
-def _enroll(state, cid, name, previous):
-    global _next_pair_prompt
-    if not _pair_prompt.acquire(blocking=False):
-        raise RpcError("电脑正在确认配对，请稍后重试", 429)
-    try:
-        if time.monotonic() < _next_pair_prompt:
-            raise RpcError("配对尚未获准，请稍后在电脑上确认", 429)
-        _next_pair_prompt = time.monotonic() + 15
-        if not _confirm_pairing(state.peer, cid, previous is not None):
-            _next_pair_prompt = time.monotonic() + 60
-            raise RpcError("电脑拒绝或配对超时，未更改凭据", 403)
-        # Do not hold the store lock during a human decision. Re-check the
-        # record afterwards so a concurrent reset or enrollment wins.
-        with _pair_lock:
-            pairs = load_pairs()
-            if pairs.get(cid) != previous:
-                raise RpcError("连接记录已变化，请重新连接", 409)
-            key = "lc2-" + secrets.token_hex(32)
-            pairs[cid] = dict(approved=True, name=name, peer=state.peer, token=key,
-                              paired_at=int(time.time()))
-            save_pairs(pairs)
-        return key
-    finally:
-        _pair_prompt.release()
-
-
 def _handle_hello(state, req, cfg):
-    if state.client_id:
+    if state.authorized:
         state.authorized = False
         state.close_transfers()
-        state.client_id = state.client_name = state.token = ""
-    pending, state.challenge = state.challenge, None
-    cid = req.get("client_id")
-    if not isinstance(cid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", cid):
-        raise RpcError("设备编号无效", 400)
-    name = str(req.get("client") or "安卓设备")[:64]
+    if not state.client_id:
+        raise RpcError("需要授权的手机证书", 401)
+    if req.get("pairing") != 3 or any(field in req for field in ("client_id", "token", "proof", "replace_pairing")):
+        raise RpcError("请更新手机端，使用双向 TLS", 426)
     if req.get("expected_uuid") and req["expected_uuid"] != machine_uuid():
         raise RpcError("目标电脑标识不一致，请刷新电脑列表", 409)
-    with _pair_lock:
-        record = load_pairs().get(cid)
-        key = _pairing_key(record)
-    response = dict(ok=True, paired=True, agent=cfg["name"], agent_id=machine_id(),
-                    uuid=machine_uuid())
-    if req.get("pairing") != 2:
-        # Older phones send their original key. Support existing records only.
-        supplied = req.get("token")
-        if (req.get("pairing") is not None or not key or not re.fullmatch(r"[0-9a-f]{32}", key)
-                or not isinstance(supplied, str) or not re.fullmatch(r"[0-9a-f]{32}", supplied)
-                or not hmac.compare_digest(key, supplied)):
-            raise RpcError("连接凭据无效，新设备请更新手机端后重新连接", 426)
-        response.update(fresh=False, token=key)
-    elif "proof" in req:
-        proof = req.get("proof")
-        if (not key or not pending or pending[0] != cid or time.monotonic() > pending[2]
-                or not isinstance(proof, str) or not re.fullmatch(r"[0-9a-f]{64}", proof)):
-            raise RpcError("连接凭据验证已失效，请重新连接", 401)
-        expected = hmac.new(key.encode("ascii"), pending[1].encode("ascii"), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(expected, proof):
-            raise RpcError("连接凭据不符，请在手机的电脑列表中打开详情，选择重新配对", 403)
-        response["fresh"] = False
-    elif req.get("resume_only") is True and (not key or req.get("resume") is not True
-                                             or req.get("replace_pairing") is True):
-        raise RpcError("连接凭据已失效，请重新连接主会话", 401)
-    elif key and req.get("resume") is True and req.get("replace_pairing") is not True:
-        # One-use challenge, bound to this TCP connection. No authorization yet.
-        nonce = secrets.token_hex(32)
-        state.challenge = (cid, nonce, time.monotonic() + 15)
-        return dict(ok=False, challenge=nonce, ecode=401, error="请验证连接凭据")
-    else:
-        key = _enroll(state, cid, name, record)
-        response.update(fresh=True, token=key)
-    state.client_id, state.client_name, state.token = cid, name, key
+    state.client_name = state.client_id[:12]
     state.authorized = True
-    log.info("设备%s %s", "登记" if response["fresh"] else "重连", state.peer)
-    return response
+    log.info("证书认证成功 %s %s", state.client_name, state.peer)
+    return dict(ok=True, paired=True, pairing=3, agent=cfg["name"], agent_id=machine_id(),
+                uuid=machine_uuid())
 
 
 def serve_client(sock, addr, cfg):
     global CLIENT_COUNT
     state = ClientState(sock, addr)
-    sock.settimeout(None)   # 不设空闲超时，连接一直保持
     try:
+        sock, state.client_id, grant = device_tls.accept(APP_DIR, sock)
+        state.sock = sock
+        sock.settimeout(None)
         rf = sock.makefile("rb")
         wf = sock.makefile("wb")
         while True:
@@ -1644,6 +1519,8 @@ def serve_client(sock, addr, cfg):
                 continue
             if req is None:
                 break
+            if not device_tls.still_authorized(grant, state.client_id):
+                break
             rid = req.get("id")
             cmd = str(req.get("cmd") or "")
             try:
@@ -1654,8 +1531,6 @@ def serve_client(sock, addr, cfg):
                     resp = _handle_hello(state, req, cfg)
                     resp["id"] = rid
                     write_frame(wf, resp)
-                    if not resp.get("ok") and not state.challenge:
-                        break
                     continue
 
                 if not state.authorized:
@@ -2013,12 +1888,15 @@ def do_status():
     print("日志: %s" % LOG_PATH)
     print("状态: %s%s" % ("运行中" if running else "未运行", " (PID %s)" % pid if running else ""))
     cfg = load_cfg()
-    print("监听: %s:%s  UDP:%s  授权: 首次登记和更换凭据需在电脑确认"
+    print("监听: %s:%s  UDP:%s  授权: 双向 TLS，仅允许本机预先授权的手机"
           % (cfg["bind"], cfg["port"], cfg["discovery_port"]))
     try:
-        print("已登记设备: %d" % sum(bool(_pairing_key(item)) for item in load_pairs().values()))
-    except RpcError as exc:
-        print(exc.message)
+        if (Path(APP_DIR) / "host.pem").exists():
+            print("电脑证书 SHA-256: %s" % device_tls.host_identity(APP_DIR))
+        print("已授权手机: %d" % sum(1 for _ in device_tls.authorized(APP_DIR)))
+    except (OSError, ValueError) as exc:
+        print("证书读取失败，已保留原文件: %s" % exc)
+        return 1
     if running:
         print("已连接客户端: %d" % CLIENT_COUNT)
         print("本次运行: %s" % _human_duration(int(time.time() - START_TS)))
@@ -2065,10 +1943,23 @@ def do_stop():
         return 1
 
 
-def do_reset_pairing():
-    save_pairs({})
-    print("已清除所有已登记设备")
-    return 0
+def manage_keys(argv):
+    try:
+        host = device_tls.host_identity(APP_DIR)
+        if argv == ["--list-keys"]:
+            for ident, _ in device_tls.authorized(APP_DIR):
+                print("手机证书 SHA-256: " + ident)
+        elif len(argv) == 2 and argv[0] == "--revoke-key":
+            device_tls.revoke(APP_DIR, argv[1])
+            print("已撤销手机授权，后续请求将被拒绝")
+        else:
+            print(USAGE)
+            return 2
+        print("电脑证书 SHA-256: " + host)
+        return 0
+    except Exception as exc:
+        print("证书操作失败: %s" % exc)
+        return 1
 
 
 def autostart_command():
@@ -2136,19 +2027,20 @@ def do_uninstall_autostart():
 USAGE = r"""LanCmd Agent v%s
 
 后台用法（无窗口）:
-    LanCmdAgent.exe                      启动接收端（首次登记和更换凭据需在电脑确认）
+    LanCmdAgent.exe                      启动接收端（双向 TLS，仅允许本机预先授权的手机）
 
 管理命令（用 LanCmdCtl.exe 才有输出）:
     LanCmdCtl.exe --recover-file-locks   本机管理员恢复文件锁原权限（保留备份）
     LanCmdCtl.exe --status               查看运行状态、端口、已登记设备
     LanCmdCtl.exe --stop                 停止接收端
-    LanCmdCtl.exe --reset-pairing        清除所有已登记设备
+    从手机导出 .der 公钥文件，放入启动面板的公钥目录即可授权。
+    LanCmdCtl.exe --list-keys              查看本机和已授权手机的证书指纹
+    LanCmdCtl.exe --revoke-key 手机指纹     撤销一台手机的授权
     LanCmdCtl.exe --firewall-status      检查防火墙是否放行 47823/47824
     LanCmdCtl.exe --fix-firewall         放行端口（需管理员，会自动提权）
     LanCmdCtl.exe --remove-firewall      移除放行规则
     LanCmdCtl.exe --install-autostart    加入开机自启（注册表 HKCU\...\Run）
     LanCmdCtl.exe --uninstall-autostart  取消开机自启
-    （首次登记或更换凭据需在电脑确认，之后使用凭据重连）
 
 配置文件: %%APPDATA%%\LanCmd\agent.json
 日志文件: %%APPDATA%%\LanCmd\agent.log
@@ -2179,10 +2071,11 @@ def main(argv):
         print(USAGE)
         return 0
     cfg = load_cfg()
-    if "--auto-accept" in argv or "--no-auto-accept" in argv:
-        print("旧参数已忽略，首次登记和更换凭据需在电脑确认")
-        if "--set-only" in argv:
-            return 0
+    if argv and argv[0] in ("--list-keys", "--revoke-key"):
+        return manage_keys(argv)
+    if any(flag in argv for flag in ("--auto-accept", "--no-auto-accept", "--reset-pairing", "--authorize-key")):
+        print("旧配对参数已移除，请使用 --list-keys 查看授权")
+        return 2
     _cfg_cache = cfg
     setup_logging(console)
 
@@ -2203,8 +2096,6 @@ def main(argv):
         return do_status()
     if "--stop" in argv:
         return do_stop()
-    if "--reset-pairing" in argv:
-        return do_reset_pairing()
     if "--fix-firewall" in argv:
         r = firewall_fix()
         if r.get("need_admin"):
@@ -2250,14 +2141,24 @@ def main(argv):
             return 0
     except (FileNotFoundError, ValueError):
         pass
+    try:
+        host_pin = device_tls.host_identity(APP_DIR)
+    except Exception as exc:
+        log.error("电脑证书无法加载，已保留原文件: %s", exc)
+        return 1
+    try:
+        device_tls.key_dir(APP_DIR).mkdir(mode=0o700, exist_ok=True)
+        (Path(APP_DIR) / "host.sha256").write_text(host_pin, encoding="ascii")
+    except OSError as exc:
+        log.warning("无法准备公钥目录或面板指纹，请检查配置目录权限: %s", exc)
     with io.open(PID_PATH, "w") as f:
         f.write(str(os.getpid()))
 
     install_signal_handlers()
-    log.info("LanCmd Agent %s 启动 pid=%s name=%s（首次登记和更换凭据需在电脑确认）",
+    log.info("LanCmd Agent %s 启动 pid=%s name=%s（双向 TLS，仅允许本机预先授权的手机）",
              VERSION, os.getpid(), cfg["name"])
     if console:
-        print("LanCmd 接收端已启动：TCP %s  UDP %s（首次登记和更换凭据需在电脑确认）"
+        print("LanCmd 接收端已启动：TCP %s  UDP %s（双向 TLS，仅允许本机预先授权的手机）"
               % (cfg["port"], cfg["discovery_port"]))
 
     # 防火墙检测放到后台做：netsh 单次就要几百毫秒，

@@ -16,9 +16,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
-import com.tesseraui.components.TesseraIconButton
-import com.tesseraui.components.TesseraSegmentedControl
-import com.tesseraui.icons.TesseraIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -269,21 +266,21 @@ class NetworkManagementActivity : WorkspaceActivity() {
 
     @Composable
     private fun NetworkActions() {
-        TesseraIconButton(
-            TesseraIcons.Refresh,
+        IconAction(
+            AppIcons.Refresh,
             if (authorized) "刷新设备与连接" else "检查管理员状态",
             { if (authorized) refresh() else checkAuthorization() },
             enabled = !busy && (!authorized || supported)
         )
-        TesseraIconButton(TesseraIcons.Globe, "AdGuard Home 网站守护", ::openWebsitePage)
-        if (authorized) TesseraIconButton(TesseraIcons.Lock, "锁定网络管理", ::lockManagement, enabled = !busy)
+        IconAction(AppIcons.Globe, "AdGuard Home 网站守护", ::openWebsitePage)
+        if (authorized) IconAction(AppIcons.Lock, "锁定网络管理", ::lockManagement, enabled = !busy)
     }
 
     @Composable
     private fun NetworkAreaSelector() {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
             if (maxWidth >= 292.dp && LocalDensity.current.fontScale <= 1.3f) {
-                TesseraSegmentedControl(labels, areas.indexOf(area).coerceAtLeast(0), { selectArea(areas[it]) })
+                SegmentedTabs(labels, areas.indexOf(area).coerceAtLeast(0), { selectArea(areas[it]) })
             } else {
                 ActionRow {
                     areas.forEachIndexed { index, key ->
@@ -313,7 +310,7 @@ class NetworkManagementActivity : WorkspaceActivity() {
                 }
             }
             SectionCard {
-                RowItem("AdGuard Home 网站守护", "在手机浏览器打开已配置的 HTTPS 管理页", leadingIcon = TesseraIcons.Globe,
+                RowItem("AdGuard Home 网站守护", "在手机浏览器打开已配置的 HTTPS 管理页", leadingIcon = AppIcons.Globe,
                     onClick = ::openWebsitePage)
             }
         }

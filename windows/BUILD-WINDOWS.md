@@ -16,12 +16,12 @@ LanCmd-Windows/
 └── 使用说明.txt
 ```
 
-整个目录需一起保留。接收服务由 `Start.exe` 或 `LanCmdCtl.exe --stop` 停止；首次登记或更换凭据需要在电脑确认。已有记录继续使用。测试使用临时目录下的独立连接记录，重连使用一次性挑战。
+整个目录需一起保留。使用 `Start.exe` 或 `LanCmdCtl.exe --stop` 停止服务。首次使用请按 [首次授权](../README.md#首次授权) 将手机导出的 `.der` 文件放进公钥目录，在手机核对电脑指纹。
 
 ## Linux 交叉编译
 
 ```bash
-apt-get install gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 curl unzip
+apt-get install gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 curl unzip python3-pip
 bash windows/build_windows_exe.sh
 ```
 
@@ -35,7 +35,7 @@ bash windows/build_windows_exe.sh
 
 PyInstaller 产物需连同 `LanCmdCapture.exe` 分发。它与主发布 ZIP 使用不同的启动方式，每次启动可能解压运行时。主发布 ZIP 采用 MinGW 启动器和官方 Python 运行时。
 
-源码方式需要 Python，并需要同目录 `remote_features.py`；屏幕和摄像头还需要已编译的 `LanCmdCapture.exe`。embeddable Python 的隔离模块路径由接收端显式补入脚本目录。
+源码方式建议使用 Python 3.11，先在仓库根目录运行 `python -m pip install -r windows/requirements.txt`，并保留同目录的 Python 模块；屏幕和摄像头还需要已编译的 `LanCmdCapture.exe`。embeddable Python 的隔离模块路径由接收端显式补入脚本目录。
 
 1.8.0 还需在同目录保留 `system_controls.py`、`input_guard.py` 和 `device_management.py`。Windows ZIP 与 PyInstaller 均包含这些依赖。设备管理测试：`python -m unittest discover -s tools -p test_device_management.py -v`；原生检查只读取宿主设备与策略，不在 CI 机器上锁定真实设备。
 
@@ -54,7 +54,7 @@ python3 -m unittest discover -s tools -p test_cursor_visibility.py -v
 python -m unittest discover -s tools -p test_launcher.py -v
 ```
 
-测试涵盖作用域与连接隔离、会话关闭、按键与消息参数校验，以及上传竞争覆盖、严格 base64、超量分块和失败清理。启动器测试核对首参数、空参数、空格、中文、引号和反斜线的透传。基础协议、文件传输与重连沿用相应 `tools/test_*.py` 脚本。
+测试涵盖作用域与连接隔离、会话关闭、按键与消息参数校验，以及上传竞争覆盖、严格 base64、超量分块和失败清理。启动器测试核对首参数、空参数、空格、中文、引号和反斜线的透传。双向认证与重连使用 `test_pairing.py` 和 `test_agent_startup.py` 的回环测试。
 
 GitHub **Windows feature checks** 工作流在 Windows 运行器上用 MSVC 构建启动器和画面辅助程序，运行启动器、文件操作、会话及原生功能测试；另一个 Ubuntu 作业通过 MinGW 编译完整 ZIP，上传为 Actions Artifact。具体结果见对应提交的 Actions 记录。工作流不会自动替换 Release 附件。
 

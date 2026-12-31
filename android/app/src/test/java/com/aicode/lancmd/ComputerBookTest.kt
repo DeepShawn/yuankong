@@ -34,8 +34,8 @@ class ComputerBookTest {
         ComputerBook.rename(ctx,target("192.168.1.7"),"")
         assertEquals("Original PC",ComputerBook.displayName(ctx,target("192.168.1.7")))
     }
-    @Test fun legacyTargetMigratesWithoutFabricatingAConnectionAndHistoryNeverStoresTokens(){
-        val legacy=target(id="");Prefs.saveTarget(ctx,legacy);Prefs.saveToken(ctx,legacy.host,legacy.port,"TEST_SECRET_CREDENTIAL")
+    @Test fun legacyTargetMigratesWithoutFabricatingAConnectionAndHistoryNeverStoresPins(){
+        val legacy=target(id="");Prefs.saveTarget(ctx,legacy);Prefs.trustHost(ctx, "a".repeat(64))
         assertTrue(ComputerBook.seed(ctx).history.isEmpty())
         ComputerBook.rename(ctx,legacy,"旧电脑")
         val id=ComputerBook.connected(ctx,target(),1000)
@@ -44,11 +44,11 @@ class ComputerBookTest {
         assertEquals(1,first.history.size)
         ComputerBook.ended(ctx,id,2000);ComputerBook.ended(ctx,id,3000)
         assertEquals(2000L,ComputerBook.read(ctx).history.single().ended)
-        assertFalse(ctx.getSharedPreferences(ComputerBook.FILE,0).getString("book","")!!.contains("TEST_SECRET_CREDENTIAL"))
+        assertFalse(ctx.getSharedPreferences(ComputerBook.FILE,0).getString("book","")!!.contains("a".repeat(64)))
         ComputerBook.clearHistory(ctx);ComputerBook.ended(ctx,id,4000)
         assertTrue(ComputerBook.read(ctx).history.isEmpty())
         assertEquals("旧电脑",ComputerBook.read(ctx).computers.single().alias)
-        assertEquals("TEST_SECRET_CREDENTIAL",Prefs.token(ctx,legacy.host,legacy.port))
+        assertEquals(setOf("a".repeat(64)), Prefs.trustedHosts(ctx))
     }
     @Test fun concurrentHistoryAndNameChangesPreserveAllCompletedSessions(){
         val pool=Executors.newFixedThreadPool(4)

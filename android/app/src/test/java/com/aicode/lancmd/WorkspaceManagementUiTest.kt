@@ -26,7 +26,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import java.io.Closeable
 import java.io.IOException
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -119,7 +118,7 @@ class WorkspaceManagementUiTest {
     private class Stub(private val async:Boolean=false):Closeable {
         @Volatile var finishJob=false
         private var operation=""
-        val server=ServerSocket(0);val client=AgentClient("127.0.0.1",server.localPort)
+        val server=testTlsServer();val client=AgentClient("127.0.0.1",server.localPort)
         val requests=CopyOnWriteArrayList<JSONObject>();var frozen=false
         val worker=Thread {
             try{server.accept().use { socket ->

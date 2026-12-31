@@ -1,8 +1,13 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
+import android.content.Intent
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import com.aicode.lancmd.net.ClientTls
+import java.io.File
 import android.content.SharedPreferences
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,7 +26,10 @@ import java.util.Date
 
 /** Browsing stays read-only; only the explicit connect action changes the target. */
 class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
-    companion object { const val SWITCH_MODE="switch_computer" }
+    companion object {
+        const val SWITCH_MODE = "switch_computer"
+        const val OPEN_KEYS = "open_keys"
+    }
     internal var book by mutableStateOf(ComputerBook.Snapshot())
     internal var scanning by mutableStateOf(false)
     internal var query by mutableStateOf("")
@@ -38,6 +46,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         super.onCreate(state)
         query=state?.getString("query").orEmpty();tab=state?.getInt("tab")?.coerceIn(0,1)?:0
         content{Screen()}
+        if (state == null && intent.getBooleanExtra(OPEN_KEYS, false)) showKeys()
     }
     override fun onStart(){
         super.onStart();ConnectionManager.addListener(this)
@@ -52,11 +61,12 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
     }
     override fun onSaveInstanceState(out:Bundle){out.putString("query",query);out.putInt("tab",tab);super.onSaveInstanceState(out)}
     override fun onStatus(status:ConnectionManager.Status){
+        offerTrust(status)
         val changed=current.state!=status.state || current.host!=status.host || current.port!=status.port
         current=status
         if(changed)when(status.state){
             ConnectionManager.State.CONNECTED->this.status("已连接 ${status.name.ifBlank{status.host}} · ${status.host}:${status.port}")
-            ConnectionManager.State.CONNECTING->this.status("手机编号 ${Prefs.clientId(this).takeLast(8)} · 正在连接 ${status.name.ifBlank{status.host}}")
+            ConnectionManager.State.CONNECTING->this.status("正在连接 ${status.name.ifBlank{status.host}}")
             ConnectionManager.State.WAITING->this.status(status.message,true)
             else->Unit
         }
@@ -73,17 +83,13 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
     @androidx.compose.runtime.Composable private fun Screen()=FixedPage("切换电脑与历史") {
         SectionCard {
             if (current.connected) Note("当前电脑：${current.name.ifBlank { current.host }} · ${current.host}:${current.port}")
-            ActionRow {
-                listOf("电脑列表", "连接历史").forEachIndexed { index, label ->
-                    SelectionAction(label, selected = tab == index, modifier = Modifier.weight(1f)) { tab = index }
-                }
-            }
+            ModeSelector(listOf("电脑列表", "连接历史"), tab) { tab = it }
             Row(
                 Modifier.fillMaxWidth().padding(top = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Field("搜索备注、原机名或地址", query, { query = it.take(100) }, modifier = Modifier.weight(1f))
+                FilterField("搜索备注、原机名或地址", query, { query = it.take(100) }, modifier = Modifier.weight(1f))
                 if (tab == 0) {
                     Action(if (scanning) "发现中…" else "刷新局域网", enabled = !scanning, primary = true) { scan() }
                 } else {
@@ -92,8 +98,11 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
             }
             if (tab == 0) {
                 val summary = if (lastScan > 0) "上次发现 ${time(lastScan)} · ${found.size} 台响应"
-                    else "刷新可查看同一局域网内的 LanCmd 接收端。"
-                Note(summary)
+                    else "首次连接请先导出手机公钥。"
+                ActionRow {
+                    Note(summary, modifier = Modifier.weight(1f))
+                    Action("连接密钥") { showKeys() }
+                }
             }
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
@@ -128,9 +137,9 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
             item{SectionCard{Action("清空电脑记录与备注"){clearBook()}}}
         }
     }
-    internal fun connect(computer:ComputerBook.Computer, replacePairing:Boolean=false){
+    internal fun connect(computer:ComputerBook.Computer){
         try{
-            val changing=ConnectionManager.selectTarget(applicationContext,computer.target(),replacePairing)
+            val changing=connectComputer(computer.target())
             status(if(changing)"正在切换到 ${computer.label} · ${computer.host}:${computer.port}" else "已连接当前电脑，无需重复连接")
         }catch(e:IllegalArgumentException){status(e.message ?: "电脑地址无效，请刷新列表",true)}
     }
@@ -155,7 +164,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         val dialog=WorkspaceDialog.Builder(this).setTitle("修改电脑备注名")
             .setMessage("${c.host}:${c.port}\n原机名：${c.reportedName}\n\n只更改手机显示名称，最多 40 字；留空恢复原机名。电脑系统名称保持原样。")
             .setView(input).focusInput(input,selectAll=true).setNegativeButton("取消",null).setPositiveButton("保存",null).create()
-        dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+        dialog.setOnShowListener{dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener{
             val name=input.text.toString()
             if(name.length>40 || name.any{it.isISOControl()}){input.error="最多 40 字，不能包含换行或控制字符";return@setOnClickListener}
             dialog.dismiss();task{withContext(Dispatchers.IO){ComputerBook.rename(this@ComputersActivity,c.target(),name)};reload();status("电脑备注已保存")}
@@ -166,17 +175,78 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         val dialog = WorkspaceDialog.Builder(this).setTitle(c.label)
         .setMessage("原机名：${c.reportedName}\n地址：${c.host}:${c.port}\n接收端 UUID：${c.uuid.ifBlank{"旧版未提供"}}\n机器码：${c.agentId.ifBlank{"未提供"}}\n最近发现：${time(c.lastSeen)}\n最近连接：${time(c.lastConnected)}\n\n发现信息由接收端提供，备注不代表已授权或可信设备。")
         .setPositiveButton("关闭",null)
-        if (!connected(c)) dialog.setNeutralButton("重新配对") { _, _ ->
-            WorkspaceDialog.Builder(this).setTitle("与 ${c.label} 重新配对？")
-                .setMessage("将断开当前连接，向 ${c.host}:${c.port} 请求更换本手机的凭据。请先更新 Windows 接收端，并在电脑上核对手机编号 ${Prefs.clientId(this).takeLast(8)} 后确认。其他设备的凭据不变。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("重新配对") { _, _ -> connect(c, replacePairing = true) }
-                .show()
+        dialog.setNeutralButton("连接密钥") { _, _ -> showKeys() }
+        dialog.show()
+    }
+
+    private val saveKey = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        task {
+            withContext(Dispatchers.IO) {
+                val certificate = ClientTls.publicCertificate()
+                val stream = contentResolver.openOutputStream(uri, "wt") ?: error("无法保存公钥文件")
+                stream.use { it.write(certificate) }
+            }
+            status("公钥已保存。放入电脑的公钥目录后，点「连接」核对指纹。")
+        }
+    }
+
+    internal fun showKeys() {
+        val dialog = WorkspaceDialog.Builder(this).setTitle("连接密钥")
+            .setMessage("在 Windows 启动面板点「打开公钥目录」，把手机导出的 .der 文件放进去。\n\n" +
+                "首次连接时核对电脑指纹即可。私钥始终保存在本机。")
+            .setPositiveButton("保存公钥文件") { _, _ ->
+                task {
+                    val name = withContext(Dispatchers.IO) { ClientTls.fileName(ClientTls.publicCertificate()) }
+                    saveKey.launch(name)
+                }
+            }
+            .setNeutralButton("分享公钥文件") { _, _ ->
+                task {
+                    val send = withContext(Dispatchers.IO) { shareKey(ClientTls.publicCertificate()) }
+                    startActivity(Intent.createChooser(send, "分享手机公钥"))
+                }
+            }
+        val pins = Prefs.trustedHosts(this)
+        if (pins.isNotEmpty()) dialog.setNegativeButton("管理电脑") { _, _ ->
+            manageHosts(pins.sorted().toTypedArray())
         }
         dialog.show()
     }
+
+    internal fun shareKey(certificate: ByteArray): Intent {
+        val directory = File(cacheDir, "public-keys").apply { mkdirs() }
+        val file = File(directory, ClientTls.fileName(certificate))
+        file.writeBytes(certificate)
+        val uri = FileProvider.getUriForFile(this, "$packageName.publickeys", file)
+        return Intent(Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    private fun manageHosts(entries: Array<String>) {
+        WorkspaceDialog.Builder(this).setTitle("选择要移除的电脑指纹")
+            .setItems(entries) { _, index ->
+                WorkspaceDialog.Builder(this).setTitle("移除信任并断开连接？")
+                    .setMessage(entries[index]).setNegativeButton("取消", null)
+                    .setPositiveButton("移除") { _, _ ->
+                        Prefs.removeHost(this, entries[index])
+                        ConnectionManager.stop()
+                        ConnectionManager.start(applicationContext)
+                    }.show()
+            }.show()
+    }
+
     internal fun clearHistory(){WorkspaceDialog.Builder(this).setTitle("清空连接历史？").setMessage("只删除本手机的连接历史，保留电脑备注和连接凭据，当前连接继续。")
         .setNegativeButton("取消",null).setPositiveButton("清空"){_,_->task{withContext(Dispatchers.IO){ComputerBook.clearHistory(this@ComputersActivity)};reload();status("连接历史已清空")}}.show()}
     private fun clearBook(){WorkspaceDialog.Builder(this).setTitle("清空电脑记录与备注？").setMessage("删除本手机保存的电脑信息、备注和连接历史。连接凭据与当前连接保留，下次刷新会重新列出接收端。")
         .setNegativeButton("取消",null).setPositiveButton("清空"){_,_->scanJob?.cancel();task{withContext(Dispatchers.IO){ComputerBook.clear(this@ComputersActivity)};reload();found=emptySet();status("电脑记录、备注与历史已清空")}}.show()}
 }
+
+/** Isolate read-only sharing of the public certificate from document and update files. */
+class PublicKeyProvider : FileProvider()

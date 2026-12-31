@@ -20,7 +20,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import java.io.Closeable
-import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -103,7 +102,7 @@ class ReadonlyDiagnosticsUiTest {
         val requests=CopyOnWriteArrayList<JSONObject>()
         val diagnosticSockets=CopyOnWriteArrayList<Socket>()
         private val sockets=CopyOnWriteArrayList<Socket>()
-        private val server=ServerSocket(0)
+        private val server=testTlsServer()
         val primary=AgentClient("127.0.0.1",server.localPort)
         @Volatile private var readonly=false
         private val accept=Thread{
@@ -120,7 +119,7 @@ class ReadonlyDiagnosticsUiTest {
                         fun item()=JSONObject().put("name","report.txt").put("size",20).put("mtime",1).put("file_id","version")
                             .put("dir",false).put("hidden",true).put("system",false).put("readonly",readonly)
                         when(cmd) {
-                            "hello"->r.put("agent_id","test").put("token","3".repeat(32))
+                            "hello"->r.put("agent_id","test").put("pairing", 3)
                             "capabilities"->r.put("features",JSONArray().put("maintenance_diagnostics").put("file_properties_readonly"))
                             "maintenance_diagnostics"->r.put("root","C:\\LanCmd").put("loading",false).put("pending",JSONArray())
                                 .put("warnings",JSONArray()).put("items",JSONArray().put(JSONObject().put("id","record").put("files",1)))
@@ -139,7 +138,7 @@ class ReadonlyDiagnosticsUiTest {
             }
         }.apply{isDaemon=true;start()}
         fun install(){
-            Prefs.saveConnection(RuntimeEnvironment.getApplication(), Target(primary.host, primary.port, "Test", "test"), "3".repeat(32))
+            Prefs.saveTarget(RuntimeEnvironment.getApplication(), Target(primary.host, primary.port, "Test", "test"))
             runBlocking{withContext(Dispatchers.IO){primary.connect()}}
             ConnectionManager::class.java.getDeclaredField("client").apply{isAccessible=true}.set(ConnectionManager,primary)
         }

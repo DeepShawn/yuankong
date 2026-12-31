@@ -1,9 +1,9 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.os.Bundle
 import android.content.res.Configuration
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -248,9 +248,9 @@ class AnnouncementsActivity:WorkspaceActivity() {
         }
     }
     @Composable private fun EditorControls()=SectionCard {
-        ActionRow {
-            SelectionAction("移动消息",selected=!resize,modifier=Modifier.weight(1f)){resize=false;preview.resizeMode=false}
-            SelectionAction("四角缩放",selected=resize,modifier=Modifier.weight(1f)){resize=true;preview.resizeMode=true}
+        ModeSelector(listOf("移动消息", "四角缩放"), if (resize) 1 else 0) {
+            resize = it == 1
+            preview.resizeMode = resize
         }
         InfoItem("${if(previewState=="playing")"本地播放中" else if(previewState=="paused")"本地已暂停" else if(previewState=="completed")"预览完成" else "位置编辑"}",boxLabel())
         ActionRow {
@@ -303,7 +303,7 @@ class AnnouncementsActivity:WorkspaceActivity() {
         val box=dialogBox();inputs.forEach{box.addView(it)}
         val d=WorkspaceDialog.Builder(this).setTitle("精确位置与尺寸").setMessage("按电脑可用区域的百分比填写，最多 1 位小数；窗口必须完整留在区域内。")
             .setView(box).focusInput(inputs.first(),selectAll=true).setNegativeButton("取消",null).setPositiveButton("应用到预览",null).create()
-        d.setOnShowListener{d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+        d.setOnShowListener{d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener{
             val parsed=inputs.map{runCatching{BigDecimal(it.text.toString().trim()).multiply(BigDecimal.TEN).intValueExact()}.getOrNull()}
             if(parsed.any{it==null}){inputs.first().error="请输入有效百分比，最多 1 位小数";return@setOnClickListener}
             val result=AnnouncementGeometry.Box(parsed[0]!!,parsed[1]!!,parsed[2]!!,parsed[3]!!)

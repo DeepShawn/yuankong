@@ -16,7 +16,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.*
 import java.io.Closeable
 import java.io.IOException
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
@@ -79,7 +78,7 @@ class StartupNetworkUiTest {
 
     private class Stub(private val fail:Boolean=false,private val supported:Boolean=true):Closeable {
         val requests=CopyOnWriteArrayList<JSONObject>()
-        private val server=ServerSocket(0);private val client=AgentClient("127.0.0.1",server.localPort)
+        private val server=testTlsServer();private val client=AgentClient("127.0.0.1",server.localPort)
         private var configured=false
         private val thread=Thread {
             try{server.accept().use{socket ->

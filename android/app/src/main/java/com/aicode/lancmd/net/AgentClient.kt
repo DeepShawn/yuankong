@@ -18,8 +18,6 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * 一条 TCP 长连接，行分隔 JSON 帧。call 自动在 IO 线程发送，可从界面协程调用。
@@ -49,6 +47,7 @@ class AgentClient(val host: String, val port: Int) {
      *            不绑定就会把 TCP 也送进 VPN，导致连不上电脑。
      */
     fun connect(timeoutMs: Int = 6000, via: Network? = null) {
+        val factory = ClientTls.provider()
         val s = Socket()
         if (via != null) {
             try {
@@ -63,12 +62,20 @@ class AgentClient(val host: String, val port: Int) {
             // 真没程序监听会立刻 "Connection refused"，两者要区分开才能给出对的提示
             s.close()
             throw IOException("TIMEOUT:$host:$port", e)
+        } catch (e: Exception) {
+            s.close()
+            throw e
         }
-        s.tcpNoDelay = true
-        s.soTimeout = 0
-        socket = s
-        reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-        writer = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8))
+        try {
+            s.tcpNoDelay = true
+            val secure = ClientTls.connect(s, host, port, factory)
+            socket = secure
+            reader = BufferedReader(InputStreamReader(secure.getInputStream(), Charsets.UTF_8))
+            writer = BufferedWriter(OutputStreamWriter(secure.getOutputStream(), Charsets.UTF_8))
+        } catch (e: Exception) {
+            s.close()
+            throw e
+        }
         closed = false
         Thread({ readLoop() }, "lancmd-reader").apply { isDaemon = true }.start()
     }
@@ -109,49 +116,14 @@ class AgentClient(val host: String, val port: Int) {
         onClosed?.invoke(reason)
     }
 
-    suspend fun handshake(clientId: String, clientName: String, token: String,
-                          expectedUuid: String = "", replacePairing: Boolean = false,
-                          resumeOnly: Boolean = false): JSONObject {
-        val resume = token.matches(Regex("(?:lc2-[0-9a-f]{64}|[0-9a-f]{32})"))
-        val p = JSONObject()
-            .put("v", PROTO_VERSION)
-            .put("client", clientName)
-            .put("client_id", clientId)
-            .put("pairing", 2)
-            .put("resume", resume)
-            .put("token", "")
-        if (expectedUuid.isNotBlank()) p.put("expected_uuid", expectedUuid)
-        if (replacePairing) p.put("replace_pairing", true)
-        if (resumeOnly) p.put("resume_only", true)
-        // Never send a saved key, even if a damaged copy fails validation.
-        val first = rawCall("hello", p, 90_000)
-        if (replacePairing && (first.has("challenge") || first.optBoolean("ok") && !first.optBoolean("fresh"))) {
-            throw IOException("请先更新 Windows 接收端再重新配对")
+    suspend fun handshake(expectedUuid: String = ""): JSONObject {
+        val request = JSONObject().put("v", PROTO_VERSION).put("pairing", 3)
+        if (expectedUuid.isNotBlank()) request.put("expected_uuid", expectedUuid)
+        val reply = rawCall("hello", request, 15_000)
+        if (reply.optBoolean("ok") && reply.optInt("pairing") != 3) {
+            throw IOException("握手协议不符，请更新 Windows 接收端")
         }
-        if (first.optBoolean("ok") && first.optBoolean("fresh") &&
-            (resumeOnly || !first.optString("token").matches(Regex("lc2-[0-9a-f]{64}")))) {
-            throw IOException("连接凭据无效，请重新连接")
-        }
-        if (!first.has("challenge")) {
-            if (resume && first.optBoolean("ok")) {
-                val legacyReceiver = token.matches(Regex("[0-9a-f]{32}")) &&
-                    !first.optBoolean("fresh") && first.optString("token") == token
-                if (!legacyReceiver && !first.optBoolean("fresh")) {
-                    throw IOException("握手协议不符，请确认目标电脑并更新接收端")
-                }
-            }
-            return first
-        }
-        val nonce = first.getString("challenge")
-        if (!resume || first.optInt("ecode") != 401 || !nonce.matches(Regex("[0-9a-f]{64}"))) {
-            throw IOException("电脑返回的握手请求无效")
-        }
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(token.toByteArray(Charsets.US_ASCII), "HmacSHA256"))
-        val proof = mac.doFinal(nonce.toByteArray(Charsets.US_ASCII)).joinToString("") { "%02x".format(it) }
-        val result = rawCall("hello", p.put("proof", proof), 15_000)
-        if (result.optBoolean("ok")) result.put("token", token)
-        return result
+        return reply
     }
 
     suspend fun call(cmd:String,params:JSONObject=JSONObject(),timeoutMs:Long=30_000):JSONObject {

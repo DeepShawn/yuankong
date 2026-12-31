@@ -55,11 +55,8 @@ class MachineUuidTests(unittest.TestCase):
 
     def test_hello_reports_uuid_next_to_legacy_machine_code(self):
         state = agent.ClientState(None, ('192.0.2.77', 4000))
-        with mock.patch.object(agent, 'PAIR_PATH', str(Path(self.folder.name) / 'paired.json')), \
-                mock.patch.object(agent, '_next_pair_prompt', 0), \
-                mock.patch.object(agent, '_confirm_pairing', return_value=True):
-            response = agent._handle_hello(state, dict(client_id='uuid-probe', pairing=2),
-                                           {'name': 'Test PC'})
+        state.client_id = "a" * 64
+        response = agent._handle_hello(state, dict(pairing=3), {'name': 'Test PC'})
         self.assertTrue(response['ok'])
         self.assertRegex(response['uuid'], r'^[0-9a-f]{32}$')
         self.assertEqual(agent.machine_uuid(), response['uuid'])

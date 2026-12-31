@@ -32,7 +32,6 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import java.net.ServerSocket
 
 @RunWith(RobolectricTestRunner::class)
 // Robolectric 的原生图形库只提供 x86_64/arm64 桌面版，
@@ -280,7 +279,7 @@ class FeatureUiTest {
     }
 
     private class StubAgent : Closeable {
-        val server = ServerSocket(0)
+        val server = testTlsServer()
         val client = AgentClient("127.0.0.1", server.localPort)
         val requests = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
         @Volatile var recordingActive=false

@@ -1,8 +1,8 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,7 +80,7 @@ class TaskManagerActivity : WorkspaceActivity() {
             if (resultsExpanded) Column(Modifier.heightIn(max=144.dp).verticalScroll(rememberScrollState())) { Note(results.joinToString("\n").take(100_000)) }
         }
         SectionCard {
-            Field(label = "搜索名称、PID 或路径", value = query, onValueChange = { query = it; filter() })
+            FilterField(label = "搜索名称、PID 或路径", value = query, onValueChange = { query = it; filter() })
             if(settingsExpanded) {
             ChoiceField(
                 items = sorts, title = "排序",
@@ -244,8 +244,8 @@ class TaskManagerActivity : WorkspaceActivity() {
             }
             .setPositiveButton("结束进程") { _, _ -> confirmTerminate(item) }.create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = item.optBoolean("can_terminate")
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = path.isNotEmpty()
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled = item.optBoolean("can_terminate")
+            dialog.getButton(DialogInterface.BUTTON_NEUTRAL).isEnabled = path.isNotEmpty()
         }
         dialog.show()
     }

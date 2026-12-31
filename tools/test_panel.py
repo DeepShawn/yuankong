@@ -20,6 +20,8 @@ class PanelTest(unittest.TestCase):
         cls.panel.panel_stop.argtypes = [ctypes.c_int]
         cls.panel.panel_tail.argtypes = [ctypes.c_wchar_p]
         cls.panel.panel_tail.restype = None
+        cls.panel.panel_fingerprint.argtypes = [ctypes.c_wchar_p]
+        cls.panel.panel_key_dir.argtypes = [ctypes.c_wchar_p]
         cls.panel.panel_appdata.argtypes = [ctypes.c_wchar_p]
         cls.panel.panel_request_admin.argtypes = [ctypes.c_int]
 
@@ -33,13 +35,38 @@ class PanelTest(unittest.TestCase):
         self.pidfile.parent.mkdir()
 
     def child(self):
-        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        # A real receiver writes its PID only after the interpreter has started.
+        # Wait for the same ordering before comparing NTFS and process times.
+        child = subprocess.Popen(
+            [sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(60)"],
+            stdout=subprocess.PIPE,
+        )
         def cleanup():
             if child.poll() is None:
                 child.terminate()
             child.wait(timeout=10)
         self.addCleanup(cleanup)
+        with child.stdout:
+            self.assertEqual(b"ready", child.stdout.readline().strip())
         return child
+
+    def test_key_directory_and_full_fingerprint_match_the_phone(self):
+        from pairing_fixture import device_tls
+
+        folder = self.pidfile.parent
+        output = ctypes.create_unicode_buffer(260)
+        self.assertEqual(1, self.panel.panel_key_dir(output))
+        self.assertEqual(device_tls.key_dir(folder), Path(output.value))
+        self.assertTrue(Path(output.value).is_dir())
+        self.assertEqual(0, self.panel.panel_fingerprint(output))
+        pin = device_tls.host_identity(folder)
+        path = folder / "host.sha256"
+        path.write_text(pin, encoding="ascii")
+        self.assertEqual(1, self.panel.panel_fingerprint(output))
+        self.assertEqual([" ".join(pin[i:i+4] for i in range(row, row+16, 4))
+                          for row in range(0, 64, 16)], output.value.splitlines())
+        path.write_text(pin[:-1], encoding="ascii")
+        self.assertEqual(0, self.panel.panel_fingerprint(output))
 
     def test_receiver_token_matches_current_windows_token(self):
         expected = int(bool(ctypes.windll.shell32.IsUserAnAdmin()))
@@ -50,7 +77,7 @@ class PanelTest(unittest.TestCase):
         child = self.child()
         self.pidfile.write_text(str(child.pid))
         self.assertEqual(child.pid, self.panel.panel_running())
-        self.assertEqual(1, self.panel.panel_stop(child.pid))
+        self.assertEqual(1, self.panel.panel_stop(child.pid), ctypes.get_last_error())
         child.wait(timeout=2)
         self.assertFalse(self.pidfile.exists())
 
@@ -78,7 +105,7 @@ class PanelTest(unittest.TestCase):
     def test_stopping_old_pid_does_not_remove_replacement_state_file(self):
         child = self.child()
         self.pidfile.write_text("1234567")
-        self.assertEqual(1, self.panel.panel_stop(child.pid))
+        self.assertEqual(1, self.panel.panel_stop(child.pid), ctypes.get_last_error())
         self.assertEqual("1234567", self.pidfile.read_text())
 
     def test_uac_cancel_and_approval_leave_old_receiver_until_replacement_starts(self):
