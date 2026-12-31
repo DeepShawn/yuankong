@@ -90,12 +90,10 @@ exit /b 0
 :running
 if exist "LanCmdCtl.exe" (
     "LanCmdCtl.exe" --status >nul 2>&1
-    if errorlevel 1 exit /b 1
-    exit /b 0
+) else (
+    "python\python.exe" -X utf8 "lan_command_agent.py" --status >nul 2>&1
 )
-rem Older packages without the controller only provide a PID marker.
-if exist "%PIDFILE%" exit /b 0
-exit /b 1
+exit /b %errorlevel%
 
 :adguard_companion
 setlocal DisableDelayedExpansion

@@ -40,6 +40,13 @@ int wmain(int argc, wchar_t **argv)
     /* CLI probes for batch tests. Only ever write to explicitly supplied test
        paths; this executable is not included in the portable distribution. */
     const wchar_t *probe=_wgetenv(L"ADGUARD_TEST_MARKER");
+    if(probe && argc>1 && wcscmp(argv[argc-1],L"--status")==0) {
+        const wchar_t *pid=_wgetenv(L"ADGUARD_TEST_PIDFILE");
+        FILE *file=pid ? _wfopen(pid,L"rb") : NULL;
+        int value=0;
+        if(file) { fscanf(file,"%d",&value); fclose(file); }
+        return value>0 ? 0 : 1;
+    }
     if(probe && argc>1 && wcscmp(argv[argc-1],L"--start-if-enabled")==0) {
         FILE *file=_wfopen(probe,L"wb");
         if(file) { fputs("called",file); fclose(file); }
