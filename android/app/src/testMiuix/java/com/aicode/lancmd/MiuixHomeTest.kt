@@ -3,6 +3,9 @@ package com.aicode.lancmd
 import android.app.Application
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -12,6 +15,7 @@ import androidx.compose.ui.test.performTextReplacement
 import com.aicode.lancmd.net.ConnectionManager
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,9 +45,9 @@ class MiuixHomeTest {
 
     @Test fun navigateToolsAndBackWithoutLosingConsoleDraft() {
         compose.runOnIdle { compose.activity.commandLine = "draft" }
-        compose.onNodeWithContentDescription("工具库").performClick()
+        compose.onNodeWithContentDescription("工具").performClick()
         preview("tools")
-        compose.onNodeWithText("文件与存储").performClick()
+        compose.onNode(hasText("文件") and hasClickAction()).performClick()
         compose.onNodeWithText("文件管理").assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithContentDescription("控制台").performClick()
@@ -51,15 +55,64 @@ class MiuixHomeTest {
     }
 
     @Test fun toolSearchFiltersResultsAndBackRestoresTheDirectory() {
-        compose.onNodeWithContentDescription("工具库").performClick()
+        compose.onNodeWithContentDescription("工具").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("没有这个功能")
         compose.onNodeWithText("没有匹配的工具").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).performTextReplacement("日期")
         compose.onNodeWithText("文件管理").assertIsDisplayed()
         preview("search")
         compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithText("文件与存储").assertIsDisplayed()
+        compose.onNodeWithText("全部").assertIsDisplayed()
         compose.runOnIdle { assertEquals("", compose.activity.toolQuery) }
+    }
+
+    @Test fun everySharedToolHasExactlyOneEntry() {
+        val shared = ToolNavigator.groups.values.flatten().map { it.title }.sorted()
+        val entries = HomeCatalog.groups.values.flatten()
+        assertEquals(shared, entries.flatMap { entry -> entry.tools.map { it.title } }.sorted())
+        assertEquals(entries.size, entries.map { it.title }.toSet().size)
+    }
+
+    @Test fun mergedToolsStaySearchableAndPanoramaStaysReachableOffline() {
+        fun titles(query: String) = HomeCatalog.search(query).values.flatten().map { it.title }
+        assertEquals("文件管理", titles("文件搜索").first())
+        assertEquals("录音与录屏", titles("全景录制").first())
+        assertEquals("定时任务", titles("定时任务").first())
+        val recording = HomeCatalog.find("录音与录屏")!!
+        assertEquals("全景录制", recording.target(connected = false).title)
+        assertEquals("录音与录屏", recording.target(connected = true).title)
+    }
+
+    @Test fun pinsPersistAndStopAtTheLimit() {
+        val app = compose.activity
+        assertEquals(listOf("远程桌面", "文件管理", "剪贴板", "电脑音量"), HomeCatalog.pins(app))
+        HomeCatalog.togglePin(app, "任务管理器")
+        HomeCatalog.togglePin(app, "网络管理")
+        assertNull(HomeCatalog.togglePin(app, "应用锁"))
+        assertEquals(HomeCatalog.MAX_PINS, HomeCatalog.pins(app).size)
+        HomeCatalog.togglePin(app, "远程桌面")
+        assertEquals("文件管理", HomeCatalog.pins(app).first())
+    }
+
+    @Test fun computerSheetKeepsPowerActionsOffUntilConnected() {
+        compose.onNodeWithContentDescription("管理电脑").performClick()
+        compose.onNodeWithText("切换电脑").assertIsDisplayed()
+        compose.onNodeWithText("关机").assertIsNotEnabled()
+        preview("sheet")
+        compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithText("切换电脑").assertDoesNotExist()
+    }
+
+    @Test fun clearingConnectionRecordsAsksFirst() {
+        Prefs.trustHost(compose.activity, "a".repeat(64))
+        compose.onNodeWithContentDescription("设置").performClick()
+        preview("settings")
+        compose.onNodeWithText("清除连接记录").performClick()
+        compose.onNodeWithText("取消").performClick()
+        compose.runOnIdle { assertEquals(1, Prefs.trustedHosts(compose.activity).size) }
+        compose.onNodeWithText("清除连接记录").performClick()
+        compose.onNodeWithText("清除").performClick()
+        compose.runOnIdle { assertEquals(0, Prefs.trustedHosts(compose.activity).size) }
     }
 
     @Test
@@ -82,7 +135,7 @@ class MiuixHomeTest {
     fun wideLayoutHasNavigationWithoutShaderSupport() {
         compose.onNodeWithText("连接密钥").assertIsDisplayed()
         preview("wide")
-        compose.onNodeWithContentDescription("工具库").performClick()
-        compose.onNodeWithText("文件与存储").assertIsDisplayed()
+        compose.onNodeWithContentDescription("工具").performClick()
+        compose.onNodeWithText("全部").assertIsDisplayed()
     }
 }

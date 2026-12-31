@@ -254,6 +254,10 @@ class StorageActivity : WorkspaceActivity() {
                 modifier = Modifier.weight(1f),
                 placeholder = "搜索当前目录"
             )
+            // Miuix 版的首页把「文件搜索」并进了文件管理。
+            if (BuildConfig.FLAVOR == "miuix") IconAction(AppIcons.Search, "全盘搜索", {
+                startActivity(Intent(this@StorageActivity, FileSearchActivity::class.java))
+            })
             SelectionAction(
                 if (multi) "退出多选" else "多选",
                 selected = multi,

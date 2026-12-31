@@ -14,29 +14,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-@Composable
-internal fun MainActivity.ConnectionFeedback() {
-    val summary = if (connected) listOf(deviceSub, latencyText).filter(String::isNotBlank).joinToString(" · ")
-        else overlayMessage
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
-        BasicComponent(
-            title = deviceName.ifBlank { "电脑连接" }, summary = summary.ifBlank { null },
-            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            startAction = { IconTile(AppIcons.Sidebar) },
-            endActions = {
-                if (overlayVisible && !overlayBusy) IconAction(AppIcons.Refresh, "立即重连", ::retryFromConsole)
-                if (overlayVisible && firewallHelpVisible) IconAction(AppIcons.Help, "连接帮助", ::showFirewallHelp)
-            }
-        )
-    }
-}
 
 @Composable
 internal fun MainActivity.ConsoleOutput(modifier: Modifier) {
@@ -68,16 +50,18 @@ internal fun MainActivity.ConsoleOutput(modifier: Modifier) {
 internal fun MainActivity.CommandComposer() {
     val diagnostics = shell == "diagnostics"
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            val shells = shellOptions()
-            ActionMenu("选择命令环境", AppIcons.ChevronDown, shells, shells.firstOrNull { it.selected }?.text ?: "CMD")
+        ActionRow {
+            shellOptions().forEach { option ->
+                SelectionAction(option.text, option.selected, modifier = Modifier.weight(1f), onClick = option.onClick)
+            }
+        }
+        ActionRow {
             if (diagnostics) {
                 Action("内核工具") { startActivity(Intent(this@CommandComposer, KernelStatsActivity::class.java)) }
             } else {
-                ActionMenu("命令选项", AppIcons.More, commandOptions(), label = "命令选项")
+                commandOptions().forEach { option ->
+                    Action(option.text, modifier = Modifier.weight(1f), onClick = option.onClick)
+                }
             }
         }
         if (diagnostics) Note("只读，每行一条 · ${KernelDiagnostics.COMMANDS}")

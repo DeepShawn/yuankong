@@ -57,9 +57,7 @@ class MiuixControlsTest {
         compose.onNodeWithContentDescription("控制台").performClick()
         compose.onNodeWithText("发送").assertIsNotEnabled()
         compose.runOnIdle { previewWindow(compose.activity.window.decorView, "console") }
-        compose.onNodeWithContentDescription("选择命令环境").performClick()
         compose.onNodeWithText("PowerShell").assertIsDisplayed()
-        compose.runOnIdle { previewWindow(compose.activity.window.decorView, "shells") }
         compose.onNodeWithText("PowerShell").performClick()
         compose.runOnIdle {
             assertEquals("powershell", compose.activity.shell)
