@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -46,12 +47,12 @@ internal fun readAppearance(prefs: SharedPreferences): Appearance {
 }
 
 internal fun writeAppearance(prefs: SharedPreferences, appearance: Appearance) {
-    prefs.edit()
-        .putString("miuix_mode", appearance.colorMode.name)
-        .putBoolean("miuix_contrast", appearance.highContrast)
-        .putBoolean("miuix_blur", appearance.blurEnabled)
-        .putBoolean("miuix_smooth_corners", appearance.smoothCorners)
-        .apply()
+    prefs.edit {
+        putString("miuix_mode", appearance.colorMode.name)
+        putBoolean("miuix_contrast", appearance.highContrast)
+        putBoolean("miuix_blur", appearance.blurEnabled)
+        putBoolean("miuix_smooth_corners", appearance.smoothCorners)
+    }
 }
 
 // Some renderers report shader support but cannot compile the OS4 color uniforms.

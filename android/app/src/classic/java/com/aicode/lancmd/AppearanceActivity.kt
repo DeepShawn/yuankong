@@ -34,13 +34,14 @@ import com.tesseraui.foundation.TesseraShape
 import com.tesseraui.foundation.shapeOf
 import com.tesseraui.icons.TesseraIcons
 
+/** Appearance options for the native pages shared by TesseraUI and LiquidUI. */
 class AppearanceActivity : WorkspaceActivity() {
     private var draft by mutableStateOf(Appearance())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val stored = Prefs.appearance(this)
-        draft = Appearance(
+        draft = stored.copy(
             shape = TesseraShape.entries.firstOrNull { it.name == savedInstanceState?.getString("shape") } ?: stored.shape,
             colorMode = ColorMode.entries.firstOrNull { it.name == savedInstanceState?.getString("mode") } ?: stored.colorMode,
             highContrast = savedInstanceState?.getBoolean("contrast", stored.highContrast) ?: stored.highContrast
