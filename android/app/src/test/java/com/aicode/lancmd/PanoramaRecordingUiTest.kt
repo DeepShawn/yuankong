@@ -1,9 +1,9 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.content.Intent
 import android.os.Looper
-import androidx.appcompat.app.AlertDialog
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
 import kotlinx.coroutines.*
@@ -48,8 +48,8 @@ class PanoramaRecordingUiTest {
                 page.systemGain="85";page.microphoneGain="130";page.corner=2
                 page.confirmStart();shadowOf(Looper.getMainLooper()).idle()
                 assertFalse(stub.requests.any{it.optString("action")=="start"})
-                val dialog=ShadowDialog.getLatestDialog() as AlertDialog
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                val dialog=ShadowDialog.getLatestDialog() as WorkspaceDialog
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor{!page.busy && page.records.any{it.mode=="panorama" && it.active}}
                 val q=stub.requests.single{it.optString("action")=="start"}
                 assertEquals("panorama",q.getString("mode"));assertTrue(q.getBoolean("audio"));assertTrue(q.getBoolean("system_audio"))
@@ -78,7 +78,7 @@ class PanoramaRecordingUiTest {
                 page.selectMode(2);page.withSystemAudio=true;page.withAudio=false;page.systemGain="201";page.confirmStart()
                 assertTrue(page.note.contains("0–200"));assertFalse(stub.requests.any{it.optString("action")=="start"})
                 page.systemGain="75";page.confirmStart();shadowOf(Looper.getMainLooper()).idle()
-                (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor{stub.requests.any{it.optString("action")=="start"} && !page.busy}
                 val q=stub.requests.single{it.optString("action")=="start"};assertEquals("camera",q.getString("mode"))
                 assertTrue(q.getBoolean("system_audio"));assertFalse(q.getBoolean("audio"));assertEquals(75,q.getInt("system_gain"))

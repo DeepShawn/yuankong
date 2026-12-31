@@ -1,7 +1,6 @@
 package com.aicode.lancmd
 
 import android.os.Bundle
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

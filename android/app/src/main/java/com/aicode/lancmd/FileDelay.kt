@@ -1,9 +1,8 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.content.Context
 import android.text.InputType
-import android.widget.EditText
-import androidx.appcompat.app.AlertDialog
 import com.aicode.lancmd.net.AgentClient
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -14,13 +13,13 @@ object FileDelay {
     fun seconds(context:Context)=context.getSharedPreferences("file-operations",Context.MODE_PRIVATE).getInt("delay",0).coerceIn(0,86400)
     fun label(context:Context)=if(context.getSharedPreferences("file-operations",Context.MODE_PRIVATE).contains("delay"))"${seconds(context)} 秒" else "跟随全局"
     fun choose(context:Context,changed:()->Unit={}) {
-        val input=EditText(context).apply { inputType=InputType.TYPE_CLASS_NUMBER;setSingleLine();setText(seconds(context).toString());contentDescription="文件操作延迟秒数" }
+        val input=context.dialogInput(text = seconds(context).toString()).apply { inputType=InputType.TYPE_CLASS_NUMBER;contentDescription="文件操作延迟秒数" }
         val dialog=WorkspaceDialog.Builder(context).setTitle("文件操作延迟（秒）")
             .setMessage("未单独设置时跟随全局操作延迟。保存 0–86400 秒可覆盖全局，保存 0 即立即执行；选择“跟随全局”可清除覆盖。电脑端由 Windows 计时，上传、下载、手机 WPS 需要手机保持连接。")
             .setView(input).setNegativeButton("取消",null).setNeutralButton("跟随全局") { _,_ ->
                 context.getSharedPreferences("file-operations",Context.MODE_PRIVATE).edit().remove("delay").apply();changed()
             }.setPositiveButton("保存",null).create()
-        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        dialog.setOnShowListener { dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             val value=input.text.toString().toIntOrNull()
             if(value==null || value !in 0..86400)input.error="请输入 0–86400 的整数秒"
             else { context.getSharedPreferences("file-operations",Context.MODE_PRIVATE).edit().putInt("delay",value).apply();changed();dialog.dismiss() }

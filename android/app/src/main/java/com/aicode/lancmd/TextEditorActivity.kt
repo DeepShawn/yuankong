@@ -1,31 +1,14 @@
 package com.aicode.lancmd
 
 import android.os.Bundle
-import com.tesseraui.Tessera
-import com.tesseraui.TesseraRadius
-import com.tesseraui.TesseraRound
-import com.tesseraui.foundation.shapeOf
-import com.tesseraui.foundation.sunken
-import androidx.compose.ui.draw.clip
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -108,15 +91,11 @@ class TextEditorActivity : WorkspaceActivity() {
             }
         }
         SectionCard("内容",modifier=Modifier.weight(1f)) {
-            BasicTextField(
+            DocumentEditor(
                 value = body,
                 onValueChange = { edit(it) },
-                enabled=editable,
-                singleLine = false,
-                textStyle=Tessera.type.body.copy(color = Tessera.colors.textPrimary),
-                cursorBrush=SolidColor(Tessera.colors.accentControl),
-                modifier=Modifier.weight(1f).fillMaxWidth().clip(shapeOf(TesseraRadius.md, TesseraRound.row)).background(Tessera.colors.fillDefault).sunken()
-                    .padding(14.dp).semantics{contentDescription="电脑文件文本内容"}
+                enabled = editable,
+                modifier = Modifier.weight(1f).fillMaxWidth()
             )
             if(settingsExpanded)SuperSwitch(
                 checked = autoSave,

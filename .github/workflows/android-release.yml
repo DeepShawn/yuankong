@@ -180,6 +180,22 @@ jobs:
                   bundled = liquid_assets.intersection(package.namelist())
                   if bundled != (liquid_assets if variant == 'liquid' else set()):
                       raise SystemExit(f'{variant} APK has an incorrect LiquidUI asset bundle')
+                  # These unminified artifacts must contain only their intended UI implementation.
+                  dex = b''.join(package.read(name) for name in package.namelist() if re.fullmatch(r'classes\d*\.dex', name))
+                  miuix = b'Ltop/yukonga/miuix/kmp/'
+                  if variant == 'miuix':
+                      for module in (b'basic/', b'glass/', b'preference/', b'icon/'):
+                          if miuix + module not in dex:
+                              raise SystemExit(f'Miuix APK is missing {module.decode()} components')
+                      if 'assets/miuix-LICENSE.txt' not in package.namelist():
+                          raise SystemExit('Miuix APK is missing the library license')
+                      if any(marker in dex for marker in (
+                          b'Lcom/tesseraui/', b'Lcom/google/android/material/', b'Landroidx/compose/material/',
+                          b'Landroidx/compose/material3/', b'Lcom/aicode/lancmd/LiquidHome'
+                      )):
+                          raise SystemExit('Miuix APK includes components from a different interface')
+                  elif miuix in dex or b'Lcom/tesseraui/' not in dex:
+                      raise SystemExit(f'{variant} APK has incorrect UI dependencies')
               destination = output / (prefix + identity['tag'][1:] + '.apk')
               shutil.copyfile(apk, destination)
               digest = hashlib.sha256(destination.read_bytes()).hexdigest()

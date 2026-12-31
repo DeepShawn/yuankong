@@ -1,23 +1,10 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.content.Context
-import android.graphics.Typeface
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.ProgressBar
-import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.LifecycleCoroutineScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.aicode.lancmd.net.ConnectionManager
 import com.aicode.lancmd.net.ConnectionManager.LogKind
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -53,62 +40,30 @@ class ProcessDialog(
     private var loadJob: Job? = null
     private var killJob: Job? = null
 
-    private lateinit var dialog: AlertDialog
-    private lateinit var adapter: Adapter
-    private lateinit var tvCount: TextView
-    private lateinit var pbLoading: ProgressBar
-    private lateinit var tvEmpty: TextView
-    private lateinit var btnSort: MaterialButton
-    private lateinit var btnRefresh: MaterialButton
-    private lateinit var etSearch: TextInputEditText
-    private lateinit var tvPrivilege: TextView
+    private lateinit var dialog: WorkspaceDialog
+    private lateinit var panel: ProcessPanel
+    private var privilege = "电脑权限：正在读取…"
+    private var empty = ""
 
     fun show() {
-        val view = LayoutInflater.from(ctx).inflate(R.layout.dialog_process, null)
-        val rv = view.findViewById<RecyclerView>(R.id.rvProcess)
-        tvCount = view.findViewById(R.id.tvCount)
-        pbLoading = view.findViewById(R.id.pbLoading)
-        tvEmpty = view.findViewById(R.id.tvEmpty)
-        btnSort = view.findViewById(R.id.btnSortMem)
-        etSearch = view.findViewById(R.id.etSearch)
-        tvPrivilege = view.findViewById(R.id.tvPrivilege)
-        tvPrivilege.setOnClickListener { showPrivilegeHelp() }
-
-        adapter = Adapter()
-        rv.layoutManager = LinearLayoutManager(ctx)
-        rv.adapter = adapter
-
-        etSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                query = s?.toString()?.trim()?.lowercase() ?: ""
-                applyFilter()
-            }
-        })
-
-        btnRefresh = view.findViewById(R.id.btnRefresh)
-        btnRefresh.setOnClickListener { load() }
-        btnSort.setOnClickListener {
-            sortByMemory = !sortByMemory
-            btnSort.text = ctx.getString(if (sortByMemory) R.string.sort_memory else R.string.sort_name)
-            applyFilter()
-        }
-
+        panel = ProcessPanel(ctx,
+            search = { query = it.trim().lowercase(); applyFilter() },
+            sort = { sortByMemory = !sortByMemory; applyFilter() },
+            refresh = ::load, help = ::showPrivilegeHelp,
+            select = ::select, singleAction = ::killOne
+        )
         dialog = WorkspaceDialog.Builder(ctx)
             .setTitle(R.string.process_title)
-            .setView(view)
+            .setView(panel.body)
             .setPositiveButton(R.string.end_process, null)
             .setNeutralButton("全选", null)
             .setNegativeButton("关闭", null)
             .create()
 
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
-                setTextColor(Themes.color(ctx, R.color.danger))
-                setOnClickListener { killSelected() }
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { toggleSelectAll() }
+            dialog.markDestructive(DialogInterface.BUTTON_POSITIVE)
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener { killSelected() }
+            dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener { toggleSelectAll() }
             updateCount()
         }
         dialog.setOnDismissListener { loadJob?.cancel(); killJob?.cancel() }
@@ -123,8 +78,7 @@ class ProcessDialog(
         val sequence = ++loadSequence
         loadJob?.cancel()
         loading = true
-        pbLoading.visibility = View.VISIBLE
-        tvEmpty.visibility = View.GONE
+        empty = ""
         updateCount()
         loadJob = scope.launch {
             try {
@@ -135,7 +89,7 @@ class ProcessDialog(
                     return@launch
                 }
                 selfPid = r.optInt("self_pid", -1)
-                tvPrivilege.text = when (r.opt("admin") as? Boolean) {
+                privilege = when (r.opt("admin") as? Boolean) {
                     true -> "电脑权限：管理员 · 点击查看权限说明"
                     false -> "电脑权限：标准用户 · 点击查看管理员启动说明"
                     null -> "电脑权限：未知 · 请更新接收端后刷新"
@@ -164,7 +118,6 @@ class ProcessDialog(
             } finally {
                 if (sequence == loadSequence) {
                     loading = false
-                    pbLoading.visibility = View.GONE
                     if (dialog.isShowing) updateCount()
                 }
             }
@@ -173,11 +126,8 @@ class ProcessDialog(
 
     private fun fail(msg: String) {
         all.clear(); shown.clear(); selected.clear()
-        adapter.notifyDataSetChanged()
-        pbLoading.visibility = View.GONE
-        tvEmpty.visibility = View.VISIBLE
-        tvEmpty.text = msg
-        tvPrivilege.text = "电脑权限：未能读取 · 点击查看说明"
+        empty = msg
+        privilege = "电脑权限：未能读取 · 点击查看说明"
         updateCount()
     }
 
@@ -193,29 +143,29 @@ class ProcessDialog(
         }
         shown.addAll(sorted)
         selected.retainAll(shown.filter { selectable(it) }.map { it.pid }.toSet())
-        adapter.notifyDataSetChanged()
-        tvEmpty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
-        if (shown.isEmpty()) tvEmpty.text = ctx.getString(R.string.no_process)
+        empty = if (shown.isEmpty()) ctx.getString(R.string.no_process) else ""
         updateCount()
     }
 
     private fun updateCount() {
         val sel = selected.count { pid -> shown.any { it.pid == pid } }
-        tvCount.text = buildString {
+        val count = buildString {
             append("${shown.size} 个进程")
             if (all.size != shown.size) append(" / 共 ${all.size}")
             if (sel > 0) append("  ·  已选 $sel")
         }
         val targets = shown.filter { selectable(it) }
         val busy = loading || killing
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = !busy && sel > 0
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled = !busy && sel > 0
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).apply {
             isEnabled = !busy && targets.isNotEmpty()
             text = if (targets.isNotEmpty() && targets.all { it.pid in selected }) "取消全选" else "全选"
         }
-        btnRefresh.isEnabled = !busy
-        btnSort.isEnabled = !killing
-        etSearch.isEnabled = !killing
+        panel.display(ProcessRows(
+            items = shown.toList(), selected = selected.toSet(), selfPid = selfPid, privilege = privilege,
+            count = count, empty = empty, sorting = ctx.getString(if (sortByMemory) R.string.sort_memory else R.string.sort_name),
+            busy = busy, filterEnabled = !killing
+        ))
     }
 
     private fun selectable(p: Proc) = p.pid > 1 && p.pid != selfPid
@@ -235,7 +185,6 @@ class ProcessDialog(
         if (allSelected) selected.removeAll(targets.map { it.pid }.toSet())
         else targets.forEach { selected.add(it.pid) }
         updateCount()
-        adapter.notifyDataSetChanged()
     }
 
     private fun killSelected() {
@@ -260,8 +209,6 @@ class ProcessDialog(
         killing = true
         selected.removeAll(targets.map { it.pid }.toSet())
         updateCount()
-        adapter.notifyDataSetChanged()
-        pbLoading.visibility = View.VISIBLE
         killJob = scope.launch {
             try {
                 var ok = 0
@@ -289,7 +236,6 @@ class ProcessDialog(
                 if (failed.isEmpty()) onLog("已结束 $ok 个进程", LogKind.OK)
             } finally {
                 killing = false
-                pbLoading.visibility = View.GONE
                 if (dialog.isShowing) load()
             }
         }
@@ -305,61 +251,35 @@ class ProcessDialog(
             .show()
     }
 
-    // ------------------------------------------------------------ 列表
-
-    private inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
-
-        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
-            val mark: View = v.findViewById(R.id.vMark)
-            val name: TextView = v.findViewById(R.id.tvName)
-            val meta: TextView = v.findViewById(R.id.tvMeta)
-            val kill: ImageView = v.findViewById(R.id.ivKill)
+    private fun select(p: Proc) {
+        if (loading || killing || p !in shown) return
+        if (!selectable(p)) {
+            onLog(if (p.pid == selfPid) "不能结束接收端自身，否则会断开连接" else "不能结束系统保留进程", LogKind.ERROR)
+            return
         }
+        if (!selected.remove(p.pid)) selected.add(p.pid)
+        updateCount()
+    }
+}
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
-            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_process, parent, false))
+internal data class ProcessRows(
+    val items: List<ProcessDialog.Proc> = emptyList(),
+    val selected: Set<Int> = emptySet(),
+    val selfPid: Int = -1,
+    val privilege: String = "",
+    val count: String = "",
+    val empty: String = "",
+    val sorting: String = "",
+    val busy: Boolean = true,
+    val filterEnabled: Boolean = true
+) {
+    fun isProtected(p: ProcessDialog.Proc) = p.pid <= 1 || p.pid == selfPid
 
-        override fun getItemCount(): Int = shown.size
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val p = shown[position]
-            val isSelf = p.pid == selfPid
-            val isProtected = !selectable(p)
-            val isSelected = selected.contains(p.pid)
-
-            holder.name.text = p.name
-            holder.meta.text = buildString {
-                append("PID ").append(p.pid)
-                if (p.memText.isNotEmpty()) append("  ·  ").append(p.memText)
-                if (p.session.isNotEmpty()) append("  ·  ").append(p.session)
-                if (isSelf) append("  ·  接收端自身")
-                else if (isProtected) append("  ·  系统保留进程")
-            }
-
-            holder.name.setTextColor(
-                Themes.color(ctx, if (isSelf) R.color.warn else R.color.text)
-            )
-            holder.name.setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
-            holder.mark.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
-            holder.kill.visibility = if (isProtected) View.INVISIBLE else View.VISIBLE
-            holder.itemView.setBackgroundColor(
-                if (isSelected) Themes.color(ctx, R.color.surface_variant)
-                else android.graphics.Color.TRANSPARENT
-            )
-
-            holder.itemView.setOnClickListener {
-                if (loading || killing) return@setOnClickListener
-                if (isProtected) {
-                    onLog(if (isSelf) "不能结束接收端自身，否则会断开连接" else "不能结束系统保留进程", LogKind.ERROR)
-                    return@setOnClickListener
-                }
-                if (!selected.remove(p.pid)) selected.add(p.pid)
-                notifyItemChanged(position)
-                updateCount()
-            }
-            holder.kill.setOnClickListener {
-                if (!isProtected) killOne(p)
-            }
-        }
+    fun detail(p: ProcessDialog.Proc) = buildString {
+        append("PID ").append(p.pid)
+        if (p.memText.isNotEmpty()) append("  ·  ").append(p.memText)
+        if (p.session.isNotEmpty()) append("  ·  ").append(p.session)
+        if (p.pid == selfPid) append("  ·  接收端自身")
+        else if (isProtected(p)) append("  ·  系统保留进程")
     }
 }

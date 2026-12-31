@@ -15,12 +15,6 @@ import com.tesseraui.TesseraLightColors
 import com.tesseraui.TesseraLightHighContrastColors
 import com.tesseraui.foundation.TesseraShape
 
-internal enum class ColorMode(val label: String) {
-    SYSTEM("跟随系统"),
-    LIGHT("浅色"),
-    DARK("深色")
-}
-
 internal data class Appearance(
     val shape: TesseraShape = TesseraShape.Tile,
     val colorMode: ColorMode = ColorMode.SYSTEM,
@@ -111,4 +105,28 @@ object Themes {
         view.setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
         view.minHeight = (48 * density).toInt()
     }
+}
+
+internal fun readAppearance(prefs: android.content.SharedPreferences): Appearance {
+    val savedShape = TesseraShape.entries.firstOrNull { it.name == prefs.getString("tessera_shape", null) }
+    val savedMode = ColorMode.entries.firstOrNull { it.name == prefs.getString("tessera_color", null) }
+    val shape = savedShape ?: when (prefs.getString("ui_style", null)) {
+        "miuix" -> TesseraShape.Round
+        "glass" -> TesseraShape.Flow
+        else -> if (BuildConfig.FLAVOR == "liquid") TesseraShape.Flow else TesseraShape.Tile
+    }
+    val colorMode = savedMode ?: when (prefs.getString("theme_tone", null)) {
+        "paper", "porcelain" -> ColorMode.LIGHT
+        "deep", "navy", "graphite", "black" -> ColorMode.DARK
+        else -> ColorMode.SYSTEM
+    }
+    return Appearance(shape, colorMode, prefs.getBoolean("tessera_contrast", false))
+}
+
+internal fun writeAppearance(prefs: android.content.SharedPreferences, appearance: Appearance) {
+    prefs.edit()
+        .putString("tessera_shape", appearance.shape.name)
+        .putString("tessera_color", appearance.colorMode.name)
+        .putBoolean("tessera_contrast", appearance.highContrast)
+        .apply()
 }

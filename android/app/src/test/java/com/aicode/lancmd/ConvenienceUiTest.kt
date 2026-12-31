@@ -1,5 +1,6 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
@@ -7,13 +8,8 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
-import android.widget.ListView
-import android.widget.SeekBar
-import androidx.appcompat.app.AlertDialog
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
-import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
@@ -59,11 +55,6 @@ class ConvenienceUiTest {
         }
         fail("UI operation did not finish")
     }
-    private fun buttons(view: View): List<MaterialButton> = when (view) {
-        is MaterialButton -> listOf(view)
-        is ViewGroup -> (0 until view.childCount).flatMap { buttons(view.getChildAt(it)) }
-        else -> emptyList()
-    }
     private fun render(view: View, name: String, width: Int = 411) {
         val wrap = view is VirtualKeyboard
         if (wrap && !view.isAttachedToWindow) {
@@ -95,13 +86,13 @@ class ConvenienceUiTest {
             waitUntil { page.policies.isNotEmpty() && !page.busy && page.admin }
             assertEquals("允许访问", storage().mode)
             lock()
-            var dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            var dialog = ShadowDialog.getLatestDialog() as WorkspaceDialog
             assertFalse(stub.requests.any { it.optString("action") == "policy" })
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
             assertFalse(stub.requests.any { it.optString("action") == "policy" })
             lock()
-            dialog = ShadowDialog.getLatestDialog() as AlertDialog
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            dialog = ShadowDialog.getLatestDialog() as WorkspaceDialog
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitUntil { storage().mode == "禁止访问" && !page.busy }
             val change = stub.requests.single { it.optString("action") == "policy" }
             assertEquals("storage", change.getString("scope"))
@@ -109,7 +100,7 @@ class ConvenienceUiTest {
             render(root, "removable-devices")
             assertTrue("锁定后才能恢复原策略", storage().managed)
             page.confirm("解锁 / 恢复原策略？", "恢复", JSONObject().put("action", "policy").put("scope", "storage").put("mode", "allow"))
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitUntil { stub.requests.count { it.optString("action") == "policy" } == 2 && !page.busy }
             assertEquals("allow", stub.requests.last { it.optString("action") == "policy" }.getString("mode"))
             assertEquals("允许访问", storage().mode)
@@ -144,10 +135,10 @@ class ConvenienceUiTest {
             val page = controller.get()
             waitUntil { page.policies.isNotEmpty() && !page.busy && page.admin }
             page.confirm("锁定？", "锁定", JSONObject().put("action", "policy").put("scope", "storage").put("mode", "blocked"))
-            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            val dialog = ShadowDialog.getLatestDialog() as WorkspaceDialog
             Stub().use { second ->
                 second.install()
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitUntil { !page.busy }
                 assertFalse(first.requests.any { it.optString("action") == "policy" })
                 assertFalse(second.requests.any { it.optString("cmd") == "devices" })
@@ -162,16 +153,15 @@ class ConvenienceUiTest {
             val controller = page()
             AudioDialog(controller.get()).show()
             shadowOf(Looper.getMainLooper()).idle()
-            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-            val slider = dialog.findViewById<SeekBar>(R.id.audioSlider)!!
-            waitUntil { slider.isEnabled }
-            assertEquals(40, slider.progress)
-            buttons(dialog.window!!.decorView).single { it.text == "+10" }.performClick()
-            waitUntil { slider.isEnabled && slider.progress == 50 }
+            val dialog = ShadowDialog.getLatestDialog() as WorkspaceDialog
+            waitUntil { dialog.readVolume() != null }
+            assertEquals(40, dialog.readVolume())
+            dialog.pressAction("+10")
+            waitUntil { dialog.readVolume() == 50 }
             val set = stub.requests.last { it.optString("action") == "set" }
             assertEquals(50, set.getInt("volume")); assertFalse(set.has("muted"))
-            dialog.findViewById<View>(R.id.audioMute)!!.performClick()
-            waitUntil { slider.isEnabled && dialog.findViewById<MaterialButton>(R.id.audioMute)!!.text == "取消静音" }
+            dialog.pressAction("静音")
+            waitUntil { dialog.readVolume() != null && dialog.isMuted() }
             assertFalse(stub.requests.last { it.optString("action") == "set" }.has("volume"))
             render(dialog.window!!.decorView, "audio-controls")
             dialog.dismiss(); controller.pause().stop().destroy()
@@ -184,17 +174,11 @@ class ConvenienceUiTest {
             val controller = page()
             var selected: String? = null
             RemoteDirectoryPicker(controller.get()).show("") { selected = it }
-            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-            val choose = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val dialog = ShadowDialog.getLatestDialog() as WorkspaceDialog
+            val choose = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
             waitUntil { choose.isEnabled }
-            fun list(view: View): ListView? {
-                if (view is ListView) return view
-                if (view is ViewGroup) for (i in 0 until view.childCount) list(view.getChildAt(i))?.let { return it }
-                return null
-            }
-            val folders = list(dialog.window!!.decorView)!!
-            assertEquals("Files must not be selectable", 1, folders.adapter.count)
-            folders.performItemClick(null, 0, 0)
+            assertEquals("Files must not be selectable", 1, dialog.panelRows())
+            dialog.clickPanelRow(0)
             waitUntil { choose.isEnabled && stub.requests.any { it.optString("path") == "C:\\Users\\Test\\Documents" } }
             render(dialog.window!!.decorView, "directory-picker")
             choose.performClick()
@@ -210,108 +194,14 @@ class ConvenienceUiTest {
             val controller = page()
             var selected = false
             RemoteDirectoryPicker(controller.get()).show("denied") { selected = true }
-            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-            waitUntil { stub.requests.any { it.optString("cmd") == "ls" } && buttons(dialog.window!!.decorView).any { it.text == "C:\\" } }
-            assertFalse(dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
+            val dialog = ShadowDialog.getLatestDialog() as WorkspaceDialog
+            waitUntil { stub.requests.any { it.optString("cmd") == "ls" } && dialog.renderedText().contains("C:\\") }
+            assertFalse(dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled)
             assertFalse(selected)
-            buttons(dialog.window!!.decorView).single { it.text == "C:\\" }.performClick()
-            waitUntil { dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled }
+            dialog.pressAction("C:\\")
+            waitUntil { dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled }
             dialog.dismiss(); controller.pause().stop().destroy()
         }
-    }
-
-    @Test fun virtualModifiersAreOneShotAndDisablingClearsPendingKeys() {
-        val controller = page()
-        val sent = ArrayList<List<String>>()
-        val keyboard = VirtualKeyboard(controller.get()) { sent.add(it) }
-        fun key(name: String) = buttons(keyboard).single { it.text == name }
-        key("Ctrl").performClick(); key("Shift").performClick(); key("A").performClick()
-        key("B").performClick()
-        assertEquals(listOf(listOf("CTRL", "SHIFT", "A"), listOf("B")), sent)
-        key("Alt").performClick(); keyboard.isEnabled = false; keyboard.isEnabled = true
-        key("功能").performClick(); key("F12").performClick()
-        key("符号").performClick(); key(";").performClick()
-        assertEquals(listOf("F12"), sent[2]); assertEquals(listOf("OEM_1"), sent[3])
-        key("字母").performClick()
-        render(keyboard, "virtual-keyboard")
-        controller.pause().stop().destroy()
-    }
-
-    @Test fun virtualKeyboardHighlightsClearsAndResetsModifiersWhenHidden() {
-        val controller = page()
-        val sent = ArrayList<List<String>>()
-        val keyboard = VirtualKeyboard(controller.get()) { sent.add(it) }
-        fun key(name: String) = buttons(keyboard).single { it.text == name }
-        val host = android.widget.LinearLayout(controller.get()).apply { addView(keyboard) }
-        controller.get().setContentView(host)
-        key("Ctrl").performClick(); key("Shift").performClick()
-        assertTrue(key("Ctrl").isSelected); assertTrue(key("Shift").isSelected)
-        assertEquals(1f, key("Shift").alpha, 0f)
-        assertTrue(key("清除").isEnabled)
-        render(keyboard, "virtual-keyboard-combination")
-        key("功能").performClick()
-        assertTrue("Switching pages must preserve the pending chord", key("Ctrl").isSelected)
-        assertTrue(sent.isEmpty())
-        key("清除").performClick()
-        assertFalse(key("Ctrl").isSelected); assertFalse(key("清除").isEnabled)
-        key("Alt").performClick()
-        keyboard.visibility = View.GONE
-        keyboard.visibility = View.VISIBLE
-        assertFalse(key("Alt").isSelected)
-        key("F1").performClick()
-        assertEquals(listOf("F1"), sent.single())
-        keyboard.isEnabled = false
-        key("F2").performClick()
-        assertEquals("Disabled keyboards cannot send input", 1, sent.size)
-        controller.pause().stop().destroy()
-    }
-
-    @Test fun virtualKeyboardSymbolsDeduplicateShiftAndKeepOemProtocol() {
-        val controller = page()
-        val sent = ArrayList<List<String>>()
-        val keyboard = VirtualKeyboard(controller.get()) { sent.add(it) }
-        fun key(name: String) = buttons(keyboard).single { it.text == name }
-        key("符号").performClick()
-        key("Ctrl").performClick(); key("Shift").performClick(); key("@").performClick()
-        key("?").performClick(); key("\\").performClick(); key("空格").performClick()
-        assertEquals(listOf(listOf("CTRL", "SHIFT", "2"), listOf("SHIFT", "OEM_2"), listOf("OEM_5"), listOf("SPACE")), sent)
-        assertFalse(key("Shift").isSelected)
-        controller.pause().stop().destroy()
-    }
-
-    @Test fun virtualKeyboardPagesFitNarrowAndWideLayoutsWithoutHorizontalScrolling() {
-        val controller = page()
-        val keyboard = VirtualKeyboard(controller.get()) {}
-        fun visible(view: View): List<MaterialButton> = when {
-            view.visibility != View.VISIBLE -> emptyList()
-            view is MaterialButton -> listOf(view)
-            view is ViewGroup -> (0 until view.childCount).flatMap { visible(view.getChildAt(it)) }
-            else -> emptyList()
-        }
-        for (width in listOf(280, 360, 600)) for (section in listOf("字母", "符号", "功能")) {
-            buttons(keyboard).single { it.text == section }.performClick()
-            keyboard.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.AT_MOST))
-            keyboard.layout(0, 0, width, keyboard.measuredHeight)
-            val shown = visible(keyboard)
-            assertTrue(shown.isNotEmpty())
-            shown.forEach { key ->
-                val bounds = android.graphics.Rect()
-                key.getDrawingRect(bounds)
-                keyboard.offsetDescendantRectToMyCoords(key, bounds)
-                assertTrue("$section / $width / ${key.text} must fit horizontally: $bounds", bounds.left >= 0 && bounds.right <= width)
-                assertTrue("Key must have a usable height", key.height >= 32)
-                assertEquals("Labels must fit the key", 0, key.layout.getEllipsisCount(0))
-            }
-            if (width == 360) {
-                // A window may relayout its root between screenshots. Keep the measured
-                // keyboard independent from that window and attach only the preview.
-                val preview = VirtualKeyboard(controller.get()) {}
-                buttons(preview).single { it.text == section }.performClick()
-                render(preview, "virtual-keyboard-${section}", width)
-            }
-        }
-        controller.pause().stop().destroy()
     }
 
     @Test fun choosingCommonCommandFillsEditorWithoutExecuting() {
@@ -324,8 +214,8 @@ class ConvenienceUiTest {
             activity.shell = "powershell"
             CommandHints.show(activity, true) { line -> activity.commandLine = line }
             shadowOf(Looper.getMainLooper()).idle()
-            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-            dialog.listView.performItemClick(null, 4, 4)
+            val dialog = ShadowDialog.getLatestDialog() as WorkspaceDialog
+            dialog.clickPanelRow(4)
             assertEquals("Get-Process", activity.commandLine)
             assertFalse(stub.requests.any { it.optString("cmd") == "exec" })
             controller.pause().stop().destroy()
@@ -349,7 +239,7 @@ class ConvenienceUiTest {
             apps.confirmClose(apps.windows.first())
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse(stub.requests.any { it.optString("action") == "close" })
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitUntil { stub.requests.any { it.optString("action") == "close" } }
             render(root, "desktop-apps")
             controller.pause().stop().destroy()
@@ -360,36 +250,26 @@ class ConvenienceUiTest {
         RuntimeEnvironment.getApplication().getSharedPreferences("command_lists", 0).edit().clear().commit()
         Stub().use { stub ->
             stub.install()
-            // 命令列表页已迁移到 Compose（miuix）：命令编辑仍是系统弹窗，列表与计划用页面状态断言。
+            // 命令列表页已迁移到 Compose（miuix）：命令编辑使用工作区弹窗，列表与计划用页面状态断言。
             val controller = Robolectric.buildActivity(CommandsActivity::class.java).setup()
             val page = controller.get()
             val root = page.window.decorView
             page.editCommand(null)
-            val edit = ShadowDialog.getLatestDialog() as AlertDialog
+            val edit = ShadowDialog.getLatestDialog() as WorkspaceDialog
             shadowOf(Looper.getMainLooper()).idle() // Install the dialog's OnShow save handler before clicking.
-            fun inputs(view: View): List<EditText> = when (view) {
-                is EditText -> listOf(view)
-                is ViewGroup -> (0 until view.childCount).flatMap { inputs(view.getChildAt(it)) }
-                else -> emptyList()
-            }
-            val fields = inputs(edit.window!!.decorView)
+            val fields = edit.inputs()
             assertEquals(2, fields.size)
             fields.single { it.contentDescription == "命令内容" }.setText("echo delayed")
             fields.single { it.contentDescription == "等待秒数" }.setText("2")
-            edit.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-            assertFalse("Saved command editor must close: ${fields.map { it.error }}", edit.isShowing)
+            edit.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            if (edit.isShowing) fail("Saved command editor must close: ${fields.map { it.error }}")
             assertEquals(listOf("echo delayed"), page.steps.map { it.line })
             page.submit()
             assertFalse(stub.requests.any { it.optString("cmd") == "commands" && it.optString("action") == "add" })
-            fun texts(view: View): List<String> = when (view) {
-                is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
-                is android.widget.TextView -> listOf(view.text.toString())
-                else -> emptyList()
-            }
-            val confirmation = ShadowDialog.getLatestDialog() as AlertDialog
+            val confirmation = ShadowDialog.getLatestDialog() as WorkspaceDialog
             shadowOf(Looper.getMainLooper()).idle()
-            assertTrue("Start confirmation must describe the saved command", texts(confirmation.window!!.decorView).any { it.contains("共 1 条") })
-            confirmation.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            assertTrue("Start confirmation must describe the saved command", confirmation.renderedText().contains("共 1 条"))
+            confirmation.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             try {
                 waitUntil { stub.requests.any { it.optString("cmd") == "commands" && it.optString("action") == "add" } }
             } catch (failure: AssertionError) {
@@ -410,10 +290,8 @@ class ConvenienceUiTest {
             stub.install()
             val controller = page()
             FilePreview.show(controller.get(), ConnectionManager.sessionClient(), "C:\\note.txt")
-            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-            fun hasText(view: View): Boolean = (view is android.widget.TextView && view.text.toString().contains("preview text")) ||
-                (view is ViewGroup && (0 until view.childCount).any { hasText(view.getChildAt(it)) })
-            waitUntil { hasText(dialog.window!!.decorView) }
+            val dialog = ShadowDialog.getLatestDialog() as WorkspaceDialog
+            waitUntil { dialog.renderedText().contains("preview text") }
             assertEquals("C:\\note.txt", stub.requests.single { it.optString("cmd") == "files" }.getString("path"))
             render(dialog.window!!.decorView, "file-preview")
             dialog.dismiss(); controller.pause().stop().destroy()

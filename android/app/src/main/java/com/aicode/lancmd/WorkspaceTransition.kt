@@ -18,8 +18,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.tesseraui.Tessera
-import com.tesseraui.TesseraMotion
 
 @Composable
 internal fun <T> WorkspaceTransition(
@@ -28,7 +26,7 @@ internal fun <T> WorkspaceTransition(
     direction: (from: T, to: T) -> Int,
     content: @Composable () -> Unit
 ) {
-    val reduceMotion = Tessera.reduceMotion
+    val reduceMotion = reduceWorkspaceMotion()
     var previous by remember { mutableStateOf(destination) }
     val offset = remember(destination) { direction(previous, destination) }
     val progress = remember(destination, reduceMotion) {
@@ -37,7 +35,7 @@ internal fun <T> WorkspaceTransition(
     SideEffect { previous = destination }
     LaunchedEffect(progress) {
         if (progress.value < 1f) {
-            progress.animateTo(1f, tween(260, easing = TesseraMotion.EaseStandard))
+            progress.animateTo(1f, tween(260, easing = workspaceEasing))
         }
     }
     // Draw only the current pane, so an outgoing tool or command button cannot receive taps.
@@ -54,7 +52,7 @@ internal fun <T> WorkspaceTransition(
 }
 
 @Composable
-internal fun Modifier.animateWorkspaceSize(): Modifier = if (Tessera.reduceMotion) this else animateContentSize(
-    animationSpec = tween(245, easing = TesseraMotion.EaseStandard),
+internal fun Modifier.animateWorkspaceSize(): Modifier = if (reduceWorkspaceMotion()) this else animateContentSize(
+    animationSpec = tween(245, easing = workspaceEasing),
     alignment = Alignment.TopStart
 )

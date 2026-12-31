@@ -1,15 +1,13 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,24 +19,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import com.tesseraui.Tessera
-import com.tesseraui.components.TesseraButton
-import com.tesseraui.components.TesseraButtonSize
-import com.tesseraui.components.TesseraButtonVariant
-import com.tesseraui.components.TesseraMenu
-import com.tesseraui.components.TesseraMenuItem
-import com.tesseraui.components.TesseraTextField
-import com.tesseraui.icons.TesseraIcon
-import com.tesseraui.components.TesseraIconButton
-import com.tesseraui.icons.TesseraIcons
 import androidx.compose.ui.unit.dp
 import com.aicode.lancmd.net.ConnectionManager
 import com.aicode.lancmd.net.FileTransfer
@@ -57,6 +43,8 @@ import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
 import kotlin.coroutines.coroutineContext
+
+internal val FILE_TIME_RANGE = 0L..4_102_444_800_000L
 
 /** 电脑磁盘、目录浏览与文件传输。 */
 class StorageActivity : WorkspaceActivity() {
@@ -224,26 +212,22 @@ class StorageActivity : WorkspaceActivity() {
 
     @Composable
     private fun Screen() = FixedPage("电脑存储", actions = {
-        TesseraIconButton(TesseraIcons.Refresh, "刷新", { load(path) })
+        IconAction(AppIcons.Refresh, "刷新", { load(path) })
         DirectoryMenu()
     }) {
         propertyRecord?.let { record ->
-            androidx.compose.ui.window.Dialog(onDismissRequest={propertyRecord=null}) {
-                Column(Modifier.fillMaxWidth().heightIn(max=560.dp).verticalScroll(rememberScrollState())) {
-                    SectionCard("文件属性") {
-                        InfoItem(record.optString("name"),record.optString("path"))
-                        Note(if(record.optBoolean("dir"))"文件夹" else FileTransfer.humanSize(record.optLong("size")))
-                        SelectionRow("只读",record.optString("notice"),propertyReadonly,{propertyReadonly=it},
-                            enabled=!operationsBusy && record.optBoolean("editable"))
-                        SelectionRow("隐藏（仅查看）",checked=record.optBoolean("hidden"),onCheckedChange={},enabled=false)
-                        SelectionRow("系统（仅查看）",checked=record.optBoolean("system"),onCheckedChange={},enabled=false)
-                        if(!record.optBoolean("editable"))Note("系统、接收端和恢复记录的属性仅可查看。")
-                        ActionRow {
-                            Action("取消",modifier=Modifier.weight(1f)){propertyRecord=null}
-                            Action("保存只读属性",enabled=!operationsBusy && record.optBoolean("editable") && propertyReadonly!=record.optBoolean("readonly"),
-                                primary=true,modifier=Modifier.weight(1f)){saveReadonly(record,propertyReadonly)}
-                        }
-                    }
+            PropertyDialog("文件属性", onClose = { propertyRecord = null }) {
+                InfoItem(record.optString("name"),record.optString("path"))
+                Note(if(record.optBoolean("dir"))"文件夹" else FileTransfer.humanSize(record.optLong("size")))
+                SelectionRow("只读",record.optString("notice"),propertyReadonly,{propertyReadonly=it},
+                    enabled=!operationsBusy && record.optBoolean("editable"))
+                SelectionRow("隐藏（仅查看）",checked=record.optBoolean("hidden"),onCheckedChange={},enabled=false)
+                SelectionRow("系统（仅查看）",checked=record.optBoolean("system"),onCheckedChange={},enabled=false)
+                if(!record.optBoolean("editable"))Note("系统、接收端和恢复记录的属性仅可查看。")
+                ActionRow {
+                    Action("取消",modifier=Modifier.weight(1f)){propertyRecord=null}
+                    Action("保存只读属性",enabled=!operationsBusy && record.optBoolean("editable") && propertyReadonly!=record.optBoolean("readonly"),
+                        primary=true,modifier=Modifier.weight(1f)){saveReadonly(record,propertyReadonly)}
                 }
             }
         }
@@ -264,12 +248,11 @@ class StorageActivity : WorkspaceActivity() {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TesseraTextField(
+            SearchInput(
                 value = query,
                 onValueChange = { query = it; search() },
                 modifier = Modifier.weight(1f),
-                placeholder = "搜索当前目录",
-                leadingIcon = TesseraIcons.Search
+                placeholder = "搜索当前目录"
             )
             SelectionAction(
                 if (multi) "退出多选" else "多选",
@@ -305,12 +288,12 @@ class StorageActivity : WorkspaceActivity() {
                             summary,
                             enabled = !operationsBusy,
                             onLongClick = { fileActions(item) },
-                            leadingIcon = if (item.optBoolean("dir")) TesseraIcons.Folder else TesseraIcons.File
+                            leadingIcon = if (item.optBoolean("dir")) AppIcons.Folder else AppIcons.File
                         ) {
                             if(item.optBoolean("dir"))load(joinPath(path,name)) else fileActions(item)
                         }
                     }
-                    TesseraIconButton(TesseraIcons.More, "操作：$name", { fileActions(item) }, enabled = !operationsBusy)
+                    IconAction(AppIcons.More, "操作：$name", { fileActions(item) }, enabled = !operationsBusy)
                 }
             }
         }
@@ -320,46 +303,21 @@ class StorageActivity : WorkspaceActivity() {
     @Composable
     private fun DirectoryBreadcrumbs() {
         if (crumbs.isEmpty()) return
-        val scroll = rememberScrollState()
-        LaunchedEffect(crumbs) { scroll.scrollTo(scroll.maxValue) }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            crumbs.forEachIndexed { index, crumb ->
-                if (index > 0) TesseraIcon(TesseraIcons.ChevronRight, null, tint = Tessera.colors.textTertiary, size = 14.dp)
-                TesseraButton(
-                    crumb.label,
-                    onClick = { load(crumb.target) },
-                    variant = TesseraButtonVariant.Text,
-                    size = TesseraButtonSize.Sm,
-                    horizontalPadding = 6.dp
-                )
-            }
-        }
+        DirectoryTrail(crumbs.map { it.label }) { index -> load(crumbs[index].target) }
     }
 
     @Composable
     private fun DirectoryMenu() {
-        var open by remember { mutableStateOf(false) }
-        Box {
-            TesseraIconButton(TesseraIcons.More, "目录操作", { open = true })
-            TesseraMenu(open, { open = false }) {
-                TesseraMenuItem("选择磁盘", {
-                    open = false
-                    showDiskPicker()
-                }, icon = TesseraIcons.Package, enabled = !multi && !operationsBusy)
-                TesseraMenuItem("延迟 · $delaySummary", {
-                    open = false
-                    FileDelay.choose(this@StorageActivity) { delaySummary = FileDelay.label(this@StorageActivity) }
-                }, icon = TesseraIcons.Clock)
-                TesseraMenuItem("占位文件", { open = false; openPlaceholder() }, icon = TesseraIcons.File)
-                TesseraMenuItem("文件任务", { open = false; showFileJobs() }, icon = TesseraIcons.List)
-                TesseraMenuItem("延迟计划", { open = false; showFilePlans() }, icon = TesseraIcons.History)
-                TesseraMenuItem("U盘管理", { open = false; usbActions() }, icon = TesseraIcons.Package)
-            }
-        }
+        ActionMenu("目录操作", AppIcons.More, listOf(
+            MenuAction("选择磁盘", AppIcons.Package, enabled = !multi && !operationsBusy, onClick = ::showDiskPicker),
+            MenuAction("延迟 · $delaySummary", AppIcons.Clock) {
+                FileDelay.choose(this) { delaySummary = FileDelay.label(this) }
+            },
+            MenuAction("占位文件", AppIcons.File, onClick = ::openPlaceholder),
+            MenuAction("文件任务", AppIcons.List, onClick = ::showFileJobs),
+            MenuAction("延迟计划", AppIcons.History, onClick = ::showFilePlans),
+            MenuAction("U盘管理", AppIcons.Package, onClick = ::usbActions)
+        ))
     }
 
     private fun showDiskPicker() {
@@ -376,7 +334,7 @@ class StorageActivity : WorkspaceActivity() {
 
     @Composable
     private fun FileActionsBar() {
-        Column(Modifier.fillMaxWidth().background(Tessera.colors.bgSurface).padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Column(Modifier.fillMaxWidth().background(panelColor()).padding(horizontal = 10.dp, vertical = 4.dp)) {
             if (multi) {
                 Note(selectionSummary)
                 ActionRow {
@@ -731,7 +689,7 @@ class StorageActivity : WorkspaceActivity() {
             .setView(destination).setNegativeButton("取消", null)
             .setPositiveButton("解压", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val target = destination.text.toString().trim()
                 if (target.isEmpty()) { destination.error = "请输入目标路径"; return@setOnClickListener }
                 dialog.dismiss()
@@ -1094,7 +1052,7 @@ class StorageActivity : WorkspaceActivity() {
             .setView(text).focusInput(text,selectAll=item!=null).setNegativeButton("取消", null)
             .setPositiveButton("保存", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val name = text.text.toString().trim()
                 if (!validName(name)) {
                     text.error = "文件名不能包含 \\ / : * ? \" < > | 或控制字符"
@@ -1141,7 +1099,7 @@ class StorageActivity : WorkspaceActivity() {
         ).apply { contentDescription = "新文件名称" }
         val format = dialogSpinner(
             TextEditorActivity.ENCODING_NAMES,
-            when (suffix) { "bat", "cmd" -> 2; "vbs" -> 4; else -> 0 }
+            when (suffix) { "bat", "cmd" -> 2; "vbs" -> 4; else -> 0 }, title = "文本编码"
         )
         box.addView(name); box.addView(format)
         val dialog = WorkspaceDialog.Builder(this).setTitle("新建文本文件")
@@ -1152,13 +1110,13 @@ class StorageActivity : WorkspaceActivity() {
             .setView(box).focusInput(name,selectAll=true).setNegativeButton("取消", null)
             .setPositiveButton("创建并编辑", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val filename = name.text.toString().trim()
                 if (!validName(filename)) {
                     name.error = "请输入兼容 Windows 的文件名"
                     return@setOnClickListener
                 }
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled = false
                 task {
                     try {
                         checkSource()
@@ -1177,7 +1135,7 @@ class StorageActivity : WorkspaceActivity() {
                                 .putExtra("path", result.getString("path"))
                                 .putExtra("encoding", encoding)
                         )
-                    } finally { dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true }
+                    } finally { dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled = true }
                 }
             }
         }
@@ -1211,7 +1169,7 @@ class StorageActivity : WorkspaceActivity() {
                 .setMessage("$selected\n\n可填写原网址或备注，最多 2000 字。来源说明保存在此文件的命名数据流，需要 NTFS 等受支持的卷；手机传输或复制到不保留数据流的目标时可能丢失。\n\n这是可编辑备注，不是来源真实性证明；Windows 的 Internet 安全来源与信任状态保持原样。")
                 .setView(value).focusInput(value).setNegativeButton("取消",null).setPositiveButton("保存",null).create()
             dialog.setOnShowListener {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                     if(operationsBusy || !sourceReady())return@setOnClickListener
                     dialog.dismiss();operationsBusy=true
                     task {
@@ -1240,7 +1198,7 @@ class StorageActivity : WorkspaceActivity() {
             .setMessage("$selected\n\n当前：${item.optLong("size")} 字节\n请输入 0–500,000,000,000 字节；1 GB = 1,000,000,000 字节。\n\n扩展保留原内容并在末尾补零。缩小会永久删除尾部数据，可能导致文档或程序损坏；此操作不是压缩文件，请先备份。\n\n由 Windows 执行，可在文件任务中查看进度；已完成的缩小无法撤销。")
             .setView(value).focusInput(value,selectAll=true).setNegativeButton("取消",null).setPositiveButton("确认更改",null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val bytes=value.text.toString().trim().toLongOrNull()
                 if(bytes==null || bytes !in 0L..500_000_000_000L){value.error="请输入 0–500,000,000,000 的整数字节数";return@setOnClickListener}
                 if(operationsBusy || !sourceReady())return@setOnClickListener
@@ -1274,37 +1232,12 @@ class StorageActivity : WorkspaceActivity() {
         }
         val box = dialogBox()
         box.addView(value)
-        box.addView(
-            dialogButton("选择日期") {
-                val current = calendar()
-                android.app.DatePickerDialog(
-                    this,
-                    { _, year, month, day ->
-                        current.set(year, month, day)
-                        value.setText(format.format(current.time))
-                    },
-                    current.get(java.util.Calendar.YEAR),
-                    current.get(java.util.Calendar.MONTH),
-                    current.get(java.util.Calendar.DAY_OF_MONTH)
-                ).apply { datePicker.minDate = 0; datePicker.maxDate = 4_102_444_800_000L }.show()
-            }
-        )
-        box.addView(
-            dialogButton("选择时间") {
-                val current = calendar()
-                android.app.TimePickerDialog(
-                    this,
-                    { _, hour, minute ->
-                        current.set(java.util.Calendar.HOUR_OF_DAY, hour)
-                        current.set(java.util.Calendar.MINUTE, minute)
-                        value.setText(format.format(current.time))
-                    },
-                    current.get(java.util.Calendar.HOUR_OF_DAY),
-                    current.get(java.util.Calendar.MINUTE),
-                    android.text.format.DateFormat.is24HourFormat(this)
-                ).show()
-            }
-        )
+        box.addView(dialogButton("选择日期") {
+            pickFileDate(calendar()) { value.setText(format.format(it.time)) }
+        })
+        box.addView(dialogButton("选择时间") {
+            pickFileTime(calendar()) { value.setText(format.format(it.time)) }
+        })
         val dialog = WorkspaceDialog.Builder(this).setTitle("最后修改日期")
             .setMessage(
                 "电脑文件的最后修改时间，按手机本地时区输入。格式 yyyy-MM-dd HH:mm:ss。" +
@@ -1313,14 +1246,14 @@ class StorageActivity : WorkspaceActivity() {
             .setView(box).setNegativeButton("取消", null)
             .setPositiveButton("保存", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val date = runCatching {
                     val pos = java.text.ParsePosition(0)
                     val parsed = format.parse(value.text.toString(), pos)
                     check(pos.index == value.length())
                     parsed
                 }.getOrNull()
-                if (date == null || date.time !in 0L..4_102_444_800_000L) {
+                if (date == null || date.time !in FILE_TIME_RANGE) {
                     value.error = "请输入 1970–2100 年的有效日期"
                     return@setOnClickListener
                 }

@@ -1,11 +1,11 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -43,7 +43,7 @@ class FileSearchUiTest {
     @Before fun before()=disconnect()
     @After fun after()=disconnect()
     private fun disconnect(){ConnectionManager.stop();runBlocking { (ConnectionManager::class.java.getDeclaredField("loopJob").apply { isAccessible=true }.get(ConnectionManager) as? Job)?.join() };shadowOf(Looper.getMainLooper()).idle()}
-    private fun latest()=ShadowDialog.getLatestDialog() as AlertDialog
+    private fun latest()=ShadowDialog.getLatestDialog() as WorkspaceDialog
     private fun waitFor(check:()->Boolean) { val end=System.currentTimeMillis()+8000;while(System.currentTimeMillis()<end){shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));if(check())return;Thread.sleep(10)};fail("Search UI did not settle") }
     private fun preview(v:View) {
         v.measure(View.MeasureSpec.makeMeasureSpec(411,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(640,View.MeasureSpec.EXACTLY));v.layout(0,0,411,640)
@@ -65,8 +65,9 @@ class FileSearchUiTest {
             val row=a.items.single { it.name=="report.docx" }
             a.actions(row);shadowOf(Looper.getMainLooper()).idle()
             val menu=latest()
-            assertEquals("在文件管理中定位",menu.listView.adapter.getItem(0))
-            menu.listView.performItemClick(null,0,0);shadowOf(Looper.getMainLooper()).idle()
+            compose.waitForIdle()
+            assertEquals("在文件管理中定位",menu.choiceLabels().first())
+            menu.clickPanelRow(0);shadowOf(Looper.getMainLooper()).idle()
             val intent=shadowOf(a).nextStartedActivity;assertEquals(StorageActivity::class.java.name,intent.component!!.className)
             assertEquals("C:\\Docs",intent.getStringExtra("path"));assertEquals("report.docx",intent.getStringExtra("highlight"))
             assertFalse(stub.requests.any { it.optString("cmd")=="files" })
@@ -80,8 +81,8 @@ class FileSearchUiTest {
             stub.install();val c=Robolectric.buildActivity(FileSearchActivity::class.java).setup();val a=c.get()
             waitFor { a.buildLabel=="更新索引" && a.canBuild }
             a.build();shadowOf(Looper.getMainLooper()).idle()
-            assertFalse(stub.requests.any { it.optString("action")=="build" });latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
-            a.build();shadowOf(Looper.getMainLooper()).idle();latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            assertFalse(stub.requests.any { it.optString("action")=="build" });latest().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+            a.build();shadowOf(Looper.getMainLooper()).idle();latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { a.canCancel }
             assertEquals("C:\\Docs",stub.requests.single { it.optString("action")=="build" }.getJSONArray("roots").getString(0))
             a.cancelBuild()

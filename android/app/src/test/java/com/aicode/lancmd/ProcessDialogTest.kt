@@ -1,18 +1,15 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
-import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.RecyclerView
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
-import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
@@ -46,7 +43,7 @@ import java.util.concurrent.TimeUnit
 class ProcessDialogTest {
     private lateinit var stub: Stub
     private lateinit var controller: org.robolectric.android.controller.ActivityController<ControlActivity>
-    private lateinit var dialog: AlertDialog
+    private lateinit var dialog: WorkspaceDialog
     private val logs = CopyOnWriteArrayList<String>()
 
     @Before fun prepare() {
@@ -68,8 +65,8 @@ class ProcessDialogTest {
 
     private fun show(waitForData: Boolean = true) {
         ProcessDialog(controller.get(), controller.get().lifecycleScope) { text, _ -> logs.add(text) }.show()
-        dialog = ShadowDialog.getLatestDialog() as AlertDialog
-        if (waitForData) waitUntil { dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled }
+        dialog = ShadowDialog.getLatestDialog() as WorkspaceDialog
+        if (waitForData) waitUntil { dialog.getButton(DialogInterface.BUTTON_NEUTRAL).isEnabled }
     }
 
     private fun waitUntil(condition: () -> Boolean) {
@@ -82,16 +79,16 @@ class ProcessDialogTest {
         fail("Process dialog action did not finish")
     }
 
-    private fun count() = dialog.findViewById<TextView>(R.id.tvCount)!!.text.toString()
-    private fun selectAll() { dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick(); shadowOf(Looper.getMainLooper()).idle() }
-    private fun refresh() { dialog.findViewById<View>(R.id.btnRefresh)!!.performClick() }
+    private fun count() = dialog.processCount()
+    private fun selectAll() { dialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick(); shadowOf(Looper.getMainLooper()).idle() }
+    private fun refresh() { dialog.refreshProcesses() }
 
     @Test fun selectAllAndDeselectKeepDialogOpenAndProtectReservedPids() {
         show(); selectAll()
         assertTrue(dialog.isShowing)
         assertTrue(count().contains("已选 2"))
-        assertEquals("取消全选", dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())
-        assertTrue(dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
+        assertEquals("取消全选", dialog.getButton(DialogInterface.BUTTON_NEUTRAL).text.toString())
+        assertTrue(dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled)
         assertTrue(stub.killed.isEmpty())
         val view = dialog.window!!.decorView
         view.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(740, View.MeasureSpec.EXACTLY))
@@ -104,45 +101,45 @@ class ProcessDialogTest {
         bitmap.recycle()
         selectAll()
         assertTrue(dialog.isShowing); assertFalse(count().contains("已选"))
-        assertFalse(dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
+        assertFalse(dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled)
     }
 
     @Test fun endConfirmationCanBeCancelledAndOnlySelectedEligibleProcessesAreSent() {
         show(); selectAll()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        val confirm = ShadowDialog.getLatestDialog() as AlertDialog
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        val confirm = ShadowDialog.getLatestDialog() as WorkspaceDialog
         assertNotSame(dialog, confirm); assertTrue(dialog.isShowing)
-        confirm.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        confirm.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(dialog.isShowing); assertTrue(count().contains("已选 2")); assertTrue(stub.killed.isEmpty())
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        waitUntil { stub.killed.size == 2 && !dialog.findViewById<View>(R.id.pbLoading)!!.isShown }
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        waitUntil { stub.killed.size == 2 && !dialog.processLoading() }
         assertEquals(setOf(201, 202), stub.killed.toSet())
-        assertTrue(dialog.isShowing); assertFalse(dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
+        assertTrue(dialog.isShowing); assertFalse(dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled)
     }
 
     @Test fun filteringAndRefreshRemoveHiddenAndStaleSelections() {
         show(); selectAll()
-        val search = dialog.findViewById<TextInputEditText>(R.id.etSearch)!!
+        val search = dialog.inputs().single()
         search.setText("one")
         assertTrue(count().contains("已选 1"))
         search.setText("")
         assertTrue(count().contains("已选 1"))
-        assertEquals("全选", dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())
+        assertEquals("全选", dialog.getButton(DialogInterface.BUTTON_NEUTRAL).text.toString())
         selectAll(); stub.items.removeAll { it.optInt("pid") == 201 }
         refresh()
-        waitUntil { dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled }
+        waitUntil { dialog.getButton(DialogInterface.BUTTON_NEUTRAL).isEnabled }
         assertTrue(count().contains("已选 1"))
-        assertEquals("取消全选", dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())
+        assertEquals("取消全选", dialog.getButton(DialogInterface.BUTTON_NEUTRAL).text.toString())
     }
     @Test fun aPendingProcessConfirmationCannotSendOldPidsToAnotherComputer() {
         show();selectAll()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        val confirm=ShadowDialog.getLatestDialog() as AlertDialog
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        val confirm=ShadowDialog.getLatestDialog() as WorkspaceDialog
         Stub().use{other->
             other.install()
-            confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            confirm.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitUntil{logs.any{it.contains("切换")}}
             assertTrue(stub.killed.isEmpty());assertTrue(other.killed.isEmpty())
             assertTrue(other.requests.isEmpty())
@@ -151,26 +148,26 @@ class ProcessDialogTest {
 
     @Test fun privilegeBannerReflectsActualStatusAndExplainsLocalUac() {
         show()
-        val label = dialog.findViewById<TextView>(R.id.tvPrivilege)!!
-        assertTrue(label.text.contains("标准用户"))
+        fun label() = dialog.privilegeText()
+        assertTrue(label().contains("标准用户"))
         stub.admin = true; refresh()
-        waitUntil { label.text.contains("电脑权限：管理员") }
-        label.performClick()
-        val help = ShadowDialog.getLatestDialog() as AlertDialog
+        waitUntil { label().contains("电脑权限：管理员") }
+        dialog.pressAction(label())
+        val help = ShadowDialog.getLatestDialog() as WorkspaceDialog
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(help.findViewById<TextView>(android.R.id.message)!!.text.contains("UAC"))
-        help.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        assertTrue(help.renderedText().contains("UAC"))
+        help.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         assertTrue(dialog.isShowing)
         stub.admin = null; refresh()
-        waitUntil { label.text.contains("权限：未知") }
+        waitUntil { label().contains("权限：未知") }
     }
 
     @Test fun refreshFailureClearsStaleProcessesAndDisablesBatchActions() {
         show(); selectAll(); stub.psError = "模拟读取失败"; refresh()
-        waitUntil { dialog.findViewById<TextView>(R.id.tvEmpty)!!.text == "模拟读取失败" }
-        assertEquals(0, dialog.findViewById<RecyclerView>(R.id.rvProcess)!!.adapter!!.itemCount)
-        assertFalse(dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled)
-        assertFalse(dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
+        waitUntil { dialog.renderedText().contains("模拟读取失败") }
+        assertEquals(0, dialog.visibleProcessCount())
+        assertFalse(dialog.getButton(DialogInterface.BUTTON_NEUTRAL).isEnabled)
+        assertFalse(dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled)
         assertTrue(stub.killed.isEmpty())
     }
 

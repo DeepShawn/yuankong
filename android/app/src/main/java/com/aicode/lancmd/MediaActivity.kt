@@ -19,8 +19,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.aicode.lancmd.net.ConnectionManager
 import com.aicode.lancmd.net.RemoteLease
-import com.tesseraui.components.TesseraIconButton
-import com.tesseraui.icons.TesseraIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -99,7 +97,7 @@ class MediaActivity : WorkspaceActivity() {
                     begin()
                 }
             }
-            TesseraIconButton(TesseraIcons.Expand, "全屏", { showFullscreen(true) })
+            IconAction(AppIcons.Expand, "全屏", { showFullscreen(true) })
         }) {
             WorkingArea(image, Modifier.fillMaxWidth().weight(1f), controlFraction = .30f) {
                 PreviewControls()

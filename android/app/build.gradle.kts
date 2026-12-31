@@ -75,6 +75,16 @@ android {
         }
     }
 
+    // LiquidUI reuses the Tessera workspace. Miuix owns its entire UI and resources.
+    for (flavor in listOf("tessera", "liquid")) {
+        sourceSets.getByName(flavor).apply {
+            kotlin.directories.add("src/classic/java")
+            res.directories.add("src/classic/res")
+        }
+        sourceSets.getByName("test" + flavor.replaceFirstChar { it.uppercase() })
+            .kotlin.directories.add("src/testClassic/java")
+    }
+
     signingConfigs {
         create("release") {
             if (keystorePropsFile.exists()) {
@@ -135,16 +145,18 @@ kotlin {
 
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("androidx.recyclerview:recyclerview:1.3.2")
-    implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+    for (flavor in listOf("tessera", "liquid")) {
+        add("${flavor}Implementation", project(":tessera"))
+        add("${flavor}Implementation", "com.google.android.material:material:1.12.0")
+        add("${flavor}Implementation", "androidx.recyclerview:recyclerview:1.3.2")
+        add("${flavor}Implementation", "androidx.constraintlayout:constraintlayout:2.1.4")
+    }
     implementation("androidx.core:core-ktx:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
-    implementation(project(":tessera"))
     val miuixVersion = "0.9.5-rc08"
     add("miuixImplementation", "androidx.activity:activity-compose:1.13.1")
-    for (module in listOf("ui", "glass", "preference")) {
+    for (module in listOf("ui", "glass", "preference", "icons-symbol")) {
         add("miuixImplementation", "top.yukonga.miuix.kmp:miuix-$module-android:$miuixVersion")
     }
     implementation("androidx.compose.foundation:foundation:1.10.3")

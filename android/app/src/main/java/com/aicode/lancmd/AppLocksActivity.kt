@@ -3,7 +3,6 @@ package com.aicode.lancmd
 import android.os.Bundle
 import android.content.Intent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

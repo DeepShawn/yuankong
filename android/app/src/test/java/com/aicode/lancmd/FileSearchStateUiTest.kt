@@ -1,11 +1,10 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
@@ -51,13 +50,14 @@ class FileSearchStateUiTest {
         }
         fail("搜索上下文没有恢复")
     }
-    private fun latest()=ShadowDialog.getLatestDialog() as AlertDialog
+    private fun latest()=ShadowDialog.getLatestDialog() as WorkspaceDialog
     private fun all(view:View):List<View> = listOf(view)+if(view is ViewGroup)(0 until view.childCount).flatMap{all(view.getChildAt(it))}else emptyList()
     private fun rename(page:StorageActivity,name:String) {
         page.renameOrCreate(page.visible.single());shadowOf(Looper.getMainLooper()).idle()
         val dialog=latest()
-        all(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText(name)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        compose.waitForIdle()
+        dialog.inputs().single().setText(name)
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     }
 
     @Test fun renameAndModifiedDateRefreshKeepTheFilterEvenWhenTheNewNameNoLongerMatches() {
@@ -71,8 +71,9 @@ class FileSearchStateUiTest {
                 assertEquals("readme",page.query);assertEquals(1,page.visible.size)
                 page.act("最后修改日期",page.visible.single());shadowOf(Looper.getMainLooper()).idle()
                 val date=latest()
-                all(date.window!!.decorView).filterIsInstance<EditText>().single().setText("2026-01-02 03:04:05")
-                date.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                compose.waitForIdle()
+                date.inputs().single().setText("2026-01-02 03:04:05")
+                date.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor{!page.listingBusy && page.note.contains("修改日期已保存")}
                 assertEquals("readme",page.query);assertEquals(1,page.visible.size)
                 rename(page,"archive.txt")
@@ -183,14 +184,16 @@ class FileSearchStateUiTest {
                 assertFalse(page.menuGroups(JSONObject().put("dir",true).put("name","Photos")).values.flatten().contains("更改实际大小"))
                 page.act("更改实际大小",page.visible.single());shadowOf(Looper.getMainLooper()).idle()
                 assertFalse(stub.requests.any{it.optString("operation")=="resize"})
-                latest().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+                latest().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
                 page.act("更改实际大小",page.visible.single());shadowOf(Looper.getMainLooper()).idle()
                 val dialog=latest()
-                val input=all(dialog.window!!.decorView).filterIsInstance<EditText>().single()
-                input.setText("500000000001");dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                compose.waitForIdle()
+                val input=dialog.inputs().single()
+                input.setText("500000000001");dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+                compose.waitForIdle()
                 assertTrue(dialog.isShowing);assertNotNull(input.error)
                 assertFalse(stub.requests.any{it.optString("operation")=="resize"})
-                input.setText("6");dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                input.setText("6");dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor{!page.operationsBusy && !page.listingBusy && page.note.contains("调整文件大小")}
                 val q=stub.requests.single{it.optString("operation")=="resize"}
                 assertEquals(6L,q.getLong("size"));assertTrue(q.getBoolean("confirm_truncate"))
@@ -210,7 +213,7 @@ class FileSearchStateUiTest {
                 waitFor{page.visible.size==102 && !page.listingBusy}
                 page.act("更改实际大小",page.visible.single{it.optString("name")=="readme.txt"})
                 shadowOf(Looper.getMainLooper()).idle()
-                latest().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor{page.note.contains("完整更新并重启 Windows")}
                 assertFalse(stub.requests.any{it.optString("operation")=="resize"})
             }finally{controller.pause().stop().destroy()}
@@ -224,12 +227,13 @@ class FileSearchStateUiTest {
                 waitFor{page.visible.size==102 && !page.listingBusy}
                 compose.runOnIdle{page.query="readme";page.search()}
                 page.act("文件来源说明",page.visible.single())
-                waitFor{(ShadowDialog.getLatestDialog() as? AlertDialog)?.isShowing==true}
+                waitFor{(ShadowDialog.getLatestDialog() as? WorkspaceDialog)?.isShowing==true}
                 val dialog=latest()
-                val input=all(dialog.window!!.decorView).filterIsInstance<EditText>().single()
+                compose.waitForIdle()
+                val input=dialog.inputs().single()
                 input.setText("https://example.com/original\n来源备注")
                 assertFalse(stub.requests.any{it.optString("operation")=="source"})
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor{!page.operationsBusy && !page.listingBusy && page.note.contains("保存来源说明")}
                 val q=stub.requests.single{it.optString("operation")=="source"}
                 assertEquals("https://example.com/original\n来源备注",q.getString("source_text"))

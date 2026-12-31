@@ -1,5 +1,6 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
@@ -7,8 +8,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
 import android.util.Base64
-import android.widget.EditText
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
@@ -68,7 +67,7 @@ class WorkspaceEnhancementsUiTest {
         val first=Robolectric.buildActivity(GesturesActivity::class.java).setup()
         waitFor{first.get().eventCount==2}
         first.get().saveGesture();shadowOf(Looper.getMainLooper()).idle()
-        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         waitFor{first.get().note.contains("手势已保存在手机")}
         first.pause().stop().destroy()
         val data=runBlocking{GestureLibrary(app).load()}
@@ -183,12 +182,12 @@ class WorkspaceEnhancementsUiTest {
                 assertEquals("2027-01-02 03:04:05",q.getString("until_local"));assertEquals("local secret password",q.getString("password"))
                 compose.onNodeWithText("输入密码解锁").performScrollTo().performSemanticsAction(SemanticsActions.OnClick){it()}
                 shadowOf(Looper.getMainLooper()).idle()
-                val dialog=ShadowDialog.getLatestDialog() as AlertDialog
+                val dialog=ShadowDialog.getLatestDialog() as WorkspaceDialog
                 assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE,
                     dialog.window!!.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE)
-                fun inputs(v:android.view.View):List<EditText> = if(v is EditText)listOf(v) else if(v is android.view.ViewGroup)(0 until v.childCount).flatMap{inputs(v.getChildAt(it))} else emptyList()
-                inputs(dialog.window!!.decorView).single().setText("local secret password")
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                compose.waitForIdle()
+                dialog.inputs().single().setText("local secret password")
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor{c.get().note=="文件已解锁"}
                 assertEquals("file-test",stub.requests.single{it.optString("action")=="unlock"}.getString("lock_id"))
             }finally{c.pause().stop().destroy()}

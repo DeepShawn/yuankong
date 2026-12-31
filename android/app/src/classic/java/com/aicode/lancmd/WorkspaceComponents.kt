@@ -101,9 +101,7 @@ internal fun LanCmdTheme(
         val colors = Tessera.colors
         CompositionLocalProvider(
             LocalTextSelectionColors provides TextSelectionColors(colors.accentControl, colors.selection),
-            content = {
-                if (variantUi != null) variantUi.Theme(Tessera.isDark, content) else content()
-            }
+            content = content
         )
     }
 }
@@ -151,7 +149,6 @@ internal fun WorkspaceHeader(
     back: (() -> Unit)? = null,
     actions: @Composable () -> Unit = {}
 ) {
-    variantUi?.let { it.Header(title, back, actions); return }
     Column(
         Modifier.fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
@@ -234,7 +231,6 @@ internal fun SectionLabel(title: String, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun SectionCard(title: String? = null, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    variantUi?.let { it.Section(title, modifier, content); return }
     if (title != null) SectionLabel(title, Modifier.padding(start = 20.dp, top = 8.dp, bottom = 3.dp, end = 20.dp))
     com.tesseraui.components.TesseraCard(
         modifier = modifier.fillMaxWidth().padding(horizontal = TesseraSpace.s3, vertical = TesseraSpace.s1),
@@ -264,7 +260,6 @@ internal fun RowItem(
     position: TilePosition = TilePosition.Single,
     onClick: () -> Unit
 ) {
-    if (onLongClick == null) variantUi?.let { it.Row(title, summary, enabled, leadingIcon, onClick); return }
     TesseraListItem(
         headline = title,
         position = position,

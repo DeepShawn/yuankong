@@ -1,7 +1,6 @@
 package com.aicode.lancmd
 
 import android.os.Bundle
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,12 +52,9 @@ class PrivacyDevicesActivity : WorkspaceActivity() {
         val cameras = devices.count { it.kind == "camera" }
         val microphones = devices.size - cameras
         SectionCard {
-            ActionRow {
-                listOf("全部" to "all", "摄像头" to "camera", "麦克风" to "microphone").forEach { (name, kind) ->
-                    SelectionAction(name, selected = selectedKind == kind, modifier = Modifier.weight(1f)) {
-                        selectedKind = kind
-                    }
-                }
+            val kinds = listOf("all", "camera", "microphone")
+            ModeSelector(listOf("全部", "摄像头", "麦克风"), kinds.indexOf(selectedKind)) {
+                selectedKind = kinds[it]
             }
             Action("刷新设备状态", enabled = !busy) { refresh() }
             Action("摄像头访问提醒") {

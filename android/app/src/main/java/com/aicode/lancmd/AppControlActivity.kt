@@ -197,7 +197,7 @@ class AppControlActivity : WorkspaceActivity() {
             .setTitle("发送组合键").setMessage("支持 CTRL / ALT / SHIFT / WIN 组合，或 F1–F12、方向键。")
             .setView(input).setNegativeButton("取消", null).setPositiveButton("发送", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val keys = input.text.toString().trim()
                 if (keys.isBlank()) { input.error = "请输入按键"; return@setOnClickListener }
                 dialog.dismiss()

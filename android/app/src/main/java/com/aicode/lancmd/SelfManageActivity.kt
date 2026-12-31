@@ -284,7 +284,7 @@ class SelfManageActivity : WorkspaceActivity() {
                         else "接收端目录、配置、日志和日期记录都会被删除。之后手机立即断开连接。")
             .setView(input).setNegativeButton("取消", null).setPositiveButton("删除", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val typed = input.text.toString().trim()
                 if (typed != "DELETE") { input.error = "请输入 DELETE"; return@setOnClickListener }
                 dialog.dismiss()

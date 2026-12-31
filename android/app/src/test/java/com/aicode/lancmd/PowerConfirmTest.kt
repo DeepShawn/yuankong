@@ -16,7 +16,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowAlertDialog
 
 /**
  * 电源操作的二次确认。
@@ -55,63 +54,22 @@ class PowerConfirmTest {
         return a
     }
 
-    /** AppCompat 的 AlertDialog 也是 Dialog 子类，ShadowDialog 能拿到。 */
-    private fun latestDialog(): android.app.Dialog? =
-        org.robolectric.shadows.ShadowDialog.getLatestDialog()
+    private fun latestDialog() = org.robolectric.shadows.ShadowDialog.getLatestDialog() as? WorkspaceDialog
 
-    /**
-     * 找到对话框里的按钮并点击。
-     * AlertDialog 按钮顺序为 negative → neutral → positive，
-     * 所以 positive 取最后一个 Button，negative 取第一个。
-     */
-    private fun clickDialogButton(d: android.app.Dialog?, byPositive: Boolean): Boolean {
-        if (d == null) return false
-        val root = d.window?.decorView ?: return false
-        val buttons = ArrayList<android.widget.Button>()
-        fun walk(v: android.view.View) {
-            if (v is android.widget.Button) buttons.add(v)
-            if (v is android.view.ViewGroup) {
-                for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
-        }
-        walk(root)
-        val target = if (byPositive) buttons.lastOrNull() else buttons.firstOrNull()
-        target?.performClick()
+    private fun action(byPositive: Boolean) = if (byPositive) android.content.DialogInterface.BUTTON_POSITIVE
+        else android.content.DialogInterface.BUTTON_NEGATIVE
+
+    private fun clickDialogButton(d: WorkspaceDialog?, byPositive: Boolean): Boolean {
+        if (d == null || !d.hasButton(action(byPositive))) return false
+        d.getButton(action(byPositive)).performClick()
         shadowOf(Looper.getMainLooper()).idle()
-        return target != null
+        return true
     }
 
-    /** 取对话框正文（遍历所有 TextView） */
-    private fun bodyText(d: android.app.Dialog?): String {
-        if(d is WorkspaceDialog)return d.description
-        if (d == null) return ""
-        val root = d.window?.decorView ?: return ""
-        val sb = StringBuilder()
-        fun walk(v: android.view.View) {
-            if (v is android.widget.TextView && v !is android.widget.Button) {
-                sb.append(v.text).append("\n")
-            }
-            if (v is android.view.ViewGroup) {
-                for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
-        }
-        walk(root)
-        return sb.toString()
-    }
+    private fun bodyText(d: WorkspaceDialog?) = d?.description.orEmpty()
 
-    private fun buttonText(d: android.app.Dialog?, byPositive: Boolean): String {
-        if (d == null) return ""
-        val root = d.window?.decorView ?: return ""
-        val buttons = ArrayList<android.widget.Button>()
-        fun walk(v: android.view.View) {
-            if (v is android.widget.Button) buttons.add(v)
-            if (v is android.view.ViewGroup) {
-                for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
-        }
-        walk(root)
-        return (if (byPositive) buttons.lastOrNull() else buttons.firstOrNull())?.text?.toString() ?: ""
-    }
+    private fun buttonText(d: WorkspaceDialog?, byPositive: Boolean) =
+        d?.getButton(action(byPositive))?.text?.toString().orEmpty()
 
     /**
      * 直接调用确认入口。

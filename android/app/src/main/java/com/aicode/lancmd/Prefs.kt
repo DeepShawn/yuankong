@@ -1,7 +1,6 @@
 package com.aicode.lancmd
 
 import android.content.Context
-import com.tesseraui.foundation.TesseraShape
 
 data class Target(val host: String, val port: Int, val name: String, val agentId: String, val uuid: String = "") {
     /** Preferred identity: UUID from new receivers, legacy machine code otherwise. */
@@ -20,7 +19,6 @@ object Prefs {
     private const val KEY_UUID = "last_uuid"
     private const val KEY_SELECTED = "explicit_target"
     private const val KEY_UPLOAD_DIR = "upload_dir"
-    private const val KEY_TONE = "theme_tone"
     private const val KEY_UPDATE_CHECK = "update_last_check"
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -71,30 +69,9 @@ object Prefs {
         sp(ctx).edit().putString(KEY_UPLOAD_DIR, dir).apply()
     }
 
-    internal fun appearance(ctx: Context): Appearance {
-        val prefs = sp(ctx)
-        val savedShape = TesseraShape.entries.firstOrNull { it.name == prefs.getString("tessera_shape", null) }
-        val savedMode = ColorMode.entries.firstOrNull { it.name == prefs.getString("tessera_color", null) }
-        val shape = savedShape ?: when (prefs.getString("ui_style", null)) {
-            "miuix" -> TesseraShape.Round
-            "glass" -> TesseraShape.Flow
-            else -> if (BuildConfig.FLAVOR == "liquid") TesseraShape.Flow else TesseraShape.Tile
-        }
-        val colorMode = savedMode ?: when (prefs.getString(KEY_TONE, null)) {
-            "paper", "porcelain" -> ColorMode.LIGHT
-            "deep", "navy", "graphite", "black" -> ColorMode.DARK
-            else -> ColorMode.SYSTEM
-        }
-        return Appearance(shape, colorMode, prefs.getBoolean("tessera_contrast", false))
-    }
+    internal fun appearance(ctx: Context): Appearance = readAppearance(sp(ctx))
 
-    internal fun saveAppearance(ctx: Context, appearance: Appearance) {
-        sp(ctx).edit()
-            .putString("tessera_shape", appearance.shape.name)
-            .putString("tessera_color", appearance.colorMode.name)
-            .putBoolean("tessera_contrast", appearance.highContrast)
-            .apply()
-    }
+    internal fun saveAppearance(ctx: Context, appearance: Appearance) = writeAppearance(sp(ctx), appearance)
 
     /** 上次检查安卓更新的时间（毫秒）；0 表示从未检查。 */
     fun lastUpdateCheck(ctx: Context): Long = sp(ctx).getLong(KEY_UPDATE_CHECK, 0L)

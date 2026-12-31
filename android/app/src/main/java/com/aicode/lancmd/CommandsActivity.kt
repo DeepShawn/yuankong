@@ -1,9 +1,9 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -151,7 +151,7 @@ class CommandsActivity : WorkspaceActivity() {
             .setTitle(if (rename) "列表名称" else "新命令列表").setView(input)
             .setNegativeButton("取消", null).setPositiveButton("保存", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val name = input.text.toString().trim()
                 if (name.isBlank()) { input.error = "请输入名称"; return@setOnClickListener }
                 if (rename) recipe().put("name", name)
@@ -183,7 +183,7 @@ class CommandsActivity : WorkspaceActivity() {
         val box = dialogBox()
         val shell = dialogSpinner(
             listOf("CMD", "PowerShell"),
-            if ((existing?.optString("shell") ?: seedShell) == "powershell") 1 else 0
+            if ((existing?.optString("shell") ?: seedShell) == "powershell") 1 else 0, title = "命令环境"
         )
         val line = dialogInput(hint = "输入命令", text = existing?.optString("line") ?: seed, singleLine = false).apply {
             minLines = 3
@@ -204,7 +204,7 @@ class CommandsActivity : WorkspaceActivity() {
             .setView(box)
             .setNegativeButton("取消", null).setPositiveButton("保存", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val command = line.text.toString().trim()
                 val wait = seconds.text.toString().toIntOrNull()
                 if (command.isEmpty()) { line.error = "请输入命令"; return@setOnClickListener }
@@ -253,17 +253,11 @@ class CommandsActivity : WorkspaceActivity() {
     }
 
     private fun showOutput(batch: Batch) {
-        val text = android.widget.TextView(this).apply {
-            this.text = batch.output
-            setTextIsSelectable(true)
-            setPadding(px(16), px(12), px(16), px(12))
-        }
+        val panel = PreviewPanel(this).apply { value = batch.output }
         WorkspaceDialog.Builder(this).setTitle("执行结果（刷新后更新）")
-            .setView(android.widget.ScrollView(this).apply { addView(text) })
+            .setView(panel.body)
             .setPositiveButton("关闭", null).show()
     }
-
-    private fun px(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     internal fun confirmCancel(batch: Batch) {
         WorkspaceDialog.Builder(this).setTitle("取消此计划的后续命令？")

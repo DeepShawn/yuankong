@@ -1,5 +1,6 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
@@ -8,7 +9,6 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +104,7 @@ class ManagementUiTest {
             waitFor { controller.get().editable };controller.get().edit("draft to retain")
             stub.failRead=true
             controller.get().confirmReload();shadowOf(Looper.getMainLooper()).idle()
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { controller.get().note.contains("读取失败") }
             assertTrue(controller.get().editable);assertEquals("draft to retain",controller.get().body)
             val reads=stub.requests.count { it.optString("action")=="text_read" }
@@ -135,7 +135,7 @@ class ManagementUiTest {
             waitFor { !locks.busy }
             locks.confirmLock();shadowOf(Looper.getMainLooper()).idle()
             assertFalse(stub.requests.any { it.optString("action")=="lock" })
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { stub.requests.any { it.optString("action")=="lock" } && locks.locks.any { it.state=="locked" } }
             assertEquals("C:\\Apps\\test.exe",stub.requests.single { it.optString("action")=="lock" }.getString("path"))
             render(locks.window.decorView,"app-locks")
@@ -159,8 +159,8 @@ class ManagementUiTest {
             page.confirmToggle(mic)
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse(stub.requests.any { it.optString("action")=="set_enabled" })
-            val confirmation=ShadowDialog.getLatestDialog() as AlertDialog
-            confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();shadowOf(Looper.getMainLooper()).idle()
+            val confirmation=ShadowDialog.getLatestDialog() as WorkspaceDialog
+            confirmation.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();shadowOf(Looper.getMainLooper()).idle()
             waitFor { !confirmation.isShowing }
             assertFalse(stub.requests.any { it.optString("action")=="set_enabled" })
             page.operate(JSONObject().put("action","mute").put("device_id",mic.id).put("muted",mic.muted!=true))
@@ -168,7 +168,7 @@ class ManagementUiTest {
             assertEquals("mic",stub.requests.single { it.optString("action")=="mute" }.getString("device_id"))
             waitFor { !page.busy && page.devices.isNotEmpty() }
             page.confirmToggle(page.devices.single());shadowOf(Looper.getMainLooper()).idle()
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { stub.requests.any { it.optString("action")=="set_enabled" } }
             assertEquals("mic",stub.requests.single { it.optString("action")=="set_enabled" }.getString("device_id"))
             render(root,"privacy-devices");privacy.pause().stop().destroy()
@@ -190,11 +190,11 @@ class ManagementUiTest {
                 )
                 activity.act("运行 ${extension.uppercase()}",item);shadowOf(Looper.getMainLooper()).idle()
                 assertEquals(before,stub.requests.count { it.optString("cmd")=="scripts" && it.optString("action")=="run" })
-                (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
                 waitFor { stub.requests.count { it.optString("cmd")=="scripts" && it.optString("action")=="run" }==before+1 }
                 val request=stub.requests.last { it.optString("cmd")=="scripts" && it.optString("action")=="run" }
                 assertEquals("C:\\notes\\test.$extension",request.getString("path"))
-                (ShadowDialog.getLatestDialog() as AlertDialog).dismiss()
+                (ShadowDialog.getLatestDialog() as WorkspaceDialog).dismiss()
             }
             controller.pause().stop().destroy()
         }
@@ -210,7 +210,7 @@ class ManagementUiTest {
             assertEquals("recording-entry",stub.requests.single { it.optString("action")=="stop" }.getString("recording_id"))
             page.confirmDelete(page.records.first());shadowOf(Looper.getMainLooper()).idle()
             assertFalse(stub.requests.any { it.optString("action")=="delete" })
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { stub.requests.any { it.optString("action")=="delete" } }
             assertEquals("recording-entry",stub.requests.single { it.optString("action")=="delete" }.getString("recording_id"))
             controller.pause().stop().destroy()
@@ -223,21 +223,22 @@ class ManagementUiTest {
             val page=controller.get()
             waitFor { page.keys.isNotEmpty() && !page.busy }
             page.history();shadowOf(Looper.getMainLooper()).idle()
-            waitFor { (ShadowDialog.getLatestDialog() as? AlertDialog)?.listView?.adapter?.count==1 }
-            val history=ShadowDialog.getLatestDialog() as AlertDialog
-            history.listView.performItemClick(null,0,0);shadowOf(Looper.getMainLooper()).idle()
+            waitFor { (ShadowDialog.getLatestDialog() as? WorkspaceDialog)?.choiceLabels()?.size==1 }
+            val history=ShadowDialog.getLatestDialog() as WorkspaceDialog
+            history.clickPanelRow(0);shadowOf(Looper.getMainLooper()).idle()
             assertFalse(stub.requests.any { it.optString("action")=="restore" })
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { stub.requests.any { it.optString("action")=="restore" } }
             assertEquals("backup-entry",stub.requests.single { it.optString("action")=="restore" }.getString("backup_id"))
             stub.showScriptJob=true
             ScriptJobsDialog.show(controller.get(),ConnectionManager.sessionClient());shadowOf(Looper.getMainLooper()).idle()
-            val jobs=ShadowDialog.getLatestDialog() as AlertDialog
-            val list=all(jobs.window!!.decorView).filterIsInstance<android.widget.ListView>().single()
-            waitFor { list.adapter?.count==1 };list.performItemClick(null,0,0);shadowOf(Looper.getMainLooper()).idle()
-            val detail=ShadowDialog.getLatestDialog() as AlertDialog
-            waitFor { detail.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled }
-            detail.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            val jobs=ShadowDialog.getLatestDialog() as WorkspaceDialog
+            waitFor { jobs.panelRows() == 1 }
+            jobs.clickPanelRow(0)
+            shadowOf(Looper.getMainLooper()).idle()
+            val detail=ShadowDialog.getLatestDialog() as WorkspaceDialog
+            waitFor { detail.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled }
+            detail.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { stub.requests.any { it.optString("action")=="cancel" } }
             assertEquals("script-entry",stub.requests.single { it.optString("action")=="cancel" }.getString("job_id"))
             detail.dismiss();jobs.dismiss();controller.pause().stop().destroy()
@@ -291,10 +292,10 @@ class ManagementUiTest {
             waitFor { activity.note.contains("1 个进程") }
             activity.details(JSONObject().put("pid",777).put("created","100").put("name","test.exe").put("can_terminate",true))
             shadowOf(Looper.getMainLooper()).idle()
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick();shadowOf(Looper.getMainLooper()).idle()
-            val confirmation=ShadowDialog.getLatestDialog() as AlertDialog
+            (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick();shadowOf(Looper.getMainLooper()).idle()
+            val confirmation=ShadowDialog.getLatestDialog() as WorkspaceDialog
             assertFalse(stub.requests.any { it.optString("action")=="terminate" })
-            confirmation.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            confirmation.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { activity.note.contains("成功 1") }
             assertFalse(confirmation.isShowing)
             assertEquals(777,stub.requests.single { it.optString("action")=="terminate" }.getInt("pid"))

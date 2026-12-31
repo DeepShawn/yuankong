@@ -39,8 +39,6 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
-import com.tesseraui.TesseraDarkColors
-import com.tesseraui.foundation.pillGap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -74,7 +72,7 @@ abstract class WorkspaceActivity : AppCompatActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         }
-        if (android.os.Build.VERSION.SDK_INT < 26 && light) window.navigationBarColor = TesseraDarkColors.bgCanvas.toArgb()
+        if (android.os.Build.VERSION.SDK_INT < 26 && light) window.navigationBarColor = darkCanvasColor().toArgb()
         AppVisibility.install(application)
         origin
         EntryMotion.enter(this, savedInstanceState)
@@ -86,11 +84,14 @@ abstract class WorkspaceActivity : AppCompatActivity() {
         if (returningToPage) EntryMotion.exit(this)
     }
 
-    /** 用 Compose 作为页面内容，不引入 activity-compose 依赖。 */
-    protected fun content(body: @Composable () -> Unit) {
+    /** The appearance editor may preview a draft without changing saved preferences. */
+    internal fun content(
+        appearance: @Composable () -> Appearance = { Prefs.appearance(this) },
+        body: @Composable () -> Unit
+    ) {
         setContentView(ComposeView(this).apply {
             layoutParams = ViewGroup.LayoutParams(-1, -1)
-            setContent { LanCmdTheme { body() } }
+            setContent { LanCmdTheme(appearance()) { body() } }
         })
     }
 
@@ -176,67 +177,15 @@ abstract class WorkspaceActivity : AppCompatActivity() {
     private fun showTrustDialog(target: Target, pin: String) {
         val fingerprint = pin.chunked(16).joinToString("\n") { it.chunked(4).joinToString(" ") }
         WorkspaceDialog.Builder(this).setTitle("信任这台电脑？")
-            .setMessage("${target.host}:${target.port}\n电脑指纹 · SHA-256\n$fingerprint\n\n" +
-                "请与 Windows 启动面板核对。指纹一致再信任，之后将自动验证。")
+            .setHostFingerprint(
+                "${target.host}:${target.port}", fingerprint,
+                "请与 Windows 启动面板核对。指纹一致再信任，之后将自动验证。"
+            )
             .setNegativeButton("取消", null)
             .setPositiveButton("信任并连接") { _, _ ->
                 Prefs.trustHost(this, pin)
                 ConnectionManager.retryNow()
             }.show()
-    }
-
-    private fun px(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    /**
-     * 供系统确认框内使用的输入框。确认与删除一类的弹窗仍用系统对话框，
-     * 这里让其中的控件与页面外观一致。
-     */
-    protected fun dialogInput(
-        hint: String = "",
-        text: String = "",
-        singleLine: Boolean = true,
-        enabled: Boolean = true
-    ): android.widget.EditText = android.widget.EditText(this).apply {
-        this.hint = hint
-        setText(text)
-        isEnabled = enabled
-        if (singleLine) setSingleLine()
-        Themes.styleInput(this)
-        textSize = 14f
-    }
-
-    /** 供系统确认框内使用的下拉框。 */
-    protected fun dialogSpinner(items: List<String>, selected: Int = 0): android.widget.Spinner =
-        android.widget.Spinner(this).apply {
-            adapter = android.widget.ArrayAdapter(
-                this@WorkspaceActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                items
-            )
-            if (selected in items.indices) setSelection(selected)
-            setBackgroundResource(R.drawable.input_bg)
-            minimumHeight = px(48)
-            setPadding(px(14), paddingTop, px(14), paddingBottom)
-        }
-
-    /** 供系统确认框内使用的按钮。 */
-    protected fun dialogButton(text: String, onClick: () -> Unit) =
-        com.google.android.material.button.MaterialButton(this).apply {
-            this.text = text
-            minHeight = px(48)
-            setTextColor(Themes.color(this@WorkspaceActivity, R.color.accent))
-            backgroundTintList = android.content.res.ColorStateList.valueOf(
-                Themes.color(this@WorkspaceActivity, R.color.surface_variant)
-            )
-            cornerRadius = px(Themes.corner(context))
-            isAllCaps = false
-            setOnClickListener { onClick() }
-        }
-
-    /** 系统确认框内的纵向容器。 */
-    protected fun dialogBox(): android.widget.LinearLayout = android.widget.LinearLayout(this).apply {
-        orientation = android.widget.LinearLayout.VERTICAL
-        setPadding(px(20), 0, px(20), 0)
     }
 
     protected fun task(block: suspend () -> Unit): Job = lifecycleScope.launch(com.aicode.lancmd.net.DelayNotice { status(it) }) {
@@ -254,7 +203,7 @@ fun ActionRow(content: @Composable RowScope.() -> Unit) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             maxItemsInEachRow = (maxWidth.value / (69f * scale)).toInt().coerceIn(1, 6),
-            horizontalArrangement = Arrangement.spacedBy(pillGap),
+            horizontalArrangement = Arrangement.spacedBy(actionGap()),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) { content() }
     }

@@ -1,7 +1,6 @@
 package com.aicode.lancmd
 
 import android.content.Context
-import androidx.appcompat.app.AlertDialog
 
 /** Selecting a suggestion only fills the editor; execution remains explicit. */
 object CommandHints {

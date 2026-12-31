@@ -45,6 +45,10 @@ class WorkspaceDialog private constructor(private val spec:Builder):AlertDialog(
     private var composition:ComposeView?=null
     internal val description:String get()=listOfNotNull(spec.title,spec.message).joinToString("\n")
     override fun getButton(whichButton:Int):Button=buttons.getOrPut(whichButton){Button(context).apply{visibility=View.GONE}}
+    internal fun hasButton(whichButton: Int) = whichButton in spec.buttons
+    internal fun markDestructive(whichButton: Int) {
+        getButton(whichButton).setTextColor(Themes.color(context, R.color.danger))
+    }
     override fun getListView():ListView?=choices
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
@@ -148,6 +152,8 @@ class WorkspaceDialog private constructor(private val spec:Builder):AlertDialog(
         fun setTitle(value:Int)=setTitle(ctx.getString(value))
         fun setMessage(value:CharSequence?)=apply{message=value}
         fun setMessage(value:Int)=setMessage(ctx.getString(value))
+        internal fun setHostFingerprint(address: String, fingerprint: String, instructions: String) =
+            setMessage("$address\n电脑指纹 · SHA-256\n$fingerprint\n\n$instructions")
         fun setView(value:View)=apply{body=value}
         fun focusInput(value:EditText,selectAll:Boolean=false)=apply{focusedInput=value;selectInput=selectAll}
         fun setItems(value:Array<out CharSequence>,listener:DialogInterface.OnClickListener?)=apply{items=value;selected=listener}

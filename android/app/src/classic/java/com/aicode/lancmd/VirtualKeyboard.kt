@@ -10,7 +10,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import com.google.android.material.button.MaterialButton
-import java.util.Locale
 
 /** A width-adaptive keyboard. Modifiers apply to one key and never stay held remotely. */
 class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit) : LinearLayout(context) {
@@ -42,7 +41,7 @@ class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit
             setStroke(dp(1), color(R.color.outline_soft))
         }
         val sections = LinearLayout(context)
-        listOf("字母", "符号", "功能").forEachIndexed { index, title ->
+        KeyboardLayout.tabs.forEachIndexed { index, title ->
             val tab = styledButton(title, 13f).apply {
                 contentDescription = "虚拟键盘 $title 分区"
                 setOnClickListener { selectPage(index) }
@@ -51,7 +50,7 @@ class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit
             sections.addView(tab, keyParams(1f, 38))
         }
         addView(sections)
-        row(this, listOf("Ctrl", "Alt", "Shift", "Win"), height = 44, special = true)
+        row(this, KeyboardLayout.modifiers)
 
         val selection = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         selectionText = TextView(context).apply {
@@ -67,25 +66,11 @@ class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit
         selection.addView(clear, keyParams(0f, 32).apply { width = dp(48) })
         addView(selection, LayoutParams(-1, dp(36)))
 
-        val letters = page()
-        row(letters, "1234567890".map { it.toString() })
-        row(letters, "QWERTYUIOP".map { it.toString() })
-        row(letters, "ASDFGHJKL".map { it.toString() }, inset = 0.5f)
-        row(letters, "ZXCVBNM".map { it.toString() }, inset = 1.5f)
-
-        val symbols = page()
-        row(symbols, "!@#$%^&*()".map { it.toString() })
-        row(symbols, listOf("`", "-", "=", "[", "]", "\\", ";", "'"))
-        row(symbols, listOf("~", "_", "+", "{", "}", "|", ":", "\""))
-        row(symbols, listOf(",", ".", "/", "<", ">", "?"))
-
-        val functions = page()
-        (1..12).chunked(4).forEach { group -> row(functions, group.map { "F$it" }) }
-        row(functions, listOf("Home", "End", "PageUp", "PageDown"), special = true)
-
-        row(this, listOf("Esc", "Tab", "空格", "退格", "Enter"), special = true,
-            weights = listOf(1f, 1f, 2.2f, 1.3f, 1.4f))
-        row(this, listOf("←", "↑", "↓", "→", "删除"), special = true)
+        KeyboardLayout.pages.forEach { rows ->
+            val container = page()
+            rows.forEach { row(container, it) }
+        }
+        KeyboardLayout.editing.forEach { row(this, it) }
         selectPage(0)
         updateModifiers()
     }
@@ -119,19 +104,16 @@ class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit
         this@VirtualKeyboard.addView(this, LayoutParams(-1, -2))
     }
 
-    private fun row(parent: LinearLayout, labels: List<String>, inset: Float = 0f, height: Int = 44,
-                    special: Boolean = false, weights: List<Float> = labels.map { 1f }) {
+    private fun row(parent: LinearLayout, data: KeyRow) {
+        val (labels, inset, special, weights) = data
         val line = LinearLayout(context)
         fun spacer() { if (inset > 0) line.addView(View(context), LayoutParams(0, 1, inset)) }
         spacer()
         labels.forEachIndexed { index, label ->
-            val code = keyName(label)
-            val modifier = code in MODIFIERS
+            val code = KeyboardLayout.keyName(label)
+            val modifier = code in KeyboardLayout.MODIFIERS
             val button = styledButton(label, if (label.length == 1) 17f else if (label.length > 4) 11f else 12f).apply {
-                contentDescription = "虚拟键盘 " + when (label) {
-                    "←" -> "向左"; "↑" -> "向上"; "↓" -> "向下"; "→" -> "向右"
-                    "Enter" -> "回车"; "删除" -> "删除"; else -> label
-                }
+                contentDescription = KeyboardLayout.description(label)
                 if (special) backgroundTintList = states(R.color.surface, R.color.accent_dim, R.color.surface)
                 if (label == "Enter") {
                     backgroundTintList = keyTint(R.color.accent_dim)
@@ -143,8 +125,7 @@ class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit
                         if (!modifiers.add(code)) modifiers.remove(code)
                         updateModifiers()
                     } else {
-                        val shifted = SHIFTED[label]
-                        val chord = (modifiers.toList() + (if (shifted != null) listOf("SHIFT", shifted) else listOf(code))).distinct()
+                        val chord = KeyboardLayout.chord(modifiers, label)
                         resetModifiers()
                         send(chord)
                     }
@@ -152,7 +133,7 @@ class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit
             }
             if (modifier) modifierButtons[code] = button
             keys.add(button)
-            line.addView(button, keyParams(weights[index], height))
+            line.addView(button, keyParams(weights[index]))
         }
         spacer()
         parent.addView(line, LayoutParams(-1, -2))
@@ -199,21 +180,5 @@ class VirtualKeyboard(context: Context, private val send: (List<String>) -> Unit
         }
         selectionText.setTextColor(color(if (modifiers.isEmpty()) R.color.dim else R.color.accent))
         clear.isEnabled = isEnabled && modifiers.isNotEmpty()
-    }
-
-    private fun keyName(label: String) = when (label) {
-        "空格" -> "SPACE"; "退格" -> "BACKSPACE"; "删除" -> "DELETE"; "←" -> "LEFT"; "↑" -> "UP"; "↓" -> "DOWN"; "→" -> "RIGHT"
-        "-" -> "OEM_MINUS"; "=" -> "OEM_PLUS"; "[" -> "OEM_4"; "]" -> "OEM_6"
-        ";" -> "OEM_1"; "'" -> "OEM_7"; "," -> "OEM_COMMA"; "." -> "OEM_PERIOD"
-        "/" -> "OEM_2"; "\\" -> "OEM_5"; "`" -> "OEM_3"
-        else -> label.uppercase(Locale.ROOT)
-    }
-
-    companion object {
-        private val MODIFIERS = setOf("CTRL", "ALT", "SHIFT", "WIN")
-        // Standard US Windows keyboard symbols; use the same physical OEM key protocol.
-        private val SHIFTED = "!@#$%^&*()".mapIndexed { index, char -> char.toString() to ((index + 1) % 10).toString() }.toMap() + mapOf(
-            "~" to "OEM_3", "_" to "OEM_MINUS", "+" to "OEM_PLUS", "{" to "OEM_4", "}" to "OEM_6",
-            "|" to "OEM_5", ":" to "OEM_1", "\"" to "OEM_7", "<" to "OEM_COMMA", ">" to "OEM_PERIOD", "?" to "OEM_2")
     }
 }

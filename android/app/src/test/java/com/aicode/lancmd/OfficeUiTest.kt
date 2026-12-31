@@ -1,9 +1,9 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.app.Application
 import android.content.Intent
 import android.os.Looper
-import androidx.appcompat.app.AlertDialog
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
 import kotlinx.coroutines.Job
@@ -45,7 +45,7 @@ class OfficeUiTest {
             assertTrue(editor.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION!=0)
             a.contentResolver.openOutputStream(editor.data!!,"w")!!.use { it.write("edited".toByteArray()) }
             a.confirmUpload();shadowOf(Looper.getMainLooper()).idle()
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            (ShadowDialog.getLatestDialog() as WorkspaceDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             waitFor { a.note.contains("已保存到电脑") }
             assertEquals("original",stub.requests.single { it.optString("cmd")=="upload" && it.optString("action")=="begin" }.getString("file_id"))
             assertEquals("edited",File(RuntimeEnvironment.getApplication().filesDir,"office-documents").walkTopDown().single { it.name=="report.docx" }.readText())

@@ -3,7 +3,6 @@ package com.aicode.lancmd
 import android.os.Bundle
 import android.graphics.BitmapFactory
 import android.util.Base64
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding

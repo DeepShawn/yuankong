@@ -5,9 +5,7 @@ import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,8 +27,6 @@ import androidx.lifecycle.lifecycleScope
 import com.aicode.lancmd.net.AgentClient
 import com.aicode.lancmd.net.ConnectionManager
 import com.aicode.lancmd.net.RemoteLease
-import com.tesseraui.components.TesseraIconButton
-import com.tesseraui.icons.TesseraIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -123,7 +119,7 @@ class DesktopActivity : WorkspaceActivity(), ConnectionManager.Listener {
             Action(if (sharing) "停止共享" else "开始共享", primary = !sharing) {
                 if (sharing) stopSession() else begin()
             }
-            TesseraIconButton(TesseraIcons.Expand, "全屏", { showFullscreen(true) })
+            IconAction(AppIcons.Expand, "全屏", { showFullscreen(true) })
         }) {
             WorkingArea(
                 screen,
@@ -137,16 +133,9 @@ class DesktopActivity : WorkspaceActivity(), ConnectionManager.Listener {
 
     @Composable
     private fun Dock() {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
-        ) {
-            listOf("触控", "键盘", "终端").forEachIndexed { index, title ->
-                SelectionAction(title, selected = index == mode, modifier = Modifier.weight(1f)) {
-                    screen.cancelGesture()
-                    mode = index
-                }
-            }
+        ModeSelector(listOf("触控", "键盘", "终端"), mode, inDock = true) { index ->
+            screen.cancelGesture()
+            mode = index
         }
         when (mode) {
             0 -> TouchPanel()

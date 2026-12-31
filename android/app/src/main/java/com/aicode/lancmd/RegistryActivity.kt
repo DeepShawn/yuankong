@@ -1,8 +1,8 @@
 package com.aicode.lancmd
 
+import android.content.DialogInterface
 import android.os.Bundle
 import android.text.InputFilter
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -193,9 +193,8 @@ class RegistryActivity : WorkspaceActivity() {
                 text = existing.orEmpty(),
                 enabled = existing == null
             )
-            val type = dialogSpinner(types, types.indexOf(loaded?.optString("type")).coerceAtLeast(0))
+            val type = dialogSpinner(types, types.indexOf(loaded?.optString("type")).coerceAtLeast(0), title = "数据类型")
             val value = dialogInput(singleLine = false).apply {
-                gravity = android.view.Gravity.TOP
                 minLines = 3
                 maxLines = 10
                 filters = arrayOf(InputFilter.LengthFilter(128 * 1024))
@@ -232,7 +231,7 @@ class RegistryActivity : WorkspaceActivity() {
                     }
                 }.create()
             dialog.setOnShowListener {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                     val format = types[type.selectedItemPosition]
                     val payload = JSONObject().put("type", format).put(
                         "data",
@@ -240,7 +239,7 @@ class RegistryActivity : WorkspaceActivity() {
                             JSONArray(value.text.toString().split('\n').dropLastWhile { it.isEmpty() })
                         else value.text.toString()
                     )
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                    dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled = false
                     task {
                         try {
                             pinnedCall(
@@ -251,7 +250,7 @@ class RegistryActivity : WorkspaceActivity() {
                             )
                             dialog.dismiss()
                             browse(current)
-                        } finally { dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true }
+                        } finally { dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled = true }
                     }
                 }
             }

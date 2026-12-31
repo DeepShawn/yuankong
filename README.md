@@ -124,7 +124,9 @@
 - [下载 Windows 4.6.2 接收端](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/LanCmd-Windows-4.6.2.zip)
 - [下载 4.6.2 SHA-256 校验文件](https://github.com/DeepShawn/yuankong/releases/download/v4.6.2/SHA256SUMS-4.6.2.txt)
 
-开发版的发布流程生成三个独立 APK。TesseraUI 使用 `LanCmd-<版本>.apk`，LiquidUI 使用 `LanCmd-LiquidUI-<版本>.apk`，Miuix OS4 使用 `LanCmd-Miuix-<版本>.apk`（`com.aicode.lancmd.miuix`）。三版可同时安装，各自检查同一变体的更新。
+开发版的发布流程生成三个独立 APK。TesseraUI 使用 `LanCmd-<版本>.apk`，LiquidUI 使用 `LanCmd-LiquidUI-<版本>.apk`，Miuix OS4 使用 `LanCmd-Miuix-<版本>.apk`（`com.aicode.lancmd.miuix`）。三版可同时安装，各自检查同一变体的更新。每个包有独立的手机密钥，首次使用另一个包时，需要把该包导出的公钥文件也放进电脑的 `authorized_keys` 目录，并在手机上核对电脑指纹。
+
+Miuix OS4 版的工作台、控制台、工具库和各功能页都使用 Miuix 组件，包括菜单、输入框、日期与时间选择器、确认弹窗、传输进度和虚拟键盘。「外观主题」可预览深浅色与高对比度，点「应用」后保存。支持图形效果的设备默认开启玻璃模糊和平滑圆角，其他设备自动使用纯色背景与标准圆角。文件选择和权限授权仍由 Android 系统处理。
 
 - 首页「更多」进入录制与手势板，详见 [2.2.0 说明](docs/releases/v2.2.0.md)。录制遵循系统隐私权限和设备指示，不自动更改系统隐私设置。
 - 首页「U盘锁 / 设备」查看 USB 存储和 USB MTP/PTP 手机。可移动磁盘支持锁定、只读和恢复原策略；便携设备支持锁定和恢复。管理员接收端可修改策略或安全弹出设备，标准权限可查看。
@@ -203,19 +205,19 @@ ver
 
 ### 2. 手机端（Android 7.0+，arm64-v8a）
 
-从上方链接下载 `LanCmd-4.5.0.apk` 后安装：
+选择与电脑接收端配套的 Android 安装包。使用开发版时，请按照[首次授权](#首次授权)操作。下面以本地构建的 Miuix 调试包为例。
 
 ```bash
-adb install -r LanCmd-4.5.0.apk
+adb install -r android/app/build/outputs/apk/miuix/debug/app-miuix-debug.apk
 ```
 
-打开 App 自动扫描并连上唯一的那台电脑；有多台时弹列表让你选。
+更新时使用相同包名、相同签名的 APK，可以保留应用数据与本机密钥。卸载应用或清除应用数据后，请重新导出手机公钥，并从电脑移走旧公钥。
 
 ---
 
 ## 二、界面说明
 
-首页「外观主题」提供 12 种主题色、4 种深色背景，以及「瓷白」「暖纸」两种亮色背景。页面、弹窗、输入框、键盘和系统栏随选择更新，主题设置保存在手机。
+Miuix 版从「工作台 → 外观主题」进入设置。工作台显示电脑状态和常用工具，控制台保留输入草稿，工具库支持按分类或关键词查找功能。窄屏使用底部导航，宽屏使用侧栏。TesseraUI 和 LiquidUI 保留原有首页和外观设置。
 
 桌面页「运行中的桌面程序」可查看窗口标题、进程名和 PID，切换前台、最小化或正常关闭。文件管理菜单支持在电脑打开应用/文件/文件夹，手机预览文本、图片、ZIP 目录；ZIP 可解压到新文件夹，不覆盖目标，最多 2000 项、512 MB，不支持加密 ZIP 或 RAR/7z。
 
@@ -521,8 +523,9 @@ export ANDROID_HOME=<你的 SDK>
 ```
 
 本地签名通过 `android/keystore.properties` 指向私有密钥库，口令与密钥都不入库。
-构建和单元测试使用 JDK 21，应用字节码目标为 Java 17。Android SDK 需要 `platforms;android-37.2` 和 `build-tools;37.0.0`。LiquidUI 版还需要 Node.js 24 和 npm。Gradle 按锁定的依赖构建并打包本地界面，APK 可离线加载首页。产物分别位于 `app/build/outputs/apk/tessera/release/` 和 `app/build/outputs/apk/liquid/release/`。
-从首页右上角「外观主题」可选择浅色、深色、跟随系统和增强对比度。原生界面可选择拼贴、圆融或流韵。流韵在不满足要求的设备上使用圆融。
+构建和单元测试使用 JDK 21，应用字节码目标为 Java 17。Android SDK 需要 `platforms;android-37.2` 和 `build-tools;37.0.0`。LiquidUI 版还需要 Node.js 24 和 npm。Gradle 按锁定的依赖构建并打包本地界面，APK 可离线加载首页。构建产物位于 `app/build/outputs/apk/<界面>/<构建类型>/`，界面目录为 `tessera`、`liquid` 或 `miuix`。
+
+单独构建 Miuix 版可在 `android/` 下运行 `./gradlew :app:assembleMiuixDebug`。该任务不需要 Node.js 或 npm。发布前会检查 Miuix 组件、Tessera 组件和 LiquidUI 网页资源的打包范围。
 
 配置仓库 Actions Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
 `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。维护此项目的发布应沿用 1.4.10 的密钥；独立分发可使用自己的密钥。
@@ -548,7 +551,7 @@ python3 -m unittest discover -s tools -p test_file_operations.py -v
 
 ```
 lan-cmd/
-├── android/                       安卓工程（Kotlin + Compose + TesseraUI）
+├── android/                       安卓工程（Kotlin + Compose）
 │   ├── app/src/main/java/com/aicode/lancmd/
 │   │   ├── LanCmdApp.kt           Application 级启动（Activity 重建不断连）
 │   │   ├── LanCmdService.kt       前台常驻服务，防后台冻结
@@ -561,7 +564,10 @@ lan-cmd/
 │   │       ├── AgentClient.kt        单条长连接与请求匹配
 │   │       ├── Discovery.kt          UDP 广播发现
 │   │       └── Protocol.kt           常量与路径工具
-│   └── app/src/test/              路径单测 + 跨语言协议/重连集成测试
+│   ├── app/src/miuix/             Miuix OS4 组件、界面与主题资源
+│   ├── app/src/classic/           TesseraUI 和 LiquidUI 共用的界面组件与资源
+│   ├── liquid-ui/                 LiquidUI 首页资源
+│   └── app/src/test/              跨界面单测与协议、重连集成测试
 ├── windows/
 │   ├── lan_command_agent.py       接收端与看护线程
 │   ├── remote_features.py         会话、消息与输入逻辑
