@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 
-from pairing_fixture import seed, verify_pair
+from pairing_fixture import seed
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,12 +67,10 @@ class IsolatedStartupTest(unittest.TestCase):
         config.mkdir()
         (config / "agent.json").write_text(json.dumps(dict(bind="127.0.0.1", port=port,
                                                           discovery_port=0)), encoding="utf-8")
-        key = seed(config, "isolated-startup")
+        context = seed(config)
         pairs = config / "paired.json"
-        saved = json.loads(pairs.read_text(encoding="utf-8"))
         legacy = "6" * 32
-        saved["saved-phone"] = dict(token=legacy, paired_at=123)
-        pairs.write_text(json.dumps(saved), encoding="utf-8")
+        pairs.write_text(json.dumps({"saved-phone": dict(token=legacy)}), encoding="utf-8")
         original = pairs.read_bytes()
         with (self.root / "output.log").open("wb") as output:
             process = subprocess.Popen(self.command, cwd=ROOT.parent, env=self.env,
@@ -89,7 +87,8 @@ class IsolatedStartupTest(unittest.TestCase):
                             self.fail("Isolated receiver did not listen: " +
                                       (self.root / "output.log").read_text(errors="replace"))
                         time.sleep(.1)
-                with connection, connection.makefile("rwb") as stream:
+                connection.settimeout(10)
+                with context.wrap_socket(connection) as secure, secure.makefile("rwb") as stream:
                     def call(cmd, **fields):
                         stream.write(json.dumps(dict(id=1, cmd=cmd, **fields)).encode() + b"\n")
                         stream.flush()
@@ -97,7 +96,7 @@ class IsolatedStartupTest(unittest.TestCase):
                     self.assertEqual(401, call("capabilities")["ecode"])
                     self.assertEqual(426, call("hello", client_id="isolated-startup")["ecode"])
                     self.assertEqual(401, call("ping")["ecode"])
-                    verify_pair(call, "isolated-startup", key)
+                    self.assertEqual(3, call("hello", pairing=3)["pairing"])
                     capabilities = call("capabilities")
                     self.assertTrue(capabilities["ok"])
                     self.assertIn("storage", capabilities["features"])
@@ -106,10 +105,9 @@ class IsolatedStartupTest(unittest.TestCase):
                     self.assertFalse(call("kernel_stats", action="change")["ok"])
                     self.assertEqual(os.name == "nt", call("kernel_stats")["ok"])
                     existing = call("hello", client_id="saved-phone", token=legacy)
-                    self.assertTrue(existing["ok"])
-                    self.assertFalse(existing["fresh"])
-                    self.assertTrue(call("ping")["ok"])
-                    verify_pair(call, "saved-phone", legacy)
+                    self.assertEqual(426, existing["ecode"])
+                    self.assertEqual(401, call("ping")["ecode"])
+                    self.assertTrue(call("hello", pairing=3)["ok"])
                     self.assertTrue(call("ping")["ok"])
                     self.assertEqual(original, pairs.read_bytes())
             finally:

@@ -132,9 +132,11 @@ Windows 10 的「快速操作」固定列表为空（系统默认）时，隐藏
 存储：查看磁盘容量、导航与搜索目录、上传下载、重命名、新建和删除。
 手机保存画面或下载文件时，可通过系统文件选择器选择保存位置。
 
-已登记设备通过凭据验证后可自动重连，并可执行命令、管理文件、使用摄像头和控制屏幕。首次登记和更换凭据时，请核对来源地址和手机显示的编号，只在本人发起连接时同意。
-凭据不符时请更新双端，在手机「局域网电脑与历史 → 电脑列表 → 详情 → 重新配对」发起请求。拒绝或超时会保留原记录。
-连接凭据和会话内容通过未加密的 TCP 传输，请仅在可信局域网中使用。清除连接记录前请先停止接收端。
+本版使用双向 TLS，须更新两端。旧版已保存的令牌不再有效。
+在手机电脑列表或 Miuix 工作台点「连接密钥」，复制手机公钥，通过可信渠道保存为接收端目录中的 UTF-8 文件 phone.txt。
+在接收端目录运行 .\LanCmdCtl.exe --authorize-key phone.txt 导入手机证书。只导入自己的证书，导入即授予完整控制权限。
+核对输出的手机指纹，把电脑证书 SHA-256 的 64 位值粘贴到手机「连接密钥」，点「信任电脑」。重连无需弹窗。
+电脑的 host.pem 包含私钥，切勿分享。保留该文件和 authorized_keys 目录即可在重启或升级后继续使用。
 本机可通过 Start.exe 或 LanCmdCtl.exe --stop 停止接收服务。
 
 三、后台运行和管理
@@ -145,8 +147,8 @@ LanCmdCtl.exe --status 查看运行状态
 LanCmdCtl.exe --stop   停止服务
 LanCmdCtl.exe --install-autostart    开机自启
 LanCmdCtl.exe --uninstall-autostart  取消自启
---auto-accept / --no-auto-accept     旧版兼容参数，已忽略，不改变连接行为
-LanCmdCtl.exe --reset-pairing        清除所有已登记设备
+LanCmdCtl.exe --list-keys            查看本机和已授权手机的证书指纹
+LanCmdCtl.exe --revoke-key 手机指纹   撤销指定手机的访问权限
 
 配置、日志和连接记录在 %APPDATA%\LanCmd。
 移动目录后，需要重新设置开机自启。

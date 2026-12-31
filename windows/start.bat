@@ -60,7 +60,7 @@ echo.
 echo   接下来：
 echo     1. 手机连同一个网络（同一 Wi-Fi、电脑开的热点都行）
 echo     2. 打开 LanCmd App，会自动发现这台电脑
-echo     3. 首次登记或更换凭据时，请在电脑核对手机编号并确认配对
+echo     3. 首次使用请按使用说明导入手机公钥并核对电脑指纹
 echo.
 echo   查看状态 / 停止 / 开机自启：双击 Start.exe
 goto :end

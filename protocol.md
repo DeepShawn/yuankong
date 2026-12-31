@@ -1,6 +1,6 @@
 # LanCmd 协议 v1
 
-UDP 47824 做发现，TCP 47823 做命令。帧 = 一行 UTF-8 JSON，以 `\n` 结尾，单帧上限 64MB
+UDP 47824 做发现，TCP 47823 通过双向 TLS 传输命令。帧 = 一行 UTF-8 JSON，以 `\n` 结尾，单帧上限 64MB
 （文件用 base64 内联，接收端默认限制 32MB 明文）。
 
 ## Windows 只读诊断与摄像头提醒
@@ -83,36 +83,27 @@ VMware / VirtualBox / Hyper-V 网卡**不排除**，它们有时确实能到局�
 
 没有应答就换手动 IP，协议一致。
 
-## 2. 握手（TCP）
+## 2. 双向 TLS 握手
+
+UDP 发现结果仅用于寻找候选地址。每条 TCP 连接均先执行 TLS 1.2 或更新版本的双向认证，再交换 JSON 帧。双方各自生成 P-256 密钥和自签名 X.509 证书。证书指纹为完整 DER 编码的 SHA-256 小写十六进制值。
+
+- 安卓只信任用户预先核对过的电脑证书指纹，使用 Android Keystore 中的私钥完成 TLS 签名。
+- Windows 要求客户端证书，握手后再精确匹配本机 `authorized_keys/<指纹>.der`。客户端身份只由已验证的证书确定。每次分发请求前再次检查授权文件。
+- 无网络注册入口。旧明文连接、共享令牌及 `pairing=2` 均不受支持。主连接和功能连接使用相同规则。
+- 双向认证后先发送 `hello`。已知目标 UUID 时附加 `expected_uuid`，不符时返回 409。重复握手会释放原会话，握手失败时不允许执行其他命令。
 
 ```json
-{"id":1,"cmd":"hello","v":1,"client":"LanCmd 手机","client_id":"and-<uuid>","pairing":2,"resume":false,"token":""}
+{"id":1,"cmd":"hello","v":1,"pairing":3,"expected_uuid":"00aabbccddeeff112233445566778899"}
+{"id":1,"ok":true,"paired":true,"pairing":3,"agent":"DESKTOP-8K2","agent_id":"9f3c1a7b2e","uuid":"00aabbccddeeff112233445566778899"}
 ```
-
-- `client_id` 首次由手机生成并存本地，之后不变。
-- 新版手机使用 `pairing=2`。接收端保留现有连接记录，无需升级后再次确认。首次登记或更换凭据时，电脑本机确认后才会写入 `paired.json`。拒绝或超时（60 秒）返回 403，重复请求受限时返回 429。发现应答中 `auto_accept=false`。
-- 手机已知目标 UUID 时发送 `expected_uuid`，接收端不匹配时返回 409，不提示配对。用户在手机明确选择重新配对时，首次握手附带 `replace_pairing=true`，需在电脑确认。错误的 `proof` 仍会被拒绝。辅助连接发送 `resume_only=true`，只能验证已有记录。
-- 重连时，手机提供 `resume=true` 和空 `token`。接收端对已确认的记录返回 `ok=false`、`ecode=401` 和 `challenge`（32 个随机字节的小写十六进制字符串）。手机在原连接 15 秒内再次发送 `hello`，将 HMAC-SHA256 的小写十六进制结果填入 `proof`。密钥是完整凭据的 ASCII 字节，消息是 `challenge` 字符串的 ASCII 字节。每次挑战仅可使用一次。成功时返回 `fresh=false`，不回传凭据。
-- 旧手机没有 `pairing` 字段时，只接受 `client_id` 和原有 32 位十六进制 `token` 均匹配现有记录的握手。空值或错误凭据返回 426，拒绝新建记录。新版手机对原有凭据也使用一次性挑战。
-- 连接记录存于电脑的 `paired.json` 和手机的 SharedPreferences 中。首次连接登记和会话内容均未加密，只在可信局域网内使用。
-
-首次连接登记成功的响应如下。
-
-```json
-{"id":1,"ok":true,"paired":true,"token":"lc2-<64 hex>",
- "agent":"DESKTOP-8K2","agent_id":"9f3c1a7b2e","uuid":"00aabbccddeeff112233445566778899","fresh":true}
-```
-
-- 安卓优先按接收端持久化的 `uuid` 查找凭据，成功握手后才迁移旧地址记录。旧接收端仍可按地址取凭据、用 `agent_id` 核对机器码。UUID 和机器码均不能替代凭据验证。
-- `fresh` 表示是否新登记连接记录：首次连接为 `true`，已有记录为 `false`。它不是授权凭据。
 
 ## 2.1 断线重连语义
 
 | 场景 | 行为 |
 |---|---|
 | 手机断 Wi-Fi / 杀进程 | TCP 连接由 RST 或 keepalive 超时（30s 空闲探测、10s×3 次）判定失效 |
-| 手机重连 | 发送 `hello`，返回 `paired=true`、`fresh=false`（已有记录） |
-| 电脑端进程重启 | `paired.json` 持久化，返回已有连接记录；手机重新握手 |
+| 手机重连 | 新建双向 TLS 连接并发送 hello |
+| 电脑端进程重启 | 主机身份文件与授权目录持久化，手机重新握手 |
 | 电脑端 IP 变化 | 手机每 3 次失败重新 UDP 广播，优先按 UUID 核对同一台机器 |
 | 手机侧网络恢复 | `ConnectivityManager` 回调立即触发重连，不等退避计时 |
 | 心跳 | 手机每 20s `ping`，连续 3 次超时（10s）主动断开并重连；其他请求在途时暂停心跳失败判定 |

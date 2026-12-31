@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 在 Linux（含 aarch64 容器）上交叉编译 Windows 版接收端。
-# 依赖：x86_64-w64-mingw32-gcc、x86_64-w64-mingw32-windres、curl、unzip、python3
+# 依赖：pip、x86_64-w64-mingw32-gcc、x86_64-w64-mingw32-windres、curl、unzip、python3
 # 产物：dist/LanCmd-Windows-<ver>.zip（解压即用，目标机不需要装 Python）
 set -euo pipefail
 
@@ -47,7 +47,7 @@ $CC -O2 -s -Wall -municode -mwindows -o "$WORK/Start.exe" \
     start_panel.c "$WORK/res.o" -ladvapi32 -lws2_32 -lshell32 -lcomctl32 -static
 $CXX -O2 -s -Wall -Wextra -static -std=c++17 -o "$WORK/LanCmdCapture.exe" \
     capture.cpp -lwindowscodecs -lmf -lmfreadwrite -lmfplat -lmfuuid -lole32 -lgdi32 -luuid
-${RECORD_CXX:-x86_64-w64-mingw32-g++-posix} -O2 -s -Wall -Wextra -static -std=c++17 -municode -o "$WORK/LanCmdRecord.exe" \
+${RECORD_CXX:-x86_64-w64-mingw32-g++-posix} -O2 -s -Wall -Wextra -static -std=c++17 -D_WIN32_WINNT=0x0A00 -municode -o "$WORK/LanCmdRecord.exe" \
     record.cpp -lmf -lmfreadwrite -lmfplat -lmfuuid -lole32 -lgdi32 -luser32 -lwinmm -luuid
 
 # 4) 组装
@@ -55,8 +55,10 @@ echo "[4/5] 组装目录"
 rm -rf "$PKG"
 mkdir -p "$PKG/python"
 cp "$WORK/LanCmdAgent.exe" "$WORK/LanCmdCtl.exe" "$WORK/Start.exe" "$WORK/LanCmdCapture.exe" "$WORK/LanCmdRecord.exe" "$PKG/"
-cp lan_command_agent.py remote_features.py cursor_visibility.py storage_reads.py system_controls.py input_guard.py device_management.py touch_guard.py file_actions.py desktop_apps.py command_queue.py recordings.py gestures.py text_editor.py app_locks.py file_locks.py app_catalog.py app_freeze.py wallpaper.py registry_editor.py task_manager.py browser_control.py script_runner.py privacy_devices.py placeholder_files.py file_jobs.py force_delete.py startup_network.py file_schedule.py document_open.py file_search.py device_property_change.py start.bat 诊断.bat 启动.vbs "$PKG/"
+cp lan_command_agent.py device_tls.py remote_features.py cursor_visibility.py storage_reads.py system_controls.py input_guard.py device_management.py touch_guard.py file_actions.py desktop_apps.py command_queue.py recordings.py gestures.py text_editor.py app_locks.py file_locks.py app_catalog.py app_freeze.py wallpaper.py registry_editor.py task_manager.py browser_control.py script_runner.py privacy_devices.py placeholder_files.py file_jobs.py force_delete.py startup_network.py file_schedule.py document_open.py file_search.py device_property_change.py start.bat 诊断.bat 启动.vbs "$PKG/"
 (cd "$PKG/python" && unzip -qo "$WORK/$EMBED_ZIP")
+python3 -m pip install --no-compile --only-binary=:all: --platform win_amd64 \
+    --python-version 3.11 --implementation cp --target "$PKG/python" -r requirements.txt
 # 精简：接收端用不到这些
 rm -f "$PKG/python"/_msi.pyd \
       "$PKG/python"/_bz2.pyd "$PKG/python"/_lzma.pyd "$PKG/python"/_overlapped.pyd \

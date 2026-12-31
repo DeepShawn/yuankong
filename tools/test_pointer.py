@@ -117,15 +117,15 @@ class PointerTest(unittest.TestCase):
         self.call("down")
         with self.assertRaises(RpcError): self.call("double_click")
 
-    def test_identity_change_during_handshake_releases_previous_drag(self):
+    def test_repeated_handshake_releases_previous_drag(self):
         import lan_command_agent as agent
         state = agent.ClientState(None, ("127.0.0.1", 12345))
         state.client_id = "before"
+        state.authorized = True
         sid = self.remote.session({"scope": "input"}, state)["sid"]
         self.remote.pointer({"sid": sid, "action": "down", "x": 0.5, "y": 0.5}, state)
-        with mock.patch.object(agent, "load_pairs", return_value={}), mock.patch.object(agent, "_enroll", return_value="test"):
-            agent._handle_hello(state, {"client_id": "after", "pairing": 2}, {"name": "test"})
-        self.assertEqual("after", state.client_id)
+        agent._handle_hello(state, {"pairing": 3}, {"name": "test"})
+        self.assertEqual("before", state.client_id)
         self.assertFalse(state.remote_sessions)
         self.assertEqual(["left"], self.backend.released)
         self.assertFalse(self.remote.pointer_owners)

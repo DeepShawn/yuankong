@@ -17,7 +17,7 @@ from unittest import mock
 import uuid
 import zipfile
 from cursor_window_fixture import CursorWindow
-from pairing_fixture import seed, verify_pair
+from pairing_fixture import seed
 
 
 class PackagedStartupTest(unittest.TestCase):
@@ -88,11 +88,11 @@ class PackagedStartupTest(unittest.TestCase):
             self.port = reservation.getsockname()[1]
         (config / "agent.json").write_text(json.dumps(dict(bind="127.0.0.1", port=self.port,
                                                           discovery_port=0)), encoding="utf-8")
-        self.key = seed(config, "shipped-startup")
+        self.tls = seed(config)
         self.env = dict(os.environ, APPDATA=str(self.state))
 
     def assert_connected(self):
-        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as connection:
+        with self.tls.wrap_socket(socket.create_connection(("127.0.0.1", self.port), timeout=5)) as connection:
             with connection.makefile("rwb") as stream:
                 request_id = 100
                 def call(cmd, _expect_ok=True, **fields):
@@ -105,8 +105,7 @@ class PackagedStartupTest(unittest.TestCase):
                     self.assertEqual(request_id,response['id'],'Worker IPC IDs must never replace phone RPC IDs')
                     return response
                 call("ping", _expect_ok=False)
-                verify_pair(lambda cmd, **args: call(cmd, _expect_ok="proof" in args, **args),
-                            "shipped-startup", self.key)
+                self.assertEqual(3, call("hello", pairing=3)["pairing"])
                 capabilities = call("capabilities")
                 self.assertEqual(self.display_version, capabilities["version"])
                 self.assertEqual(self.version, capabilities['build_version'])
