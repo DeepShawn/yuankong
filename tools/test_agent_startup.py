@@ -33,6 +33,32 @@ class IsolatedStartupTest(unittest.TestCase):
         self.assertIn("LanCmd Agent v", output)
         self.assertNotIn(b"Traceback", result.stderr)
 
+    def test_controller_without_arguments_prints_help_instead_of_starting(self):
+        result = subprocess.run(self.command, cwd=self.root, env=dict(self.env, LANCMD_LAUNCHER="LanCmdCtl"),
+                                capture_output=True, timeout=15)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn(b"--status", result.stdout)
+        self.assertFalse(list(self.root.rglob("agent.pid")))
+
+    @unittest.skipUnless(os.name == "nt", "Windows process creation time")
+    def test_status_rejects_reused_pid_and_stop_leaves_new_process_alone(self):
+        config = self.root / "LanCmd"
+        config.mkdir()
+        pidfile = config / "agent.pid"
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        try:
+            pidfile.write_text(str(child.pid))
+            os.utime(pidfile, (1_600_000_000, 1_600_000_000))
+            for command in ("--status", "--stop"):
+                result = subprocess.run(self.command + [command], cwd=self.root, env=self.env,
+                                        capture_output=True, timeout=15)
+                self.assertEqual(1, result.returncode, result.stderr)
+                self.assertNotIn(b"Traceback", result.stderr)
+                self.assertIsNone(child.poll())
+        finally:
+            child.terminate()
+            child.wait(10)
+
     def test_receiver_starts_and_serves_with_isolated_python(self):
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))

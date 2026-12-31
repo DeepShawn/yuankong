@@ -89,13 +89,25 @@ static int read_pid(void)
     return pid;
 }
 
+/* An old PID can be reused after a restart. Check the same process handle
+ * that will be used for the status query or stop operation. */
+static int predates_pid_file(HANDLE process)
+{
+    wchar_t path[MAX_PATH];
+    WIN32_FILE_ATTRIBUTE_DATA file;
+    FILETIME created, exited, kernel, user;
+    return pid_path(path, MAX_PATH) &&
+           GetFileAttributesExW(path, GetFileExInfoStandard, &file) &&
+           GetProcessTimes(process, &created, &exited, &kernel, &user) &&
+           CompareFileTime(&created, &file.ftLastWriteTime) <= 0;
+}
+
 static int alive(int pid)
 {
-    if (pid <= 0) return 0;
+    if (pid <= 4 || (DWORD)pid == GetCurrentProcessId()) return 0;
     HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, (DWORD)pid);
     if (!h) return 0;
-    DWORD code = 0;
-    int ok = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
+    int ok = WaitForSingleObject(h, 0) == WAIT_TIMEOUT && predates_pid_file(h);
     CloseHandle(h);
     return ok;
 }
@@ -130,8 +142,14 @@ static int stop_receiver_process(int pid)
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
-    HANDLE process = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, (DWORD)pid);
+    HANDLE process = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION |
+                                 SYNCHRONIZE, FALSE, (DWORD)pid);
     if (!process) return 0;
+    if (!predates_pid_file(process)) {
+        CloseHandle(process);
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     if (!TerminateProcess(process, 0)) {
         DWORD error = GetLastError(); CloseHandle(process); SetLastError(error); return 0;
     }
@@ -375,11 +393,16 @@ static void panel_log_tail(wchar_t *out, size_t cap)
                             NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (fh == INVALID_HANDLE_VALUE) return;
     char buf[1600];
+    LARGE_INTEGER length, offset;
+    if (GetFileSizeEx(fh, &length) && length.QuadPart > (LONGLONG)sizeof(buf) - 1) {
+        offset.QuadPart = 1 - (LONGLONG)sizeof(buf);
+        SetFilePointerEx(fh, offset, NULL, FILE_END);
+    }
     DWORD got = 0;
     ReadFile(fh, buf, sizeof(buf) - 1, &got, NULL);
     buf[got] = 0;
     CloseHandle(fh);
-    MultiByteToWideChar(CP_UTF8, 0, buf, -1, out, (int)cap - 1);
+    MultiByteToWideChar(CP_UTF8, 0, buf, -1, out, (int)cap);
     out[cap - 1] = 0;
 }
 

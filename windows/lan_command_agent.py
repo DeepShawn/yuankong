@@ -3,7 +3,7 @@
 """LanCmd Agent - 局域网命令接收端（Windows 后台静默运行，兼容 Linux/macOS 调试）。
 
 Python 部分只依赖标准库；画面采集使用同目录 LanCmdCapture.exe。
-新设备首次连接时自动登记连接凭据，之后重连需要通过一次性挑战验证凭据。
+首次连接或替换凭据需在电脑确认，之后重连需要通过一次性挑战验证凭据。
 
 常用:
     pythonw lan_command_agent.py                 # 静默启动（无控制台）
@@ -61,7 +61,8 @@ def _frozen_name():
 
 
 # LanCmdCtl.exe 是同一个脚本打出来的控制台版，只做管理，绝不自己起服务
-IS_CTL_EXE = _frozen_name() in ("lancmdctl",)
+IS_CTL_EXE = (_frozen_name() == "lancmdctl" or
+              os.environ.get("LANCMD_LAUNCHER") == "LanCmdCtl")
 
 # ---------------------------------------------------------------- 配置与状态
 
@@ -198,9 +199,9 @@ def machine_uuid():
         if _machine_uuid:
             return _machine_uuid
         try:
-            with io.open(UUID_PATH, "r", encoding="utf-8") as f:
+            with io.open(UUID_PATH, "r", encoding="utf-8-sig") as f:
                 value = f.read().strip().lower()
-        except OSError:
+        except (OSError, UnicodeError):
             value = ""
         if not re.fullmatch(r"[0-9a-f]{32}", value):
             value = uuid.uuid4().hex
@@ -1183,7 +1184,7 @@ from placeholder_files import PlaceholderFiles
 from file_jobs import FileJobs, file_token
 from file_schedule import FileSchedule
 from file_search import FileSearch
-from local_upgrade import LocalUpgrade
+from local_upgrade import LocalUpgrade, process_birth
 from startup_network import StartupNetwork, WindowsStartupNetwork
 from network_management import NetworkManagement, WindowsNetwork
 from app_control import AppControl
@@ -1421,8 +1422,17 @@ HANDLERS["delays"]=lambda q,st:_global_delays.request(q,st,RpcError)
 
 
 def load_pairs():
-    data = load_json(PAIR_PATH, {})
-    return data if isinstance(data, dict) else {}
+    # A corrupt or temporarily inaccessible store must never look like a new installation.
+    try:
+        with io.open(PAIR_PATH, "r", encoding="utf-8-sig") as stream:
+            data = json.load(stream)
+        if not isinstance(data, dict):
+            raise ValueError("invalid pairing store")
+        return data
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise RpcError("电脑端 paired.json 无法读取，已保留原文件，请检查权限或恢复备份", 503) from exc
 
 
 def save_pairs(pairs):
@@ -1507,14 +1517,60 @@ def _pairing_key(record):
     return ""
 
 
-def _enroll(state, cid, name):
-    key = "lc2-" + secrets.token_hex(32)
-    with _pair_lock:
-        pairs = load_pairs()
-        pairs[cid] = dict(approved=True, name=name, peer=state.peer, token=key,
-                          paired_at=int(time.time()))
-        save_pairs(pairs)
-    return key
+_pair_prompt = threading.Lock()
+_next_pair_prompt = 0.0
+
+
+def _confirm_pairing(peer, cid, replacing):
+    title = "LanCmd · 确认设备配对"
+    action = "替换该设备原有的连接凭据" if replacing else "登记新设备"
+    message = (f"请求{action}\n来源地址　{peer}\n设备编号　{cid[-8:]}\n\n"
+               "允许这台设备远程控制电脑并在以后自动重连吗？\n"
+               "权限包括执行命令、管理文件、使用摄像头和控制屏幕。\n\n"
+               "仅在你正在连接且手机编号相符时选择“是”。60 秒内未确认将拒绝。")
+    if not IS_WIN:
+        if not sys.stdin or not sys.stdin.isatty():
+            return False
+        print(message, "请输入 YES 确认。", flush=True)
+        import select
+        return bool(select.select([sys.stdin], [], [], 60)[0]) and sys.stdin.readline().strip() == "YES"
+    from ctypes import wintypes as wt
+    ask = ctypes.WinDLL("wtsapi32", use_last_error=True).WTSSendMessageW
+    ask.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, wt.DWORD, wt.LPWSTR, wt.DWORD,
+                    wt.DWORD, wt.DWORD, ctypes.POINTER(wt.DWORD), wt.BOOL]
+    ask.restype = wt.BOOL
+    answer = wt.DWORD()
+    # Current session, Yes/No, warning icon, default No. Failure and timeout deny.
+    ok = ask(None, 0xffffffff, title, len(title.encode("utf-16-le")),
+             message, len(message.encode("utf-16-le")), 0x4 | 0x30 | 0x100, 60,
+             ctypes.byref(answer), True)
+    return bool(ok and answer.value == 6)
+
+
+def _enroll(state, cid, name, previous):
+    global _next_pair_prompt
+    if not _pair_prompt.acquire(blocking=False):
+        raise RpcError("电脑正在确认配对，请稍后重试", 429)
+    try:
+        if time.monotonic() < _next_pair_prompt:
+            raise RpcError("配对尚未获准，请稍后在电脑上确认", 429)
+        _next_pair_prompt = time.monotonic() + 15
+        if not _confirm_pairing(state.peer, cid, previous is not None):
+            _next_pair_prompt = time.monotonic() + 60
+            raise RpcError("电脑拒绝或配对超时，未更改凭据", 403)
+        # Do not hold the store lock during a human decision. Re-check the
+        # record afterwards so a concurrent reset or enrollment wins.
+        with _pair_lock:
+            pairs = load_pairs()
+            if pairs.get(cid) != previous:
+                raise RpcError("连接记录已变化，请重新连接", 409)
+            key = "lc2-" + secrets.token_hex(32)
+            pairs[cid] = dict(approved=True, name=name, peer=state.peer, token=key,
+                              paired_at=int(time.time()))
+            save_pairs(pairs)
+        return key
+    finally:
+        _pair_prompt.release()
 
 
 def _handle_hello(state, req, cfg):
@@ -1527,8 +1583,11 @@ def _handle_hello(state, req, cfg):
     if not isinstance(cid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", cid):
         raise RpcError("设备编号无效", 400)
     name = str(req.get("client") or "安卓设备")[:64]
+    if req.get("expected_uuid") and req["expected_uuid"] != machine_uuid():
+        raise RpcError("目标电脑标识不一致，请刷新电脑列表", 409)
     with _pair_lock:
-        key = _pairing_key(load_pairs().get(cid))
+        record = load_pairs().get(cid)
+        key = _pairing_key(record)
     response = dict(ok=True, paired=True, agent=cfg["name"], agent_id=machine_id(),
                     uuid=machine_uuid())
     if req.get("pairing") != 2:
@@ -1546,7 +1605,7 @@ def _handle_hello(state, req, cfg):
             raise RpcError("连接凭据验证已失效，请重新连接", 401)
         expected = hmac.new(key.encode("ascii"), pending[1].encode("ascii"), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected, proof):
-            raise RpcError("连接凭据不符，请在电脑端重置连接记录后重新连接", 403)
+            raise RpcError("连接凭据不符，请在手机的电脑列表中打开详情，选择重新配对", 403)
         response["fresh"] = False
     elif key and req.get("resume") is True:
         # One-use challenge, bound to this TCP connection. No authorization yet.
@@ -1554,7 +1613,7 @@ def _handle_hello(state, req, cfg):
         state.challenge = (cid, nonce, time.monotonic() + 15)
         return dict(ok=False, challenge=nonce, ecode=401, error="请验证连接凭据")
     else:
-        key = _enroll(state, cid, name)
+        key = _enroll(state, cid, name, record)
         response.update(fresh=True, token=key)
     state.client_id, state.client_name, state.token = cid, name, key
     state.authorized = True
@@ -1817,7 +1876,7 @@ def udp_responder(cfg):
             "ver": VERSION,
             "id": machine_id(),
             "uuid": machine_uuid(),
-            "auto_accept": True,
+            "auto_accept": False,
             "ips": lan_ips(include_virtual=True),
             "lan_ips": lan_ips(),
             "hotspot_ips": hotspot_ips(),
@@ -1890,16 +1949,47 @@ def cleanup_pid(expected=None):
         pass
 
 
-def _pid_alive(pid):
+def _windows_receiver(pid, stop=False):
+    """A process created after agent.pid was written cannot own that file."""
+    from ctypes import wintypes as w
+    if pid <= 4 or pid > 0xffffffff or pid == os.getpid():
+        return False
+    # Windows FILETIME uses 100 ns ticks from 1601 instead of Unix time.
+    written = os.stat(PID_PATH).st_mtime_ns // 100 + 116444736000000000
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+    kernel.OpenProcess.restype = w.HANDLE
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    kernel.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+    access = 0x100000 | 0x1000  # SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+    if stop:
+        access |= 0x0001  # PROCESS_TERMINATE
+    handle = kernel.OpenProcess(access, False, pid)
+    if not handle:
+        if ctypes.get_last_error() == 87:  # ERROR_INVALID_PARAMETER: no such PID
+            return False
+        raise ctypes.WinError(ctypes.get_last_error())
     try:
-        if IS_WIN:
-            out = subprocess.run(
-                ["tasklist", "/FI", "PID eq %d" % pid],
-                stdin=DEVNULL_IN,
-                capture_output=True,
-                creationflags=_no_window_flags(),
-            ).stdout
-            return str(pid).encode() in out
+        if int(process_birth(kernel, handle)) > written or kernel.WaitForSingleObject(handle, 0) != 258:
+            return False
+        if stop:
+            # Use the handle we checked. A second lookup by PID can hit a different process.
+            kernel.TerminateProcess.argtypes = [w.HANDLE, w.UINT]
+            if not kernel.TerminateProcess(handle, 0):
+                raise ctypes.WinError(ctypes.get_last_error())
+            if kernel.WaitForSingleObject(handle, 5000) != 0:
+                raise OSError("等待接收端停止超时")
+        return True
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def _pid_alive(pid):
+    if IS_WIN:
+        return _windows_receiver(pid)
+    if pid <= 1 or pid == os.getpid():
+        return False
+    try:
         os.kill(pid, 0)
         return True
     except Exception:
@@ -1918,11 +2008,14 @@ def do_status():
     print("LanCmd Agent v%s" % VERSION)
     print("配置: %s" % CFG_PATH)
     print("日志: %s" % LOG_PATH)
-    print("状态: %s%s" % ("运行中" if running else "未运行", " (PID %s)" % pid if pid else ""))
+    print("状态: %s%s" % ("运行中" if running else "未运行", " (PID %s)" % pid if running else ""))
     cfg = load_cfg()
-    print("监听: %s:%s  UDP:%s  授权: 新设备自动登记（无需电脑确认）"
+    print("监听: %s:%s  UDP:%s  授权: 首次登记和更换凭据需在电脑确认"
           % (cfg["bind"], cfg["port"], cfg["discovery_port"]))
-    print("已登记设备: %d" % sum(bool(_pairing_key(item)) for item in load_pairs().values()))
+    try:
+        print("已登记设备: %d" % sum(bool(_pairing_key(item)) for item in load_pairs().values()))
+    except RpcError as exc:
+        print(exc.message)
     if running:
         print("已连接客户端: %d" % CLIENT_COUNT)
         print("本次运行: %s" % _human_duration(int(time.time() - START_TS)))
@@ -1950,15 +2043,18 @@ def do_stop():
         print("未找到运行中的实例")
         return 1
     try:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except Exception:
-            pass
-        time.sleep(0.6)
-        if _pid_alive(pid) and IS_WIN:
-            subprocess.run(["taskkill", "/PID", str(pid), "/F"],
-                           stdin=DEVNULL_IN, capture_output=True)
-        if not _pid_alive(pid):cleanup_pid(pid)
+        if IS_WIN:
+            stopped = _windows_receiver(pid, stop=True)
+        else:
+            stopped = _pid_alive(pid)
+            if stopped:
+                os.kill(pid, signal.SIGTERM)
+                time.sleep(0.6)
+        if not stopped:
+            print("未找到运行中的实例")
+            return 1
+        if IS_WIN or not _pid_alive(pid):
+            cleanup_pid(pid)
         print("已停止 PID %s" % pid)
         return 0
     except Exception as e:
@@ -2037,7 +2133,7 @@ def do_uninstall_autostart():
 USAGE = r"""LanCmd Agent v%s
 
 后台用法（无窗口）:
-    LanCmdAgent.exe                      启动接收端（新设备自动登记，无需确认）
+    LanCmdAgent.exe                      启动接收端（首次登记和更换凭据需在电脑确认）
 
 管理命令（用 LanCmdCtl.exe 才有输出）:
     LanCmdCtl.exe --recover-file-locks   本机管理员恢复文件锁原权限（保留备份）
@@ -2049,7 +2145,7 @@ USAGE = r"""LanCmd Agent v%s
     LanCmdCtl.exe --remove-firewall      移除放行规则
     LanCmdCtl.exe --install-autostart    加入开机自启（注册表 HKCU\...\Run）
     LanCmdCtl.exe --uninstall-autostart  取消开机自启
-    （新设备连接时自动登记凭据，之后使用凭据重连）
+    （首次登记或更换凭据需在电脑确认，之后使用凭据重连）
 
 配置文件: %%APPDATA%%\LanCmd\agent.json
 日志文件: %%APPDATA%%\LanCmd\agent.log
@@ -2081,7 +2177,7 @@ def main(argv):
         return 0
     cfg = load_cfg()
     if "--auto-accept" in argv or "--no-auto-accept" in argv:
-        print("旧参数已忽略，连接无需电脑确认")
+        print("旧参数已忽略，首次登记和更换凭据需在电脑确认")
         if "--set-only" in argv:
             return 0
     _cfg_cache = cfg
@@ -2142,24 +2238,23 @@ def main(argv):
     if "--uninstall-autostart" in argv:
         return do_uninstall_autostart()
 
-    # 单实例保护
+    # 单实例保护。PID 可能已被系统分配给另一个进程。
     try:
-        if os.path.isfile(PID_PATH):
-            with io.open(PID_PATH, "r") as f:
-                old = int(f.read().strip())
-            if _pid_alive(old):
-                print("已有实例运行中 PID %s" % old)
-                return 0
-    except Exception:
+        with io.open(PID_PATH, "r") as f:
+            old = int(f.read().strip())
+        if _pid_alive(old):
+            print("已有实例运行中 PID %s" % old)
+            return 0
+    except (FileNotFoundError, ValueError):
         pass
     with io.open(PID_PATH, "w") as f:
         f.write(str(os.getpid()))
 
     install_signal_handlers()
-    log.info("LanCmd Agent %s 启动 pid=%s name=%s（新设备自动登记，无需确认）",
+    log.info("LanCmd Agent %s 启动 pid=%s name=%s（首次登记和更换凭据需在电脑确认）",
              VERSION, os.getpid(), cfg["name"])
     if console:
-        print("LanCmd 接收端已启动：TCP %s  UDP %s（新设备自动登记，无需确认）"
+        print("LanCmd 接收端已启动：TCP %s  UDP %s（首次登记和更换凭据需在电脑确认）"
               % (cfg["port"], cfg["discovery_port"]))
 
     # 防火墙检测放到后台做：netsh 单次就要几百毫秒，

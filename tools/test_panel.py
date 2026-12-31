@@ -18,6 +18,8 @@ class PanelTest(unittest.TestCase):
         cls.panel = ctypes.CDLL(str(path), use_last_error=True)
         cls.panel.panel_elevated.argtypes = [ctypes.c_int]
         cls.panel.panel_stop.argtypes = [ctypes.c_int]
+        cls.panel.panel_tail.argtypes = [ctypes.c_wchar_p]
+        cls.panel.panel_tail.restype = None
         cls.panel.panel_appdata.argtypes = [ctypes.c_wchar_p]
         cls.panel.panel_request_admin.argtypes = [ctypes.c_int]
 
@@ -47,9 +49,26 @@ class PanelTest(unittest.TestCase):
     def test_successful_stop_waits_for_exit_and_removes_its_pid_file(self):
         child = self.child()
         self.pidfile.write_text(str(child.pid))
+        self.assertEqual(child.pid, self.panel.panel_running())
         self.assertEqual(1, self.panel.panel_stop(child.pid))
         child.wait(timeout=2)
         self.assertFalse(self.pidfile.exists())
+
+    def test_reused_pid_neither_blocks_start_nor_stops_a_different_process(self):
+        child = self.child()
+        self.pidfile.write_text(str(child.pid))
+        os.utime(self.pidfile, (1_600_000_000, 1_600_000_000))
+        self.assertEqual(0, self.panel.panel_running())
+        self.assertEqual(0, self.panel.panel_stop(child.pid))
+        self.assertIsNone(child.poll())
+
+    def test_start_error_displays_the_end_of_a_long_log(self):
+        path = self.pidfile.with_name("launcher.log")
+        path.write_text("old log" + "x" * 5000 + "最新错误", encoding="utf-8")
+        tail = ctypes.create_unicode_buffer(1600)
+        self.panel.panel_tail(tail)
+        self.assertTrue(tail.value.endswith("最新错误"))
+        self.assertNotIn("old log", tail.value)
 
     def test_failed_stop_preserves_running_state_file(self):
         self.pidfile.write_text(str(os.getpid()))

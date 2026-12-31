@@ -1,4 +1,4 @@
-"""Unknown phones register on first hello; no computer confirmation dialog exists."""
+"""New enrollment requires local approval. Reconnection requires a valid proof."""
 import hashlib
 import hmac
 from pathlib import Path
@@ -16,9 +16,14 @@ class PairingTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         config = mock.patch.multiple(agent, APP_DIR=folder.name,
+                                     UUID_PATH=str(Path(folder.name) / 'uuid'),
+                                     _machine_uuid='', _next_pair_prompt=0.0,
                                      PAIR_PATH=str(Path(folder.name) / 'paired.json'))
         config.start()
         self.addCleanup(config.stop)
+        confirmation = mock.patch.object(agent, '_confirm_pairing', return_value=True)
+        self.confirm = confirmation.start()
+        self.addCleanup(confirmation.stop)
         self.state = self.client()
 
     def client(self):
@@ -33,13 +38,23 @@ class PairingTests(unittest.TestCase):
     def proof(key, challenge):
         return hmac.new(key.encode('ascii'), challenge.encode('ascii'), hashlib.sha256).hexdigest()
 
-    def test_no_interactive_confirmation_remains(self):
-        for name in ('_confirm_pairing', '_pair_prompt', '_next_pair_prompt'):
-            self.assertFalse(hasattr(agent, name))
-        self.assertNotIn('确认配对', Path(agent.__file__).read_text(encoding='utf-8'))
+    def test_denial_preserves_existing_pair_and_limits_repeat_prompts(self):
+        saved = {'test-phone': dict(approved=True, token='lc2-' + 'a' * 64)}
+        agent.save_pairs(saved)
+        self.confirm.return_value = False
+        with self.assertRaises(agent.RpcError) as error:
+            self.hello(resume=False)
+        self.assertEqual(403, error.exception.code)
+        self.confirm.assert_called_once_with('192.0.2.77', 'test-phone', True)
+        with self.assertRaises(agent.RpcError) as error:
+            self.hello()
+        self.assertEqual(429, error.exception.code)
+        self.assertFalse(self.state.authorized)
+        self.assertEqual(saved, agent.load_pairs())
 
-    def test_new_phone_registers_immediately_without_confirmation(self):
+    def test_new_phone_registers_after_local_confirmation(self):
         result = self.hello(client='新手机')
+        self.confirm.assert_called_once_with('192.0.2.77', 'test-phone', False)
         self.assertTrue(result['ok'])
         self.assertTrue(result['fresh'])
         self.assertTrue(result['token'].startswith('lc2-'))
@@ -51,13 +66,41 @@ class PairingTests(unittest.TestCase):
         self.assertEqual('192.0.2.77', record['peer'])
         self.assertEqual('', self.state.challenge or '')
 
-    def test_every_unknown_phone_registers_without_any_rate_limit(self):
-        for index in range(5):
-            phone = self.client()
-            result = self.hello(phone, client_id='phone-%d' % index)
-            self.assertTrue(result['fresh'])
-            self.assertTrue(phone.authorized)
-        self.assertEqual(5, len(agent.load_pairs()))
+    def test_only_the_approved_device_is_replaced(self):
+        old = dict(approved=True, token='lc2-' + 'b' * 64)
+        agent.save_pairs({'test-phone': old, 'another-phone': old})
+        result = self.hello(resume=False, expected_uuid=agent.machine_uuid())
+        self.assertNotEqual(old['token'], result['token'])
+        self.assertEqual(old, agent.load_pairs()['another-phone'])
+        self.confirm.assert_called_once_with('192.0.2.77', 'test-phone', True)
+
+    def test_wrong_computer_never_prompts_or_enrolls(self):
+        with self.assertRaises(agent.RpcError) as error:
+            self.hello(expected_uuid='different')
+        self.assertEqual(409, error.exception.code)
+        self.assertFalse(self.state.authorized)
+        self.confirm.assert_not_called()
+
+    def test_concurrent_reset_cannot_be_undone_by_pending_confirmation(self):
+        agent.save_pairs({'test-phone': dict(token='1' * 32)})
+        self.confirm.side_effect = lambda *args: agent.save_pairs({}) or True
+        with self.assertRaises(agent.RpcError) as error:
+            self.hello()
+        self.assertEqual(409, error.exception.code)
+        self.assertFalse(self.state.authorized)
+        self.assertEqual({}, agent.load_pairs())
+
+    def test_invalid_store_is_not_replaced_and_bom_is_supported(self):
+        path = Path(agent.PAIR_PATH)
+        for data in (b'{', b'\xff\xff', b'[]'):
+            path.write_bytes(data)
+            with self.assertRaises(agent.RpcError) as error:
+                self.hello()
+            self.assertEqual(503, error.exception.code)
+            self.assertEqual(data, path.read_bytes())
+        path.write_text('{"test-phone":{"token":"' + '1' * 32 + '"}}', encoding='utf-8-sig')
+        self.assertIn('challenge', self.hello(resume=True))
+        self.confirm.assert_not_called()
 
     def test_registered_phone_resumes_with_single_use_proof_and_no_key_disclosure(self):
         new = self.hello()
@@ -140,6 +183,7 @@ class PairingTests(unittest.TestCase):
             self.hello(state, proof=self.proof(key, ask['challenge']))
         self.assertFalse(state.authorized)
         self.assertEqual(key, agent.load_pairs()['test-phone']['token'])
+        self.assertEqual(1, self.confirm.call_count)
 
     def test_expired_challenge_and_revocation_fail_closed(self):
         key = self.hello()['token']

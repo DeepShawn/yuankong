@@ -125,7 +125,7 @@ static void log_tail(wchar_t *out, size_t cap)
     if (fh == INVALID_HANDLE_VALUE) return;
     LARGE_INTEGER size;
     if (!GetFileSizeEx(fh, &size) || size.QuadPart == 0) { CloseHandle(fh); return; }
-    long long want = 1800;
+    long long want = (long long)cap - 1;
     long long start = (size.QuadPart > want) ? size.QuadPart - want : 0;
     LARGE_INTEGER pos;
     pos.QuadPart = start;
@@ -138,7 +138,7 @@ static void log_tail(wchar_t *out, size_t cap)
     CloseHandle(fh);
 
     /* UTF-8 -> 宽字符 */
-    int wn = MultiByteToWideChar(CP_UTF8, 0, tmp, -1, out, (int)cap - 1);
+    int wn = MultiByteToWideChar(CP_UTF8, 0, tmp, -1, out, (int)cap);
     if (wn <= 0) {
         MultiByteToWideChar(CP_ACP, 0, tmp, -1, out, (int)cap - 1);
     }
@@ -205,12 +205,11 @@ static int run(void)
         return 2;
     }
 
-    /* 命令行 = "解释器" "脚本" <透传参数> */
+    /* 便携 Python 的 ._pth 隔离模式会忽略 PYTHONUTF8 环境变量。 */
     static wchar_t cmd[32768];
     cmd[0] = L'\0';
-    /* 注意：按 Windows 命令行规则，argv0 必须是解释器自身，
-       argv1 才是脚本。这里显式加引号，避免路径含空格时被拆开。 */
-    if (!append_arg(cmd, 32768, exe) || !append_arg(cmd, 32768, script)) {
+    if (!append_arg(cmd, 32768, exe) || !append_arg(cmd, 32768, L"-X") ||
+        !append_arg(cmd, 32768, L"utf8") || !append_arg(cmd, 32768, script)) {
         report(L"命令行过长，无法完整传递参数。请缩短路径或参数后重试。");
         return 2;
     }
@@ -320,6 +319,7 @@ static int run(void)
         GetExitCodeProcess(pi.hProcess, &code);
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
+        if (code == 0) return 0;  /* 已有实例运行，正常退出 */
         Sleep(200);   /* 给泵线程一点时间把日志刷完 */
 
         wchar_t tail[1800];
@@ -350,7 +350,6 @@ int main(void)
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmdLine, int nCmdShow)
 {
     (void)hInst; (void)hPrev; (void)lpCmdLine; (void)nCmdShow;
-    run();
-    return 0;
+    return run();
 }
 #endif
