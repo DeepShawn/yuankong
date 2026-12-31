@@ -56,7 +56,7 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         current=status
         if(changed)when(status.state){
             ConnectionManager.State.CONNECTED->this.status("已连接 ${status.name.ifBlank{status.host}} · ${status.host}:${status.port}")
-            ConnectionManager.State.CONNECTING->this.status("正在连接 ${status.name.ifBlank{status.host}} · ${status.host}:${status.port}")
+            ConnectionManager.State.CONNECTING->this.status("手机编号 ${Prefs.clientId(this).takeLast(8)} · 正在连接 ${status.name.ifBlank{status.host}}")
             ConnectionManager.State.WAITING->this.status(status.message,true)
             else->Unit
         }
@@ -128,9 +128,9 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
             item{SectionCard{Action("清空电脑记录与备注"){clearBook()}}}
         }
     }
-    internal fun connect(computer:ComputerBook.Computer){
+    internal fun connect(computer:ComputerBook.Computer, replacePairing:Boolean=false){
         try{
-            val changing=ConnectionManager.selectTarget(applicationContext,computer.target())
+            val changing=ConnectionManager.selectTarget(applicationContext,computer.target(),replacePairing)
             status(if(changing)"正在切换到 ${computer.label} · ${computer.host}:${computer.port}" else "已连接当前电脑，无需重复连接")
         }catch(e:IllegalArgumentException){status(e.message ?: "电脑地址无效，请刷新列表",true)}
     }
@@ -162,9 +162,19 @@ class ComputersActivity:WorkspaceActivity(),ConnectionManager.Listener {
         }}
         dialog.show()
     }
-    private fun details(c:ComputerBook.Computer){WorkspaceDialog.Builder(this).setTitle(c.label)
+    private fun details(c:ComputerBook.Computer){
+        val dialog = WorkspaceDialog.Builder(this).setTitle(c.label)
         .setMessage("原机名：${c.reportedName}\n地址：${c.host}:${c.port}\n接收端 UUID：${c.uuid.ifBlank{"旧版未提供"}}\n机器码：${c.agentId.ifBlank{"未提供"}}\n最近发现：${time(c.lastSeen)}\n最近连接：${time(c.lastConnected)}\n\n发现信息由接收端提供，备注不代表已授权或可信设备。")
-        .setPositiveButton("关闭",null).show()}
+        .setPositiveButton("关闭",null)
+        if (!connected(c)) dialog.setNeutralButton("重新配对") { _, _ ->
+            WorkspaceDialog.Builder(this).setTitle("与 ${c.label} 重新配对？")
+                .setMessage("将断开当前连接，向 ${c.host}:${c.port} 请求更换本手机的凭据。请先更新 Windows 接收端，并在电脑上核对手机编号 ${Prefs.clientId(this).takeLast(8)} 后确认。其他设备的凭据不变。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("重新配对") { _, _ -> connect(c, replacePairing = true) }
+                .show()
+        }
+        dialog.show()
+    }
     internal fun clearHistory(){WorkspaceDialog.Builder(this).setTitle("清空连接历史？").setMessage("只删除本手机的连接历史，保留电脑备注和连接凭据，当前连接继续。")
         .setNegativeButton("取消",null).setPositiveButton("清空"){_,_->task{withContext(Dispatchers.IO){ComputerBook.clearHistory(this@ComputersActivity)};reload();status("连接历史已清空")}}.show()}
     private fun clearBook(){WorkspaceDialog.Builder(this).setTitle("清空电脑记录与备注？").setMessage("删除本手机保存的电脑信息、备注和连接历史。连接凭据与当前连接保留，下次刷新会重新列出接收端。")

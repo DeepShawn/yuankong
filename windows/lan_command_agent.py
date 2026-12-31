@@ -1607,7 +1607,10 @@ def _handle_hello(state, req, cfg):
         if not hmac.compare_digest(expected, proof):
             raise RpcError("连接凭据不符，请在手机的电脑列表中打开详情，选择重新配对", 403)
         response["fresh"] = False
-    elif key and req.get("resume") is True:
+    elif req.get("resume_only") is True and (not key or req.get("resume") is not True
+                                             or req.get("replace_pairing") is True):
+        raise RpcError("连接凭据已失效，请重新连接主会话", 401)
+    elif key and req.get("resume") is True and req.get("replace_pairing") is not True:
         # One-use challenge, bound to this TCP connection. No authorization yet.
         nonce = secrets.token_hex(32)
         state.challenge = (cid, nonce, time.monotonic() + 15)

@@ -1236,7 +1236,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
             },
             "清除连接记录" to {
                 ConnectionManager.forget(this)
-                log("已清除连接记录，下次连接会自动重新登记", LogKind.INFO)
+                log("已清除连接记录，下次连接请在电脑确认配对", LogKind.INFO)
             },
             "电脑信息" to { showInfo() },
             "测试连接" to { pingOnce() },
@@ -1350,8 +1350,8 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                 "手机控制同一局域网内的电脑。\n\n" +
                     "· 电脑端常驻后台，手机断线不影响它\n" +
                     "· 掉线后自动重连，网络恢复立即重试\n" +
-                    "· 连接后自动重连，无需电脑确认\n" +
-                    "· 屏幕、摄像头和按键需在电脑端授权，可随时停止\n" +
+                    "· 首次连接或更换凭据时，请在电脑核对手机编号 ${Prefs.clientId(this).takeLast(8)}\n" +
+                    "· 配对后可控制电脑、访问文件和摄像头，可在电脑停止接收端\n" +
                     "· 每天自动检查安卓更新，从 GitHub Release 下载并校验官方签名\n\n" +
                     "电脑端：pythonw lan_command_agent.py"
             ).setNeutralButton("检查更新") { _, _ -> checkForUpdate(manual = true) }
@@ -1391,7 +1391,7 @@ class MainActivity : WorkspaceActivity(), ConnectionManager.Listener {
                 deviceName = label.ifEmpty { "连接中…" }
                 deviceSub = "正在连接 ${s.host}:${s.port}"
                 latencyText = ""
-                showOverlay("正在连接 ${s.name.ifEmpty { s.host }}…", busy = true)
+                showOverlay("手机编号 ${Prefs.clientId(this).takeLast(8)} · 正在连接 ${s.name.ifEmpty { s.host }}…", busy = true)
             }
             State.WAITING -> {
                 deviceName = if (s.name.isEmpty()) "等待电脑" else s.name

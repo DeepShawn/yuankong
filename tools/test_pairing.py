@@ -69,7 +69,7 @@ class PairingTests(unittest.TestCase):
     def test_only_the_approved_device_is_replaced(self):
         old = dict(approved=True, token='lc2-' + 'b' * 64)
         agent.save_pairs({'test-phone': old, 'another-phone': old})
-        result = self.hello(resume=False, expected_uuid=agent.machine_uuid())
+        result = self.hello(resume=True, replace_pairing=True, expected_uuid=agent.machine_uuid())
         self.assertNotEqual(old['token'], result['token'])
         self.assertEqual(old, agent.load_pairs()['another-phone'])
         self.confirm.assert_called_once_with('192.0.2.77', 'test-phone', True)
@@ -80,6 +80,14 @@ class PairingTests(unittest.TestCase):
         self.assertEqual(409, error.exception.code)
         self.assertFalse(self.state.authorized)
         self.confirm.assert_not_called()
+
+    def test_secondary_connection_cannot_enroll_or_replace_after_a_reset(self):
+        with self.assertRaises(agent.RpcError) as error:
+            self.hello(resume=True, resume_only=True)
+        self.assertEqual(401, error.exception.code)
+        self.confirm.assert_not_called()
+        self.assertFalse(self.state.authorized)
+        self.assertEqual({}, agent.load_pairs())
 
     def test_concurrent_reset_cannot_be_undone_by_pending_confirmation(self):
         agent.save_pairs({'test-phone': dict(token='1' * 32)})

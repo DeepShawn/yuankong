@@ -215,6 +215,7 @@ class CameraAndKernelTest {
                 }
             }.apply { isDaemon = true; start() }
             primary.connect()
+            Prefs.saveConnection(app, Target(primary.host, primary.port, "Test", "test"), "1".repeat(32))
             ConnectionManager::class.java.getDeclaredField("client").apply { isAccessible = true }.set(ConnectionManager, primary)
         }
 
@@ -228,7 +229,7 @@ class CameraAndKernelTest {
                     requests.add(q)
                     val response = JSONObject().put("ok", true).put("id", q.getInt("id"))
                     when (q.getString("cmd")) {
-                        "hello" -> response.put("agent_id", "test")
+                        "hello" -> response.put("agent_id", "test").put("token", "1".repeat(32))
                         "kernel_stats" -> response.put("stats", JSONObject().put("uptime_s", 90061)
                             .put("page_bytes", 4096).put("version", "10.0.26100")
                             .put("physical_bytes", 16L shl 30).put("available_bytes", 8L shl 30).put("cache_bytes", 1L shl 30)

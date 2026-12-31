@@ -120,7 +120,7 @@ class ReadonlyDiagnosticsUiTest {
                         fun item()=JSONObject().put("name","report.txt").put("size",20).put("mtime",1).put("file_id","version")
                             .put("dir",false).put("hidden",true).put("system",false).put("readonly",readonly)
                         when(cmd) {
-                            "hello"->r.put("agent_id","").put("token","fixture")
+                            "hello"->r.put("agent_id","test").put("token","3".repeat(32))
                             "capabilities"->r.put("features",JSONArray().put("maintenance_diagnostics").put("file_properties_readonly"))
                             "maintenance_diagnostics"->r.put("root","C:\\LanCmd").put("loading",false).put("pending",JSONArray())
                                 .put("warnings",JSONArray()).put("items",JSONArray().put(JSONObject().put("id","record").put("files",1)))
@@ -138,7 +138,11 @@ class ReadonlyDiagnosticsUiTest {
                 }}}.apply{isDaemon=true;start()}
             }
         }.apply{isDaemon=true;start()}
-        fun install(){runBlocking{withContext(Dispatchers.IO){primary.connect()}};ConnectionManager::class.java.getDeclaredField("client").apply{isAccessible=true}.set(ConnectionManager,primary)}
+        fun install(){
+            Prefs.saveConnection(RuntimeEnvironment.getApplication(), Target(primary.host, primary.port, "Test", "test"), "3".repeat(32))
+            runBlocking{withContext(Dispatchers.IO){primary.connect()}}
+            ConnectionManager::class.java.getDeclaredField("client").apply{isAccessible=true}.set(ConnectionManager,primary)
+        }
         override fun close(){primary.close();server.close();sockets.forEach{runCatching{it.close()}};accept.join(1000)}
     }
 }
