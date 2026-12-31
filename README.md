@@ -515,17 +515,29 @@ cd windows && ./build_windows_exe.sh
 
 ## 六、构建（源码）
 
+先将 `ANDROID_HOME` 设为本机 Android SDK 的路径。只开发 Miuix OS4 版时，无需安装 Node.js 和 npm。在仓库根目录运行以下命令可以构建调试包，检查 Android API 兼容性，并验证 Miuix 页面和虚拟键盘。
+
 ```bash
 cd android
-export ANDROID_HOME=<你的 SDK>
+./gradlew :app:assembleMiuixDebug :app:lintMiuixDebug
+./gradlew :app:testMiuixDebugUnitTest --tests '*Miuix*Test' --tests '*KeyboardLayoutUiTest'
+```
+
+调试包位于 `app/build/outputs/apk/miuix/debug/app-miuix-debug.apk`，测试截图位于 `app/build/ui-previews/`。界面组件放在 `app/src/miuix/`，可参照 [Miuix Skills](https://github.com/compose-miuix-ui/miuix-skills) 的 OS4 规范和项目锁定的 Miuix 版本开发。
+
+要构建和测试全部三个版本，在 `android/` 下运行以下命令。
+
+```bash
 ./gradlew :app:assembleTesseraRelease :app:assembleLiquidRelease :app:assembleMiuixRelease
 ./gradlew :app:testTesseraDebugUnitTest :app:testLiquidDebugUnitTest :app:testMiuixDebugUnitTest
 ```
 
-本地签名通过 `android/keystore.properties` 指向私有密钥库，口令与密钥都不入库。
+没有测试接收端或未设置 `LANCMD_TEST_TLS_DIR` 时，依赖真实连接的用例会跳过。要覆盖这些用例，可在 Linux 上从仓库根目录运行 `export RUNNER_TEMP="$(mktemp -d)"`，再执行 [Android 工作流](.github/workflows/android-release.yml) 中 `Test Android with a live receiver` 的 Bash 脚本。脚本使用临时证书和回环接收端运行三版测试，避免改动日常使用的公钥和信任记录。
+
+本地签名通过 `android/keystore.properties` 指向私有密钥库，口令与密钥都不入库。未配置签名时，Release APK 为未签名文件，直接安装请使用调试包。
 构建和单元测试使用 JDK 21，应用字节码目标为 Java 17。Android SDK 需要 `platforms;android-37.2` 和 `build-tools;37.0.0`。LiquidUI 版还需要 Node.js 24 和 npm。Gradle 按锁定的依赖构建并打包本地界面，APK 可离线加载首页。构建产物位于 `app/build/outputs/apk/<界面>/<构建类型>/`，界面目录为 `tessera`、`liquid` 或 `miuix`。
 
-单独构建 Miuix 版可在 `android/` 下运行 `./gradlew :app:assembleMiuixDebug`。该任务不需要 Node.js 或 npm。发布前会检查 Miuix 组件、Tessera 组件和 LiquidUI 网页资源的打包范围。
+发布前会检查 Miuix 组件、Tessera 组件和 LiquidUI 网页资源的打包范围。
 
 配置仓库 Actions Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
 `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。维护此项目的发布应沿用 1.4.10 的密钥；独立分发可使用自己的密钥。
